@@ -40,14 +40,36 @@ AcioPort::~AcioPort() { close(); }
 namespace {
 HANDLE handle(intptr_t fd) { return reinterpret_cast<HANDLE>(fd); }
 
-// a read returns when a byte is there, or after ms with none
-void read_wait(intptr_t fd, int ms) {
+// A read returns at once with what has come (none: nothing), the one setting every serial driver
+// keeps to. The setting that should return as soon as a byte comes (ReadIntervalTimeout and
+// ReadTotalTimeoutMultiplier MAXDWORD, a ReadTotalTimeoutConstant) is a driver's to honour, and not
+// all do: Wine's waits the whole time, with bytes there or not, so each reader's answer took the
+// whole wait for it (a status 100 ms, a card read 200 ms; a 10-key read 1.6 times a second with
+// two readers). So the bytes waiting are asked for (ClearCommError) every millisecond up to the
+// wait's end, and read when there are some
+void no_wait(intptr_t fd) {
     COMMTIMEOUTS t{};
     t.ReadIntervalTimeout = MAXDWORD;
-    t.ReadTotalTimeoutMultiplier = MAXDWORD;
-    t.ReadTotalTimeoutConstant = (DWORD)std::max(ms, 1);
     t.WriteTotalTimeoutConstant = 1000;
     SetCommTimeouts(handle(fd), &t);
+}
+
+// What has come within ms (up to most bytes): empty when nothing has
+std::vector<uint8_t> read_within(intptr_t fd, int ms, size_t most) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    for (;;) {
+        DWORD errors = 0;
+        COMSTAT st{};
+        if (!ClearCommError(handle(fd), &errors, &st)) return {};
+        if (st.cbInQue) {
+            uint8_t b[512];
+            DWORD r = 0;
+            if (!ReadFile(handle(fd), b, (DWORD)std::min<size_t>({sizeof b, most, st.cbInQue}), &r, nullptr)) r = 0;
+            return std::vector<uint8_t>(b, b + r);
+        }
+        if (std::chrono::steady_clock::now() >= end) return {};
+        hk::sys::sleep_for(std::chrono::milliseconds(1));
+    }
 }
 }  // namespace
 
@@ -58,6 +80,7 @@ bool AcioPort::open() {
     id_ = 0;
     if (h == INVALID_HANDLE_VALUE) return false;
     fd_ = reinterpret_cast<intptr_t>(h);
+    no_wait(fd_);
     return true;
 }
 
@@ -83,12 +106,12 @@ bool AcioPort::set_rate(int baud) {
     d.fOutX = FALSE;
     d.fInX = FALSE;
     if (!SetCommState(handle(fd_), &d)) return false;
+    no_wait(fd_);
     PurgeComm(handle(fd_), PURGE_RXCLEAR | PURGE_TXCLEAR);
     return true;
 }
 
 bool AcioPort::write_all(const uint8_t *d, size_t n) {
-    read_wait(fd_, 1);
     while (n) {
         DWORD w = 0;
         if (!WriteFile(handle(fd_), d, (DWORD)n, &w, nullptr) || w == 0) return false;
@@ -99,11 +122,7 @@ bool AcioPort::write_all(const uint8_t *d, size_t n) {
 }
 
 std::vector<uint8_t> AcioPort::read_chunk(int wait_ms) {
-    read_wait(fd_, wait_ms);
-    uint8_t b[512];
-    DWORD r = 0;
-    if (!ReadFile(handle(fd_), b, sizeof b, &r, nullptr)) r = 0;
-    return std::vector<uint8_t>(b, b + r);
+    return read_within(fd_, wait_ms, 512);
 }
 
 void AcioPort::line_break(int ms) {
@@ -116,11 +135,9 @@ std::vector<uint8_t> AcioPort::read_some(int first_ms, size_t most) {
     std::vector<uint8_t> in;
     int wait = first_ms;
     while (in.size() < most) {
-        read_wait(fd_, wait);
-        uint8_t b[512];
-        DWORD r = 0;
-        if (!ReadFile(handle(fd_), b, (DWORD)std::min(sizeof b, most - in.size()), &r, nullptr) || r == 0) break;
-        in.insert(in.end(), b, b + r);
+        const std::vector<uint8_t> b = read_within(fd_, wait, most - in.size());
+        if (b.empty()) break;
+        in.insert(in.end(), b.begin(), b.end());
         wait = 30;
     }
     return in;
@@ -319,6 +336,7 @@ bool AcioPort::send(uint8_t node, uint16_t cmd, const std::vector<uint8_t> &payl
     body.push_back(sum);
     dump(">", body);
     last_sent_ = body;
+    sent_[sent_at_++ % sent_.size()] = body;
     std::vector<uint8_t> out = {0xaa};
     for (uint8_t b : body) {
         if (b == 0xaa || b == 0xff) {
@@ -331,9 +349,10 @@ bool AcioPort::send(uint8_t node, uint16_t cmd, const std::vector<uint8_t> &payl
     return write_all(out.data(), out.size());
 }
 
-bool AcioPort::receive_answer(uint16_t cmd, Message &m, int wait_ms) {
+bool AcioPort::receive_answer(uint8_t node, uint16_t cmd, Message &m, int wait_ms) {
+    auto ours = [&](const Message &a) { return a.cmd == cmd && (a.node & 0x7f) == (node & 0x7f); };
     for (auto it = aside_.begin(); it != aside_.end(); ++it)
-        if (it->cmd == cmd) {
+        if (ours(*it)) {
             m = std::move(*it);
             aside_.erase(it);
             return true;
@@ -349,11 +368,15 @@ bool AcioPort::receive_answer(uint16_t cmd, Message &m, int wait_ms) {
             used = i + 1;
             const bool ok = u.sum_ok();
             dump(ok ? "<" : "< (bad sum)", u.d);
-            if (!ok || u.d == last_sent_) continue;
+            // (an echo of an ask, this one's or one of the last few: a line that gives back what is sent)
+            if (!ok || std::find(sent_.begin(), sent_.end(), u.d) != sent_.end()) continue;
             Message got;
             u.to(got);
-            if (got.cmd == cmd) m = std::move(got), found = true;
-            else if (aside_.size() < 8) aside_.push_back(std::move(got));
+            if (ours(got)) m = std::move(got), found = true;
+            else {   // (kept for its ask: the oldest let go should something keep coming that nobody asks for)
+                if (aside_.size() >= 32) aside_.erase(aside_.begin());
+                aside_.push_back(std::move(got));
+            }
         }
         in_.erase(in_.begin(), in_.begin() + (ptrdiff_t)used);
         if (in_.size() > 4096) in_.erase(in_.begin(), in_.end() - 4096);

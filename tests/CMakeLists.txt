@@ -60,6 +60,9 @@ if(NOT WIN32)
   # them, a reader gone quiet, late answers; and a game with no 10-key of its own
   add_test(NAME card_readers_hold COMMAND test_readers hold)
   add_test(NAME card_readers_hold_nokeys COMMAND test_readers hold nokeys)
+  # a cabinet's two readers on one bus as the hardware gives them (paced bytes, a USB adapter's clumps,
+  # answers late and missing), PIN taps on both 10-keys: none out of step, none lost, taps soon in the game
+  add_test(NAME card_readers_lag COMMAND test_readers lag usb late check 8)
   # beatmania IIDX's BIO2 I/O board against a pretend BI2A and a pretend machine
   add_executable(test_bio2 acio/test_bio2.cpp)
   target_link_libraries(test_bio2 PRIVATE hiraku_shell)

@@ -40,7 +40,9 @@ void readers_frame(const std::function<bool(int, const std::string &)> &card,
                    const std::function<bool(const std::string &, int)> &input);
 void readers_stop();
 // The exit report's lines for the serial readers' 10-keys (each ends in a newline; empty with none):
-// how often each was read, the longest gap, the answers that failed
+// how often each was read, the longest gap, the answers that failed; then how long the reader took
+// to answer, answers taken late, key events and presses read, how long a press took from its
+// reading to the game, statuses with the 10-key not started a second, and the time lost reconnecting
 std::string readers_report();
 
 // The serial reader's dialogue, for tests (tests/readers_test.cpp): the reader's status block

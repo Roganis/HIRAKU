@@ -10,6 +10,7 @@
 // HK_ACIO_LOG=1 prints the packets.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -59,15 +60,18 @@ public:
     }
     void tag_zero(bool on) { tag_zero_ = on; }   // every packet's ID 0, as IIDX 27 sends them to the BIO2
 
-    // The card readers' way (readers.cpp): the answer to `cmd`, the first packet with a good sum for
-    // that command, as soon as it is in (up to wait_ms), not after the line has been quiet 30 ms as
-    // receive() waits. What is read past it, and packets for other commands, are kept for the next
-    // calls: an answer that comes late is taken by the next ask for its command, never lost (a
-    // reader's statuses are encrypted one after another, and one lost puts the two ends out of step)
-    bool receive_answer(uint16_t cmd, Message &m, int wait_ms);
+    // The card readers' way (readers.cpp): node's answer to `cmd`, the first packet with a good sum
+    // from that node (its number, with or without the answer's 0x80) for that command, as soon as it
+    // is in (up to wait_ms), not after the line has been quiet 30 ms as receive() waits. What is read
+    // past it, and packets for other nodes or commands, are kept for the next calls: an answer that
+    // comes late is taken by the next ask of its node for its command, never lost and never taken
+    // for another node's (a reader's statuses are encrypted one after another, each reader its own
+    // stream: one lost or taken by the other reader puts the two ends out of step)
+    bool receive_answer(uint8_t node, uint16_t cmd, Message &m, int wait_ms);
     bool ask_answer(uint8_t node, uint16_t cmd, const std::vector<uint8_t> &payload, Message &m, int wait_ms) {
-        return send(node, cmd, payload) && receive_answer(cmd, m, wait_ms);
+        return send(node, cmd, payload) && receive_answer(node, cmd, m, wait_ms);
     }
+    uint8_t last_id() const { return last_sent_.size() > 3 ? last_sent_[3] : 0; }   // the ID of what send() sent last
 
 private:
     bool set_rate(int baud);
@@ -82,6 +86,8 @@ private:
     uint8_t id_ = 0;
     bool tag_zero_ = false;
     std::vector<uint8_t> last_sent_;   // receive_one passes over an echo of it
+    std::array<std::vector<uint8_t>, 4> sent_;   // ... and receive_answer over one of the last four sent
+    size_t sent_at_ = 0;
     bool log_ = false;
     std::vector<uint8_t> in_;          // receive_answer: bytes read and not yet a whole packet
     std::vector<Message> aside_;       // ... and packets that answered another command

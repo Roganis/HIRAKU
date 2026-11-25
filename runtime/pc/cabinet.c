@@ -1432,17 +1432,27 @@ void hk_picture_drawn(int captured) {
 }
 
 // testing: HK_PC_SLOW_PICTURES=A,B,N: each picture A ms longer while a mod's rate is on, every Nth B ms
-// more (a PC that can't quite keep the rate: runtime/host/ratestep.h, core.cpp's frame grid)
-static void slow_pictures(void) {
+// more (a PC that can't quite keep the rate: runtime/host/ratestep.h, core.cpp's frame grid);
+// =@A,B,N: each picture A ms (B more every Nth) after its frame's go, however long the game itself
+// took (a frame that takes just that long: owed.h's game whose every frame takes a period or more).
+// Direct3D 9's Present and Direct3D 8's (d3d8.c)
+void hk_slow_pictures(void) {
     static double a = -1, b;
-    static int every, k;
+    static int every, k, from_go;
     if (a < 0) {
         a = 0;
         const char *e = getenv("HK_PC_SLOW_PICTURES");
+        if (e && *e == '@') from_go = 1, e++;
         if (e) sscanf(e, "%lf,%lf,%d", &a, &b, &every);
     }
-    if (a <= 0 || hk_link()->game_hz_milli <= 60500) return;
+    struct hk_pc_link *l = hk_link();
+    if (a <= 0 || l->game_hz_milli <= 60500) return;
     const double ms = a + (every > 0 && ++k % every == 0 ? b : 0);
+    if (from_go) {
+        if (!l->go_count) return;
+        while (us_since_go(l) < ms * 1000) {}
+        return;
+    }
     LARGE_INTEGER t0, t, f;
     QueryPerformanceCounter(&t0), QueryPerformanceFrequency(&f);
     do QueryPerformanceCounter(&t);
@@ -1453,7 +1463,7 @@ static HRESULT WINAPI my_Present(IDirect3DDevice9 *d, const RECT *src, const REC
     static int said;
     if (!said++) hk_log("hiraku-pc: the game's first Present");
     hk_present_begin();
-    slow_pictures();
+    hk_slow_pictures();
     if (host_shows()) {   // HIRAKU's window shows it, at the time its pacing chooses
         const int captured = capture(d);
         hk_d3d9_frame_end(d, captured);   // (smooth motion: the frame's quads, d3d9_smooth.c)

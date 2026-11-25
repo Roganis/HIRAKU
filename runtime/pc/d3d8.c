@@ -630,6 +630,7 @@ static void draw_between(void) {
 static HRESULT WINAPI my_Present(IDirect3DDevice8 *d, const RECT *src, const RECT *dst, HWND wnd, const RGNDATA *dirty) {
     hk_present_begin();
     if (!hk_host_shows()) return g_Present(d, src, dst, wnd, dirty);
+    hk_slow_pictures();
     struct hk_pc_link *l = hk_link();
     const int captured = capture(d);
     // the frame's quads with its picture, if it can be drawn again (its end state captured)

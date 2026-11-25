@@ -628,7 +628,15 @@ for good, frame after frame (pop'n 18 at 240 Hz with pictures a little too slow:
 behind its notes 54 s into a song in the rig, the owner's "desync" of 2026-11-22); now a frame
 the game hasn't drawn by its time is shown again and made up, and the music stays within a few
 milliseconds of the notes. The exit report says when pictures at a rate were not made up, and
-when the rate stepped down.
+when the rate stepped down. A game whose every frame takes longer than the rate's period (an `x2`
+rate never steps down) has its pictures shown as they come and, while it owes frames, is told to
+go on at once, never at the shell's next frame: in 0.15.0 that go waited, and RED with its 120 Hz
+mod, its frames a little over 8.3 ms, ran a frame in two of the shell's, its charts at half speed
+under music at full speed (2026-11-25; runtime/pc/owed.h, tests/host/test_owed.cpp). Its notes now
+fall behind its music only by what the PC can't draw (8.5 ms frames in the rig: 98.5 % of the speed,
+50 % before), and the log
+says "the game is not keeping its rate". Test switch: `HK_PC_SLOW_PICTURES=@A,B,N` makes each
+picture come A ms after its frame's go (Direct3D 8 and 9).
 
 pop'n music 14 (`games/popn14/mods/smooth-notes`, 2026-10-19):
 - the play screen computes the song's position from a hardware timer on every frame

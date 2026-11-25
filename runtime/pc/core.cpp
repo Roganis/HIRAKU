@@ -1176,12 +1176,15 @@ public:
                 // frame never made up leaves the notes a frame behind the music, for the song
                 // ... unless its own frame took a period or more (pc/owed.h): a game that is not
                 // keeping its rate, its pictures shown as they come (still owed: made up if it gets
-                // quicker, else given up as in a pause)
+                // quicker, else given up as in a pause), and the game's next frame started at once all
+                // the same, before the show: a game whose every frame took a little over a period, its
+                // go after the shell's next frame, ran at half its rate or less (pc/owed.h)
                 // (the frame's time as the game's side stamped it, from its go to its picture: not the
                 // time this loop came to look, which with --game-ahead holds the shell's own frame)
                 const double took_ms = go_at_ == std::chrono::steady_clock::time_point{} ? 0.0   // (no go yet: as before)
                                        : link_->drawn_us / 1000.0;
-                if (owed_ > 0 && !hk::pc::show_owed_picture(took_ms, 1e3 / ghz())) {
+                const hk::pc::OwedPicture owed = hk::pc::owed_picture(owed_, took_ms, 1e3 / ghz());
+                if (!owed.show) {
                     owed_--;
                     made_up_++;
                     slow_run_ = 0;
@@ -1205,7 +1208,9 @@ public:
                 const bool ok = w > 0 && h > 0 && (uint32_t)w <= HK_PC_MAX_W && (uint32_t)h <= HK_PC_MAX_H;
                 if (ok) picture_.assign(link_pixels(), link_pixels() + (size_t)w * h);
                 timed(now);
-                if (ahead_) go(seq);   // the next picture drawn while this one is shown, for the frame after
+                // the next picture drawn while this one is shown, for the frame after (--game-ahead), or
+                // at once while frames are owed
+                if (ahead_ || owed.go_at_once) go(seq, true);
                 if (ok) show(picture_.data(), w, h);
                 else show(nullptr, 0, 0);
                 // Without display sync the sound paces, as for the emulated machines; until the game's
@@ -1218,7 +1223,7 @@ public:
                 }
                 per_frame_ = pictures_per_frame();
                 // the shell's next frame starts: the game's too (it reads its controls, draws)
-                if (!ahead_) go(seq);
+                if (!ahead_ && !owed.go_at_once) go(seq);
                 next_slot(std::chrono::steady_clock::now(), true);
             } else if (now - last > std::chrono::microseconds((long long)(1e6 * per_frame_ / ghz()))) {
                 // no picture (starting, loading): the last again
@@ -1854,9 +1859,10 @@ private:
     const uint32_t *link_pixels() const { return (const uint32_t *)((const char *)link_ + HK_PC_PIXELS); }
 
     // The game may draw its next frame (it waits in its Present for this), to be shown in the
-    // shell's next frame (with --game-ahead, the one after): that frame's sound comes with it
-    void go(uint32_t seq) {
-        link_->audio_frame_end = sound_on_ ? sound_for(tick_ + pics_ + 1 + (ahead_ ? per_frame_ : 0)) : 0;
+    // shell's next frame (with --game-ahead, the one after): that frame's sound comes with it.
+    // `before_show`: given before the frame being shown has gone (its frame the next one)
+    void go(uint32_t seq, bool before_show = false) {
+        link_->audio_frame_end = sound_on_ ? sound_for(tick_ + pics_ + 1 + (ahead_ || before_show ? per_frame_ : 0)) : 0;
         go_at_ = std::chrono::steady_clock::now();
         link_->go_host_us = host_us(go_at_);
         link_->not_shown = !ahead_ && pics_ + 1 < per_frame_;

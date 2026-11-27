@@ -11,3 +11,8 @@ core = "pc"             # Konami's own DLL, started by HIRAKU's loader (runtime/
 loader = "pc64"         # hiraku-pc64.exe: AVS2, then modules/bm2dx.dll
 dll = "bm2dx.dll"       # in contents/modules/, with prop/ and the data beside them
 model = "LDJ"           # prop/ea3-config.xml's soft/model
+
+[sound]
+level_db = 14           # dB. A song measured -32.4 LUFS, its peak -21 dBFS (2026-11-26: the two front
+                        # channels of the game's eight, as it makes them); the family's -4 dB is the
+                        # 32-bit games'

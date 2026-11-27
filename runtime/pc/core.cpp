@@ -2529,7 +2529,11 @@ private:
         if (!process_.exit_code(code)) return "";
         snprintf(s, sizeof s, " (exit code %#lx)", code);
         if (code == 0xc0000135) return s + missing_dlls();
-        return code ? s + missing_data() + loader_note() : s;
+        // the loaders' reason whatever the code: this is said only for an end hiraku-pc didn't ask for,
+        // and the 64-bit loader's dll_entry_main returns 0 both for a game that stopped at once and for
+        // one ended from its own menu (its last line then says which)
+        if (pc64_ || pc32_) return s + loader_note();
+        return code ? s + missing_data() : s;
     }
     // A game Windows couldn't start for a DLL it can't find (0xc0000135): the ones its program and
     // the DLLs beside it import that are neither beside it nor in Windows' folder for its kind

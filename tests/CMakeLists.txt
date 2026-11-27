@@ -213,6 +213,10 @@ add_test(NAME pc_dllcheck COMMAND test_dllcheck)
 add_executable(test_wintitle pc/test_wintitle.c)
 target_include_directories(test_wintitle PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
 add_test(NAME pc_wintitle COMMAND test_wintitle)
+# ... and where the sub screen's window goes on one monitor, beside HIRAKU's window (runtime/pc64/winplace.h)
+add_executable(test_winplace pc/test_winplace.c)
+target_include_directories(test_winplace PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
+add_test(NAME pc_winplace COMMAND test_winplace)
 
 # The picture's shader engine: FrameCount, frame history, feedback (needs a display and OpenGL
 # 3.3; skipped without them)

@@ -588,10 +588,13 @@ int main(int argc, char **argv) {
     }
     ea3_boot(property_search(e, NULL, "/ea3"));
     pc64_script_start();
+    const DWORD main_at = GetTickCount();
     int r = entry_main();
     unsigned long miss_err = 0;
     const char *miss = pc64_files_last_miss(&miss_err);
-    if (!r && miss)   // (each time it ended at once, a file missing from the game's data)
+    // a game that stopped within its first minute: each time that was a file missing from its data (the
+    // VM); later (a quit from its own menu) an old miss would be no reason
+    if (!r && miss && GetTickCount() - main_at < 60000)
         pc64_log("dll_entry_main -> 0: the game stopped; the last of its data files it couldn't open: %s (error %lx)", miss, miss_err);
     else pc64_log("dll_entry_main -> %d", r);
     pc64_last_word_again();

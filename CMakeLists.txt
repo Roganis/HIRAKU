@@ -521,7 +521,7 @@ if(HK_PC64_CC)
     COMMAND ${HK_PC64_CC} --target=x86_64-w64-mingw32 ${HK_PC64_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
             -o ${CMAKE_BINARY_DIR}/pc/hiraku-pc64.exe ${HK_PC64_PATHS}
             -ld3d9 -lsetupapi -lws2_32 -liphlpapi -lole32 -luuid
-    DEPENDS ${HK_PC64_PATHS} runtime/pc64/pc64.h runtime/pc64/wintitle.h runtime/pc/imagebase.h runtime/pc/link.h runtime/pc/dllcheck.h runtime/pc32/x86.h runtime/shell/wintimer.h
+    DEPENDS ${HK_PC64_PATHS} runtime/pc64/pc64.h runtime/pc64/wintitle.h runtime/pc64/winplace.h runtime/pc/imagebase.h runtime/pc/link.h runtime/pc/dllcheck.h runtime/pc32/x86.h runtime/shell/wintimer.h
     COMMENT "pc/hiraku-pc64.exe (64-bit)")
   # the stand-in for the one third-party DLL a 64-bit PC game hard-imports (runtime/pc64/nvenc_stub.c):
   # beside the loader, first in the DLL search path

@@ -14,6 +14,7 @@
 #define COBJMACROS
 #include "pc64.h"
 #include "wintitle.h"
+#include "winplace.h"
 
 #include <d3d9.h>
 #include <stdlib.h>
@@ -143,7 +144,9 @@ static HRESULT WINAPI GetAdapterLUID_(IDirect3D9Ex *d, UINT a, LUID *l) {
 }
 
 // --- the device: the sub screen's swap chain as the group's second
+static volatile LONG g_asked_chain[3], g_asked_bb[3];   // (HK_PC64_WINDOW_LOG: GetSwapChain / GetBackBuffer by swap chain)
 static HRESULT WINAPI GetSwapChain_(IDirect3DDevice9Ex *d, UINT i, IDirect3DSwapChain9 **s) {
+    InterlockedIncrement(&g_asked_chain[i < 2 ? i : 2]);
     if (i == 1 && g_sub) {
         IDirect3DSwapChain9_AddRef(g_sub);
         *s = g_sub;
@@ -155,6 +158,7 @@ static UINT WINAPI GetNumberOfSwapChains_(IDirect3DDevice9Ex *d) {
     return rdev.GetNumberOfSwapChains(d) + (g_sub != NULL);
 }
 static HRESULT WINAPI GetBackBuffer_(IDirect3DDevice9Ex *d, UINT sc, UINT i, D3DBACKBUFFER_TYPE t, IDirect3DSurface9 **s) {
+    InterlockedIncrement(&g_asked_bb[sc < 2 ? sc : 2]);
     if (sc == 1 && g_sub) return IDirect3DSwapChain9_GetBackBuffer(g_sub, i, t, s);
     return rdev.GetBackBuffer(d, sc, i, t, s);
 }
@@ -485,14 +489,63 @@ static int64_t now_qpc(void) {
     LARGE_INTEGER q;
     return QueryPerformanceCounter(&q) ? q.QuadPart : 0;
 }
+// The second screen of a game that draws it but never presents it: the 64-bit PC beatmania IIDX fills
+// its sub screen's back buffer (the touch screen's pictures: its title, DEMONSTRATION...) and presents
+// only its main screen's swap chain (2026-11-28: GetSwapChain(1) asked once, no Present on it in a
+// whole attract; on the cabinet the adapter group's device shows both heads). Its window stayed empty
+// (light grey on Windows). HIRAKU presents it after every second main picture, while the game hasn't
+// presented it itself for a second; the swap chain is made not to wait for a refresh (below), so the
+// game's frame never waits on it. HK_PC64_SUB_PRESENT=0: not shown.
+static DWORD g_sub_game_at;   // the game's own last present of it (GetTickCount), 0: never
+static int sub_present_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("HK_PC64_SUB_PRESENT");
+        on = !(e && *e == '0');
+    }
+    return on;
+}
+static void present_sub_for_game(void) {
+    static unsigned n;
+    // (not in the first 2 s of pictures: a game that presents it itself - the 64-bit PC pop'n - has by then)
+    if (!g_sub || !sub_present_on() || pc64_frames < 240 || (g_sub_game_at && GetTickCount() - g_sub_game_at < 1000) || (n++ & 1)) return;
+    D3DPRESENT_PARAMETERS pp;
+    if (FAILED(IDirect3DSwapChain9_GetPresentParameters(g_sub, &pp)) || !pp.hDeviceWindow || !IsWindowVisible(pp.hDeviceWindow)) return;
+    const HRESULT r = rsc.Present((IDirect3DSwapChain9Ex *)g_sub, NULL, NULL, NULL, NULL, D3DPRESENT_DONOTWAIT);
+    static int said;
+    if (!said++)
+        pc64_log("the sub screen's window shows the game's second screen: the game draws it and doesn't present it, HIRAKU does "
+                 "(60 a second; HK_PC64_SUB_PRESENT=0: not shown) (%lx)", (unsigned long)r);
+}
+
+// HK_PC64_WINDOW_LOG: the first few presents' targets by path (which call shows which screen)
+static void note_present(const char *path, const void *chain, HWND w) {
+    static volatile LONG n;
+    if (!getenv("HK_PC64_WINDOW_LOG") || InterlockedIncrement(&n) > 12) return;
+    char title[96] = "";
+    if (w) GetWindowTextA(w, title, sizeof title);
+    pc64_log("present: %s chain %p (%s) to window %lx \"%s\"", path, chain, chain == (const void *)g_sub ? "the sub screen's" : "the main's",
+             (unsigned long)(ULONG_PTR)w, title);
+}
 static HRESULT WINAPI SwapChainPresent_(IDirect3DSwapChain9Ex *s, const RECT *a, const RECT *b, HWND w, const RGNDATA *r, DWORD f) {
     const int64_t t0 = now_qpc();
+    note_present("swap chain Present", s, w);
     if ((void *)s == (void *)g_sub) {
-        pc64_sub_frames++;
+        if (!pc64_sub_frames++) {   // once: where the sub screen's picture goes
+            D3DPRESENT_PARAMETERS pp;
+            char title[96] = "";
+            HWND to = w;
+            if (!to && SUCCEEDED(IDirect3DSwapChain9_GetPresentParameters((IDirect3DSwapChain9 *)s, &pp))) to = pp.hDeviceWindow;
+            if (to) GetWindowTextA(to, title, sizeof title);
+            pc64_log("the sub screen's window shows the game's second screen, presented by the game (window %lx \"%s\", %s)",
+                     (unsigned long)(ULONG_PTR)to, title, to ? (IsWindowVisible(to) ? "shown" : "hidden") : "none");
+        }
+        g_sub_game_at = GetTickCount();
         keep_sub((IDirect3DSwapChain9 *)s);
     } else {
         pc64_frames++;
         snapshot();
+        present_sub_for_game();
         if (pc64_host_shows() && to_link((IDirect3DSwapChain9 *)s)) { pc64_note_present_span(span_us(t0)); return D3D_OK; }   // not shown by the game's window
     }
     const HRESULT hr = rsc.Present(s, a, b, w, r, f);
@@ -528,13 +581,37 @@ static BOOL CALLBACK other_monitor(HMONITOR m, HDC dc, LPRECT r, LPARAM out) {
     *(RECT *)out = mi.rcMonitor;
     return FALSE;
 }
+// HIRAKU's own window (its title "HIRAKU - ..."), when Windows lists it (on Windows: hiraku-pc's SDL
+// window; under Wine it is a Linux window, not listed)
+static BOOL CALLBACK find_hiraku(HWND w, LPARAM out) {
+    char title[64] = "";
+    if (!IsWindowVisible(w) || !GetWindowTextA(w, title, sizeof title) || strncmp(title, "HIRAKU - ", 9)) return TRUE;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == GetCurrentProcessId()) return TRUE;
+    *(HWND *)out = w;
+    return FALSE;
+}
+// The sub screen's window on a PC with one monitor: never over HIRAKU's window (the VM, 2026-11-28: it
+// covered its lower right third). Beside it where the work area has room (winplace.h), else in the
+// lower right corner BEHIND HIRAKU's window (the bottom of the stacking order)
+static int beside(RECT wa, RECT h, int pw, int ph, DWORD style, RECT *at) {
+    RECT frame = {0, 0, 100, 100};
+    AdjustWindowRect(&frame, style, FALSE);
+    const struct pc64_rect w = {wa.left, wa.top, wa.right, wa.bottom}, hr = {h.left, h.top, h.right, h.bottom};
+    struct pc64_rect r;
+    if (!pc64_sub_beside(w, hr, pw, ph, (int)(frame.right - frame.left) - 100, (int)(frame.bottom - frame.top) - 100, &r)) return 0;
+    SetRect(at, (int)r.left, (int)r.top, (int)r.right, (int)r.bottom);
+    return 1;
+}
 static void place_sub(HWND w) {
     static int said;
     RECT at = {0};
-    int bare = 1, x, y, cw, ch;
+    int bare = 1, x, y, cw, ch, behind = 0;
+    const char *where = "";
     const char *env = getenv("HK_PC64_SUB");
-    if (env && sscanf(env, "%d,%d,%d,%d", &x, &y, &cw, &ch) == 4 && cw > 0 && ch > 0) SetRect(&at, x, y, x + cw, y + ch);
-    else EnumDisplayMonitors(NULL, NULL, other_monitor, (LPARAM)&at);
+    if (env && sscanf(env, "%d,%d,%d,%d", &x, &y, &cw, &ch) == 4 && cw > 0 && ch > 0) SetRect(&at, x, y, x + cw, y + ch), where = " (HK_PC64_SUB)";
+    else if (EnumDisplayMonitors(NULL, NULL, other_monitor, (LPARAM)&at), at.right > at.left) where = ", filling the second monitor";
     if (at.right <= at.left) {
         MONITORINFO mi;
         memset(&mi, 0, sizeof mi);
@@ -543,22 +620,34 @@ static void place_sub(HWND w) {
         const RECT wa = mi.rcWork;
         const int ww = wa.right - wa.left, wh = wa.bottom - wa.top;
         const int pw = SUB_W, ph = pc64_game_is_iidx() ? 720 : SUB_H;   // (the IIDX's sub screen: 1280x720)
-        cw = pw, ch = ph;
-        if (cw > ww / 2) cw = ww / 2, ch = cw * ph / pw;
-        if (ch > wh / 2) ch = wh / 2, cw = ch * pw / ph;
         bare = 0;
         const DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
-        SetRect(&at, 0, 0, cw, ch);
-        AdjustWindowRect(&at, style, FALSE);
-        OffsetRect(&at, wa.right - at.right, wa.bottom - at.bottom);
+        HWND hiraku = NULL;
+        EnumWindows(find_hiraku, (LPARAM)&hiraku);
+        RECT h;
+        if (hiraku && GetWindowRect(hiraku, &h) && beside(wa, h, pw, ph, style, &at)) where = ", beside HIRAKU's window";
+        else {
+            cw = pw, ch = ph;
+            if (cw > ww / 2) cw = ww / 2, ch = cw * ph / pw;
+            if (ch > wh / 2) ch = wh / 2, cw = ch * pw / ph;
+            SetRect(&at, 0, 0, cw, ch);
+            AdjustWindowRect(&at, style, FALSE);
+            OffsetRect(&at, wa.right - at.right, wa.bottom - at.bottom);
+            // (HIRAKU's window not listed - under Wine it is a Linux window, which Windows' list hasn't -: the
+            // corner, stacked as the window manager does it)
+            behind = hiraku != NULL;
+            where = hiraku ? ", behind HIRAKU's window (no room beside it on this monitor)"
+                           : ", in the lower right corner (HIRAKU's window isn't in Windows' list: under Wine it is a Linux window)";
+        }
         SetWindowLongPtrA(w, GWL_STYLE, (LONG_PTR)style);
     }
     if (bare) SetWindowLongPtrA(w, GWL_STYLE, (LONG_PTR)(WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS));
     if (pc64_host_shows()) SetWindowLongPtrA(w, GWL_EXSTYLE, GetWindowLongPtrA(w, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
-    SetWindowPos(w, NULL, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    SetWindowPos(w, behind ? HWND_BOTTOM : NULL, at.left, at.top, at.right - at.left, at.bottom - at.top,
+                 (behind ? 0 : SWP_NOZORDER) | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     if (!said++)
-        pc64_log("the sub screen's window at %ld,%ld %ldx%ld%s", at.left, at.top, at.right - at.left, at.bottom - at.top,
-                 bare ? ", no frame" : ", a frame");
+        pc64_log("the sub screen's window at %ld,%ld %ldx%ld%s%s", at.left, at.top, at.right - at.left, at.bottom - at.top,
+                 bare ? ", no frame" : ", a frame", where);
 }
 // The main window: hidden while HIRAKU's window shows its pictures, however the game would show it
 // (made visible, ShowWindow, SetWindowPos). Before 2026-11-28 this went by the pop'n's exact titles
@@ -569,9 +658,21 @@ static void hide_main(HWND w) {
     static int said;
     if (!said++) pc64_log("the game's main window kept hidden: HIRAKU's window shows its pictures");
 }
+// While HIRAKU's window shows the pictures it keeps the keyboard: the game's windows are shown and
+// placed without being activated (hiraku-pc's "another window took the keyboard at frame 49" as the
+// sub window came up, the VM 2026-11-28)
+static int quiet_show(int how) {
+    switch (how) {
+    case SW_SHOW: return SW_SHOWNA;
+    case SW_SHOWNORMAL: case SW_RESTORE: case SW_SHOWDEFAULT: case SW_SHOWMAXIMIZED: return SW_SHOWNOACTIVATE;
+    case SW_SHOWMINIMIZED: return SW_SHOWMINNOACTIVE;
+    default: return how;
+    }
+}
 static BOOL WINAPI ShowWindow_(HWND w, int how) {
     const int kind = win_kind(w);
     if (pc64_host_shows() && kind == PC64_WIN_MAIN) how = SW_HIDE;
+    if (pc64_host_shows() && kind == PC64_WIN_SUB) how = quiet_show(how);
     if (pc64_crt() && kind == PC64_WIN_SUB) return r_ShowWindow(w, SW_HIDE);   // no touch screen: never shown
     const BOOL r = r_ShowWindow(w, how);
     if (how != SW_HIDE && kind == PC64_WIN_SUB) place_sub(w);
@@ -589,8 +690,9 @@ static BOOL WINAPI SetWindowPos_(HWND w, HWND after, int x, int y, int cw, int c
     const int kind = win_kind(w);
     if (kind == PC64_WIN_MAIN && pc64_host_shows() && (flags & SWP_SHOWWINDOW)) flags = (flags & ~SWP_SHOWWINDOW) | SWP_HIDEWINDOW;
     if (kind == PC64_WIN_SUB && pc64_crt() && (flags & SWP_SHOWWINDOW)) flags = (flags & ~SWP_SHOWWINDOW) | SWP_HIDEWINDOW;
+    if (kind != PC64_WIN_OTHER && pc64_host_shows()) flags |= SWP_NOACTIVATE;
     if (kind == PC64_WIN_SUB && !pc64_crt()) {   // its place is HIRAKU's (place_sub), the rest as the game asks
-        const BOOL r = r_SetWindowPos(w, after, x, y, cw, ch, flags | SWP_NOMOVE | SWP_NOSIZE);
+        const BOOL r = r_SetWindowPos(w, after, x, y, cw, ch, flags | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
         if (IsWindowVisible(w)) place_sub(w);
         return r;
     }
@@ -600,11 +702,21 @@ static HWND(WINAPI *r_CreateWindowExA)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, i
 static HWND WINAPI CreateWindowExA_(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int cw, int ch, HWND parent, HMENU menu,
                                     HINSTANCE inst, LPVOID param) {
     const int kind = !parent && name && (ULONG_PTR)name > 0xffff ? pc64_title_kind(name) : PC64_WIN_OTHER;
-    if ((kind == PC64_WIN_MAIN && pc64_host_shows()) || (kind == PC64_WIN_SUB && pc64_crt())) style &= ~WS_VISIBLE;
+    const int visible = (style & WS_VISIBLE) != 0, quiet = kind == PC64_WIN_SUB && pc64_host_shows() && !pc64_crt();
+    if ((kind == PC64_WIN_MAIN && pc64_host_shows()) || (kind == PC64_WIN_SUB && pc64_crt()) || quiet) style &= ~WS_VISIBLE;
+    if (quiet) ex |= WS_EX_NOACTIVATE;   // (before its first show: a click on it doesn't activate it either)
     HWND w = r_CreateWindowExA(ex, cls, name, style, x, y, cw, ch, parent, menu, inst, param);
     if (w && kind == PC64_WIN_MAIN && pc64_host_shows()) hide_main(w);
-    if (w && kind == PC64_WIN_SUB && !pc64_crt() && IsWindowVisible(w)) place_sub(w);
+    if (w && quiet && visible) {   // shown as it asked, placed first, not activated
+        place_sub(w);
+        r_ShowWindow(w, SW_SHOWNA);
+    } else if (w && kind == PC64_WIN_SUB && !pc64_crt() && IsWindowVisible(w)) place_sub(w);
     return w;
+}
+static HWND(WINAPI *r_SetFocus)(HWND);
+static HWND WINAPI SetFocus_(HWND w) {   // the keyboard to one of the game's windows: not while HIRAKU's window shows
+    if (pc64_host_shows() && w && win_kind(GetAncestor(w, GA_ROOT)) != PC64_WIN_OTHER) return GetFocus();
+    return r_SetFocus(w);
 }
 static BOOL(WINAPI *r_SetForegroundWindow)(HWND);
 static BOOL WINAPI SetForegroundWindow_(HWND w) {
@@ -612,6 +724,7 @@ static BOOL WINAPI SetForegroundWindow_(HWND w) {
 }
 static HRESULT WINAPI Present_(IDirect3DDevice9Ex *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     const int64_t t0 = now_qpc();
+    note_present("device Present", NULL, w);
     pc64_frames++;
     snapshot();
     const HRESULT hr = rdev.Present(d, a, b, w, r);
@@ -620,6 +733,7 @@ static HRESULT WINAPI Present_(IDirect3DDevice9Ex *d, const RECT *a, const RECT 
 }
 static HRESULT WINAPI PresentEx_(IDirect3DDevice9Ex *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r, DWORD f) {
     const int64_t t0 = now_qpc();
+    note_present("device PresentEx", NULL, w);
     pc64_frames++;
     snapshot();
     const HRESULT hr = rdev.PresentEx(d, a, b, w, r, f);
@@ -810,6 +924,8 @@ static HRESULT WINAPI CreateDeviceEx_(IDirect3D9Ex *d, UINT a, D3DDEVTYPE t, HWN
     }
     if (group) {
         windowed(&sub);
+        // (the IIDX never presents it; HIRAKU's presents of it mustn't wait for a refresh: present_sub_for_game)
+        if (pc64_game_is_iidx() && sub_present_on()) sub.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
         if (FAILED(IDirect3DDevice9Ex_CreateAdditionalSwapChain(*dev, &sub, &g_sub))) pc64_log("Direct3D: no swap chain for the sub screen");
     }
     return r;
@@ -835,8 +951,8 @@ static HRESULT WINAPI Direct3DCreate9Ex_(UINT sdk, IDirect3D9Ex **out) {
         pc64_last_word("Direct3D 9 couldn't be made (Direct3DCreate9Ex: %08lx%s): %s", (unsigned long)r,
                        r == (HRESULT)0x8876086A ? ", D3DERR_NOTAVAILABLE" : r == E_OUTOFMEMORY ? ", out of memory" : "",
                        r == (HRESULT)0x8876086A
-                           ? "Windows offers no Direct3D in this session: a session without a desktop (a service, an ssh or a "
-                             "scheduled task's session, a remote session without its graphics), or a graphics driver without "
+                           ? "Windows offers no Direct3D in this session: a session without a desktop (a service, an ssh session, a "
+                             "task not run on the desktop, a remote session without its graphics), or a graphics driver without "
                              "Direct3D 9. Start the game from the PC's own desktop, with the graphics card's driver installed"
                            : "the graphics driver refused it");
     if (SUCCEEDED(r) && !r3d.CreateDeviceEx) {
@@ -987,6 +1103,9 @@ static DWORD WINAPI window_log_run(void *arg) {
     const DWORD every = (DWORD)(ULONG_PTR)arg;
     for (long n = 1;; n++) {
         Sleep(every * 1000);
+        pc64_log("windows %ld: the main screen's pictures %u, the sub screen's %u; GetSwapChain(0/1/more) %ld/%ld/%ld, GetBackBuffer %ld/%ld/%ld",
+                 n, pc64_frames, pc64_sub_frames, (long)g_asked_chain[0], (long)g_asked_chain[1], (long)g_asked_chain[2], (long)g_asked_bb[0],
+                 (long)g_asked_bb[1], (long)g_asked_bb[2]);
         EnumWindows(log_one_window, (LPARAM)n);
     }
     return 0;
@@ -1007,6 +1126,7 @@ void pc64_display_install(HMODULE game) {
     r_SetWindowPos = pc64_import(game, "user32.dll", "SetWindowPos", (void *)SetWindowPos_);
     r_CreateWindowExA = pc64_import(game, "user32.dll", "CreateWindowExA", (void *)CreateWindowExA_);
     r_SetForegroundWindow = pc64_import(game, "user32.dll", "SetForegroundWindow", (void *)SetForegroundWindow_);
+    r_SetFocus = pc64_import(game, "user32.dll", "SetFocus", (void *)SetFocus_);
     // (the 64-bit PC pop'n imports both; the IIDX only Direct3DCreate9Ex: it picks no screens by their connectors)
     if (!r_Direct3DCreate9Ex) pc64_log("the game doesn't import Direct3DCreate9Ex: its Direct3D is left as it is");
     else if (!r_QueryDisplayConfig && !pc64_game_is_iidx()) pc64_log("the game doesn't import QueryDisplayConfig: its screens are left as they are");

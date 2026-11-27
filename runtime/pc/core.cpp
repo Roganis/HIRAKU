@@ -39,6 +39,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdarg>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -46,6 +47,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -74,6 +76,7 @@
 extern char **environ;
 #endif
 
+#include "host/directsound.h"
 #include "host/effector.h"
 #include "host/input.h"
 #include "host/macro.h"
@@ -632,6 +635,7 @@ public:
     // folder's run/; the same link. machine.txt: core=pc, loader=pc64, contents=PATH, family=pcpopnhc
     bool init_pc64(const Options &o, std::map<std::string, std::string> &m, const std::string &contents) {
         pc64_ = true;
+        hk::host::window_set_audio_own_clock(true);   // (its sound: the loader's device, by the PC's clock)
         // their cabinet's rate is their own 120 a second (not a 60 Hz cabinet's at a mod's rate: none
         // of the [[rate]] conditions, ghz() > cab_hz(), apply to them)
         cab_hz_ = hz_ = 120.0;
@@ -643,6 +647,10 @@ public:
         }
         family_ = m.count("family") ? m["family"] : "pcpopnhc";
         iidx_pad_ = family_ == "iidx";   // a 64-bit game of this family takes the series' control names
+        // its sound by a thread of its own while display sync paces (feeder_run; HK_AUDIO_DIRECT=0: as
+        // before); the 64-bit pop'n's (10 ms blocks in shared mode) not yet: not tried with it
+        const char *d = getenv("HK_AUDIO_DIRECT");
+        direct_ = iidx_pad_ && !(d && strcmp(d, "0") == 0);
         // the controllers go on while the touch screen's window has the focus (a click there takes it
         // under Wine, whatever the window asks): SDL's joystick events in the background too
         set_env("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
@@ -1078,6 +1086,11 @@ public:
             printf("hiraku-pc: the game's hold-ups (the second of the run: frames shown again): %s%s\n", l.c_str(),
                    late_runs_.size() >= 400 ? " (the first 400 kept)" : "");
         }
+        if (feeder_starts_)   // (stop_feeder has run: shutdown comes first)
+            printf("hiraku-pc: the sound by a thread of its own: started %llu time%s, %.2f s of CPU in %.0f s (%.2f %% of a core)%s\n",
+                   (unsigned long long)feeder_starts_, feeder_starts_ == 1 ? "" : "s", feeder_cpu_ms_ / 1000, feeder_wall_s_,
+                   feeder_wall_s_ > 0 ? feeder_cpu_ms_ / 10 / feeder_wall_s_ : 0.0,
+                   fed_lost_ ? (", " + std::to_string(fed_lost_) + " samples lost to the main thread's consumers (held up 6 s)").c_str() : "");
         if (between_drawn_ || between_late_)   // --smooth-motion (render_between)
             printf("hiraku-pc: smooth motion: %llu in-between pictures drawn by the game, %llu asked for and not answered\n",
                    (unsigned long long)between_drawn_, (unsigned long long)between_late_);
@@ -1144,6 +1157,7 @@ public:
                 printf("hiraku-pc: the game ended%s\n", exit_note().c_str());
                 fatal();
             }
+            feeder_check();
             if (first_boot && !list_files(run_e_ + "/settings").empty()) {
                 const auto now = std::chrono::steady_clock::now();
                 if (backup_made == std::chrono::steady_clock::time_point{}) backup_made = now;
@@ -1151,6 +1165,7 @@ public:
                     printf("hiraku-pc: the game has set up its backup: starting it again, as it asks\n");
                     fflush(stdout);
                     first_boot = false;
+                    stop_feeder();
                     stop_game();
                     link_->frame_seq = 0;
                     link_->frame_go = 0;
@@ -1247,7 +1262,7 @@ public:
                     else if (late_runs_.size() < 400) late_runs_.push_back({t, frame_, frame_, 1});
                 }
                 next_slot(std::chrono::steady_clock::now(), true);
-            } else if (sound_on_ && !ahead_ && now - go_at_ > std::chrono::microseconds((long long)(5e5 * per_frame_ / ghz())) &&
+            } else if (sound_on_ && !feeder_on_ && !ahead_ && now - go_at_ > std::chrono::microseconds((long long)(5e5 * per_frame_ / ghz())) &&
                        (sound_by_frame() ? !frame_sound_ahead_ : (int32_t)(sound_for(tick_ + per_frame_) - link_->audio_made) > 0)) {
                 // the picture is late (half a frame): its frame's sound goes on without it, before
                 // the sound output runs dry (the game's sounds of this frame come with the next)
@@ -1258,7 +1273,7 @@ public:
                     sound_until(sound_for(tick_ + per_frame_));
                     take_sound();
                 }
-            } else if (sound_by_frame() || !take_sound()) {
+            } else if (feeder_on_ ? !drain_direct() : sound_by_frame() || !take_sound()) {
                 hk::sys::sleep_for(std::chrono::microseconds(100));
             }
             if (!patches_.empty()) patches_said();
@@ -1273,6 +1288,7 @@ public:
     }
 
     void shutdown() override {
+        stop_feeder();   // (what it handed on to the main thread's consumers first: --wav whole)
         stop_game();
 #ifndef _WIN32
         if (!link_path_.empty()) unlink(link_path_.c_str());
@@ -1305,7 +1321,7 @@ public:
         if (name.rfind("P1 Button ", 0) == 0) {
             const int k = std::atoi(name.c_str() + 10);
             if (k < 1 || k > 9) return false;
-            if (value && !(link_->pad & HK_PC_PAD_BUTTON(k))) pressed_at_ = std::chrono::steady_clock::now();
+            if (value && !(link_->pad & HK_PC_PAD_BUTTON(k))) pressed_at_.store(std::chrono::steady_clock::now());
             const uint32_t was = link_->pad;
             bit(link_->pad, HK_PC_PAD_BUTTON(k));
             pad_changed(was);
@@ -1430,6 +1446,47 @@ private:
         link_->pad_ev[n % HK_PC_PAD_EVENTS].pad = link_->pad;
         std::atomic_thread_fence(std::memory_order_release);
         link_->pad_ev_seq = n + 1;
+        if (lat_log()) {   // HK_PC_LAT_LOG (a test switch): a key's way to the picture, frame by frame
+            lat_until_ = frame_ + 12;
+            static const uint64_t from = getenv("HK_PC_LAT_FROM") ? strtoull(getenv("HK_PC_LAT_FROM"), nullptr, 10) : 0;
+            if ((link_->pad & ~was) && lat_snaps_ < 40 && frame_ >= from) lat_snap_from_ = frame_, lat_snaps_++;
+            fprintf(stderr, "lat: pad %08x -> %08x at frame %llu, host %u us\n", was, link_->pad, (unsigned long long)frame_,
+                    host_us(std::chrono::steady_clock::now()));
+        }
+    }
+    // HK_PC_LAT_LOG=1: the shell's side of a key press's way to the picture (pad change, go, show);
+    // HK_PC_LAT_SNAP=DIR: the pictures shown from the frame before a key press to 8 after, half size
+    static bool lat_log() {
+        static const bool on = getenv("HK_PC_LAT_LOG") != nullptr;
+        return on;
+    }
+    uint64_t lat_until_ = 0, lat_snap_from_ = UINT64_MAX;
+    int lat_snaps_ = 0;
+    std::vector<uint32_t> lat_last_;
+    int lat_last_w_ = 0, lat_last_h_ = 0;
+    void lat_snap(const uint32_t *rgb, int w, int h) {
+        static const char *dir = getenv("HK_PC_LAT_SNAP");
+        if (!dir || !rgb || w <= 0 || h <= 0) return;
+        auto write = [&](const uint32_t *p, int pw, int ph, uint64_t f) {
+            char path[512];
+            snprintf(path, sizeof path, "%s/p%02d-f%06llu.ppm", dir, lat_snaps_, (unsigned long long)f);
+            FILE *o = fopen(path, "wb");
+            if (!o) return;
+            fprintf(o, "P6 %d %d 255\n", pw / 2, ph / 2);
+            for (int y = 0; y < ph / 2 * 2; y += 2)
+                for (int x = 0; x < pw / 2 * 2; x += 2) {
+                    const uint32_t c = p[(size_t)y * pw + x];
+                    const unsigned char b[3] = {(unsigned char)(c >> 16), (unsigned char)(c >> 8), (unsigned char)c};
+                    fwrite(b, 1, 3, o);
+                }
+            fclose(o);
+        };
+        // (the press came in frame F's hook, after F was shown: F's picture, then F+1 to F+9)
+        if (lat_snap_from_ != UINT64_MAX && frame_ > lat_snap_from_ && frame_ <= lat_snap_from_ + 9) {
+            if (frame_ == lat_snap_from_ + 1 && !lat_last_.empty()) write(lat_last_.data(), lat_last_w_, lat_last_h_, frame_ - 1);
+            write(rgb, w, h, frame_);
+        }
+        lat_last_.assign(rgb, rgb + (size_t)w * h), lat_last_w_ = w, lat_last_h_ = h;
     }
 
     template <class Bit> bool c02_input(const std::string &name, int value, Bit &bit) {
@@ -1869,6 +1926,9 @@ private:
         link_->game_hz_milli = link_hz_milli();
         std::atomic_thread_fence(std::memory_order_release);
         link_->frame_go = seq;
+        if (lat_log() && frame_ <= lat_until_)
+            fprintf(stderr, "lat: go %u at frame %llu%s, host %u us\n", seq, (unsigned long long)frame_, before_show ? " (before show)" : "",
+                    link_->go_host_us);
     }
 
     // The game's pictures a second as the link tells them (game_hz_milli): the game's own rate, but
@@ -1929,8 +1989,29 @@ private:
         drawn_.push_back(link_->drawn_us / 1000.0f);
     }
 
+    // A line for the log; from feeder_run's thread (direct) kept for drain_direct to write: that thread
+    // writes no file (a write can wait on a slow disk for tens of milliseconds, and the sound with it)
+    void say(bool direct, const char *fmt, ...) {
+        char line[512];
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(line, sizeof line, fmt, ap);
+        va_end(ap);
+        if (!direct) {
+            fputs(line, stderr);
+            return;
+        }
+        std::lock_guard<std::mutex> lock(feed_log_mu_);
+        if (feed_log_.size() < 1u << 20) feed_log_ += line;
+    }
+    static FILE *lat_sound_file() {   // HK_PC_LAT_SOUND (take_sound)
+        static FILE *f = getenv("HK_PC_LAT_SOUND") ? fopen(getenv("HK_PC_LAT_SOUND"), "wb") : nullptr;
+        return f;
+    }
+
     // The cabinet's sound effects as the game last set them (runtime/pc/effector.c), to the effector
-    void effector_settings() {
+    // (direct: on feeder_run's thread, which writes no file: its lines go out with drain_direct)
+    void effector_settings(bool direct = false) {
         const uint32_t seq = link_->fx_seq;
         if (seq == fx_seq_) return;
         fx_seq_ = seq;
@@ -1941,11 +2022,12 @@ private:
         s.eq_on = link_->fx_eq_on != 0;
         for (int b = 0; b < 10; b++) s.eq_db[b] = link_->fx_eq_db[b];
         if (const uint32_t v = link_->fx_volume_milli) s.volume = v / 1000.0f;
-        if (!fx_said_) fx_said_ = true, fprintf(stderr, "effector: the game's sound effects applied (its effector)\n");
+        if (!fx_said_) fx_said_ = true, say(direct, "effector: the game's sound effects applied (its effector)\n");
         if (getenv("HK_PC_EFFECTOR_LOG")) {
             std::string eq;
             for (int b = 0; b < 10; b++) eq += (b ? " " : "") + std::to_string(s.eq_db[b]);
-            fprintf(stderr, "effector: frame %llu: %s, key %d, equaliser %s (%s dB), volume %.2f\n", (unsigned long long)frame_,
+            say(direct, "effector: frame %llu: %s, key %d, equaliser %s (%s dB), volume %.2f\n",
+                    (unsigned long long)__atomic_load_n(&frame_, __ATOMIC_RELAXED),
                     hk::host::Effector::program_name(s.program), s.key, s.eq_on ? "on" : "off", eq.c_str(), (double)s.volume);
         }
         effector_.set(s);
@@ -1981,22 +2063,38 @@ private:
     }
 
     // The sound mixed so far (at most `most` samples), to the shell's output (HIRAKU's: device,
-    // latency, pacing). true if any
-    bool take_sound(uint32_t most = UINT32_MAX) {
+    // latency, pacing). true if any. direct: feeder_run's (the device at once, the main thread's
+    // consumers through fed_), ring_ms how long it had waited in the ring (-1: not known)
+    bool take_sound(uint32_t most = UINT32_MAX, bool direct = false, double ring_ms = -1) {
         const uint32_t made = link_->audio_made, taken = link_->audio_taken;
         if (made == taken || !audio_sink_ || !most) return false;
         std::atomic_thread_fence(std::memory_order_acquire);
         const float *ring = (const float *)((const char *)link_ + HK_PC_AUDIO);
         uint32_t at = taken;
         const uint32_t stop = taken + std::min(made - taken, most);
-        effector_settings();
+        effector_settings(direct);
         while (at != stop) {
             const uint32_t i = at & (HK_PC_AUDIO_FRAMES - 1), n = std::min(stop - at, HK_PC_AUDIO_FRAMES - i);
             fx_buf_.assign(ring + 2 * i, ring + 2 * (i + n));   // the cabinet's sound effects (the ring's the DLL's)
             effector_.process(fx_buf_.data(), (int)n);
-            audio_sink_(fx_buf_.data(), (int)n);
+            if (direct) {
+                hk::host::audio_direct(fx_buf_.data(), (int)n, ring_ms);
+                if (const uint32_t put = fed_->push(fx_buf_.data(), n); put < n) fed_lost_ += n - put;
+            } else {
+                audio_sink_(fx_buf_.data(), (int)n);
+            }
             at += n;
             link_->audio_taken = at;
+        }
+        if (FILE *lat_f = lat_sound_file()) {
+            // (a test switch: the ring's frames taken by then, records of four 32-bit words: 3, time, taken, 0)
+            const uint32_t r[4] = {3, host_us(std::chrono::steady_clock::now()), at, 0};
+            if (direct) {
+                std::lock_guard<std::mutex> lock(feed_log_mu_);
+                if (feed_lat_.size() < 1u << 20) feed_lat_.insert(feed_lat_.end(), r, r + 4);
+            } else {
+                fwrite(r, 4, 4, lat_f);
+            }
         }
         // a button's sound handed on: the time since the button went down (here; the DLL's own
         // keys aren't timed)
@@ -2005,15 +2103,138 @@ private:
             std::atomic_thread_fence(std::memory_order_acquire);
             if ((int32_t)(at - link_->key_sound_at) > 0) {
                 key_seen_ = ks;
-                if (pressed_at_ != std::chrono::steady_clock::time_point{} && key_to_sound_.size() < 1u << 20) {
-                    key_to_sound_.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - pressed_at_).count());
+                const auto pressed = pressed_at_.exchange({});
+                if (pressed != std::chrono::steady_clock::time_point{} && key_to_sound_.size() < 1u << 20) {
+                    key_to_sound_.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - pressed).count());
                     if (getenv("HK_PC_KEYLOG"))
-                        fprintf(stderr, "key: frame %llu, %.2f ms\n", (unsigned long long)frame_, (double)key_to_sound_.back());
+                        say(direct, "key: frame %llu, %.2f ms\n", (unsigned long long)__atomic_load_n(&frame_, __ATOMIC_RELAXED),
+                            (double)key_to_sound_.back());
                 }
-                pressed_at_ = {};
             }
         }
         return true;
+    }
+
+    // The 64-bit IIDX's sound by a thread of its own (HK_AUDIO_DIRECT; 2026-11-27). Taken by the
+    // picture's thread, a block waited in the loader's ring until that thread came to look - once a
+    // shown frame, 4.2 ms apart at 240 Hz but 8-30 ms when presenting ran long - and so the queue in
+    // front of the device had to cover that (--audio-ms 10: a block waited ~2 ms in the ring and ~12 ms
+    // in the queue; the owner: "audio latency is quite high", and 198 short pulls after the first 10 s
+    // of a run, all in frames whose picture work ran long). Here a thread looks just before each block
+    // is due (the blocks come on the PC's clock, every 3 ms) and hands it to the device at once
+    // (host/window.h audio_direct, its own queue target and steering); the main thread's consumers get
+    // the same samples through fed_, in order (drain_direct). Only while display sync paces and the
+    // game's sound has started (feeder_check): otherwise, and at every change, as before. The thread
+    // and the main path never take from the ring at once: the thread is started and joined here, on
+    // the main thread, which is also all the effector's handover needs.
+    // In the rig (60 Hz display, PipeWire at 128 frames, the owner's --audio-ms 10 --audio-fixed): a
+    // block's wait in the ring 6.1 ms on average (p99 14.5) before, 0.09 ms (p99 0.26) with it; the
+    // queue ahead of it 5.1 ms on average (its lowest held at 4: window.cpp DIRECT_MS) where the old
+    // path held its lowest at 10; --wav the loader's sound sample for sample either way, and through
+    // 29 starts and stops (HK_AUDIO_DIRECT_FLIP); the thread 0.85 % of a core
+    void feeder_check() {
+        bool want = direct_ && sound_on_ && audio_sink_ && hk::host::pacing::active();
+        // HK_AUDIO_DIRECT_FLIP=SECONDS (a test switch): the thread stopped for a second every SECONDS, as
+        // at display sync's changes, to try the handovers (--wav still the loader's sound sample for sample)
+        static const double flip = getenv("HK_AUDIO_DIRECT_FLIP") ? atof(getenv("HK_AUDIO_DIRECT_FLIP")) : 0;
+        if (want && flip > 1 && std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start_).count(), flip) < 1)
+            want = false;
+        if (want == feeder_on_) return;
+        if (want) start_feeder();
+        else stop_feeder();
+    }
+    void start_feeder() {
+        if (!hk::host::audio_direct_begin()) return;   // (no sound device)
+        if (!fed_) fed_ = std::make_unique<hk::host::SampleRing>(1u << 18);   // 6 s: the main thread held up that long
+        frame_sound_ahead_ = false;
+        feeder_stop_ = false;
+        feeder_on_ = true;
+        feeder_starts_++;
+        feeder_ = std::thread([this] { feeder_run(); });
+    }
+    void stop_feeder() {
+        if (!feeder_on_) return;
+        feeder_stop_ = true;
+        feeder_wake_.signal();
+        if (feeder_.joinable()) feeder_.join();
+        feeder_on_ = false;
+        hk::host::audio_direct_end();
+        drain_direct();   // all it took, before the main path goes on from where it left the ring
+    }
+    // what feeder_run handed on, to audio_sink_ as already played (host/window.h audio_played_ahead)
+    bool drain_direct() {
+        {   // its log lines and records (say)
+            std::string log;
+            std::vector<uint32_t> lat;
+            {
+                std::lock_guard<std::mutex> lock(feed_log_mu_);
+                log.swap(feed_log_), lat.swap(feed_lat_);
+            }
+            if (!log.empty()) fputs(log.c_str(), stderr);
+            if (FILE *f = lat_sound_file(); f && !lat.empty()) fwrite(lat.data(), 4, lat.size(), f);
+        }
+        if (!fed_ || !audio_sink_) return false;
+        bool any = false;
+        fed_buf_.resize(2 * 4096);
+        while (const uint32_t n = fed_->pop(fed_buf_.data(), 4096)) {
+            hk::host::audio_played_ahead(true);
+            audio_sink_(fed_buf_.data(), (int)n);
+            hk::host::audio_played_ahead(false);
+            any = true;
+        }
+        return any;
+    }
+    void feeder_run() {
+#ifdef __linux__
+        pthread_setname_np(pthread_self(), "hk-sound-feed");
+#endif
+        const double cpu0 = hk::sys::thread_cpu_ms();
+        static const bool log_stalls = getenv("HK_LOG_STALLS") != nullptr;
+        const auto wall0 = std::chrono::steady_clock::now();
+        auto ns_now = [] { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        // The blocks' times on the loader's clock: a block is made when its device period is over,
+        // so (the time it is seen) - (the frames made by then, as time) is least for a block seen as
+        // soon as it was made; the least over the last few seconds is the grid, and each block's
+        // excess over it its wait in the ring. (The two clocks are one PC's, and the seconds a slot
+        // let it follow any slow drift between Wine's and this one.)
+        const double frame_ns = 1e9 / HK_PC_AUDIO_RATE;
+        int64_t least[4], least_sec[4];
+        for (int i = 0; i < 4; i++) least[i] = INT64_MAX, least_sec[i] = -1;
+        uint32_t made_was = link_->audio_made, block = 0;
+        int64_t made64 = 0;
+        while (!feeder_stop_.load(std::memory_order_acquire)) {
+            const uint32_t made = link_->audio_made;
+            int64_t t = ns_now();
+            if (made != made_was) {
+                block = made - made_was;
+                made64 += block;
+                made_was = made;
+            }
+            const int64_t off = t - (int64_t)(made64 * frame_ns), sec = t / 1'000'000'000;
+            int64_t grid = INT64_MAX;
+            for (int i = 0; i < 4; i++)
+                if (least_sec[i] >= sec - 3) grid = std::min(grid, least[i]);
+            if (made != link_->audio_taken) {
+                const int slot = (int)(sec & 3);
+                if (least_sec[slot] != sec) least_sec[slot] = sec, least[slot] = INT64_MAX;
+                least[slot] = std::min(least[slot], off);
+                grid = std::min(grid, off);
+                take_sound(UINT32_MAX, true, (double)(off - grid) / 1e6);
+                const int64_t t2 = ns_now();
+                if (t2 - t > 5'000'000 && log_stalls)   // (where a hold-up of this thread is: none in the rig)
+                    say(true, "feeder: a take of the ring took %.2f ms\n", (double)(t2 - t) / 1e6);
+                t = t2;
+            }
+            // the next block's time, then a look every 150 us until it has come
+            int64_t wait = 250'000;
+            if (grid != INT64_MAX && block)
+                wait = std::clamp<int64_t>(grid + (int64_t)((made64 + block) * frame_ns) - t - 300'000, 150'000, 3'000'000);
+            feeder_wake_.wait(wait);
+            if (const int64_t slept = ns_now() - t; slept > wait + 5'000'000 && log_stalls)
+                say(true, "feeder: a wait of %.2f ms lasted %.2f ms\n", (double)wait / 1e6, (double)slept / 1e6);
+        }
+        feeder_cpu_ms_ += hk::sys::thread_cpu_ms() - cpu0;
+        feeder_wall_s_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - wall0).count();
     }
 
     // The picture to the shell, with its frame's sound: a frame's for every frame shown (the DLL
@@ -2023,7 +2244,10 @@ private:
             sound_on_ = true;
             sound_base_ = link_->audio_made - (uint32_t)samples_at(tick_);
         }
-        if (sound_on_ && sound_by_frame()) {   // (unless the frame's share went ahead of a late picture)
+        feeder_check();
+        if (feeder_on_) {   // the sound by its own thread: what it handed on, to the main thread's consumers
+            drain_direct();
+        } else if (sound_on_ && sound_by_frame()) {   // (unless the frame's share went ahead of a late picture)
             if (!frame_sound_ahead_) frame_sound((uint32_t)(samples_at(tick_ + per_frame_) - samples_at(tick_)));
             frame_sound_ahead_ = false;
         } else if (sound_on_) {
@@ -2041,7 +2265,13 @@ private:
         last_rgb_ = rgb, last_w_ = w, last_h_ = h;
         tick_ += per_frame_;
         ++frame_;
+        const bool lat = lat_log() && frame_ <= lat_until_;
+        const uint32_t lat_t0 = lat ? host_us(std::chrono::steady_clock::now()) : 0;
+        if (lat_log()) lat_snap(rgb, w, h);
         if (frame_hook_) frame_hook_(frame_, rgb, w, h);   // (mods::frame: set_vsync_rate)
+        if (lat)
+            fprintf(stderr, "lat: show frame %llu, picture %u%s, host %u us, back from the window %u us\n", (unsigned long long)frame_,
+                    shown_seq_, repeating_ ? " (again)" : "", lat_t0, host_us(std::chrono::steady_clock::now()));
         // GOLD's, DJ TROOPERS' and EMPRESS's monitor check (the operator's output mode, else the
         // start-up's measurement), as the DLL set it up and as their charts are read: the rate it gives them
         if (const uint32_t mc = link_->monitor_check; mc != monitor_check_) {
@@ -2088,6 +2318,7 @@ private:
     }
 
     [[noreturn]] void fatal() {
+        stop_feeder();
         if (on_fatal_) on_fatal_();
         exit(0);
     }
@@ -2526,7 +2757,7 @@ private:
     std::vector<float> go_to_shell_, pad_read_, drawn_;   // ms, per picture (report)
     std::vector<float> rate_pics_;                          // ... the last 120 at the rate set (picture_ms)
     size_t rate_at_ = 0;
-    std::chrono::steady_clock::time_point pressed_at_{};   // a button went down (set_input)
+    std::atomic<std::chrono::steady_clock::time_point> pressed_at_{};   // a button went down (set_input; take_sound reads it, maybe on feeder_run's thread)
     bool press_time_ = false;                              // --press-time
     bool skip_tutorial_ = false;                           // --skip-tutorial
     double judge_offset_ = 0;                              // --judge-offset, milliseconds
@@ -2536,6 +2767,20 @@ private:
     }
     uint32_t key_seen_ = 0;
     std::vector<float> key_to_sound_;   // ms, per press (report)
+    // the sound by a thread of its own (feeder_check)
+    bool direct_ = false;               // HK_AUDIO_DIRECT
+    bool feeder_on_ = false;            // (the main thread's) the thread has the loader's ring
+    std::thread feeder_;
+    std::atomic<bool> feeder_stop_{false};
+    hk::sys::Wake feeder_wake_;
+    std::unique_ptr<hk::host::SampleRing> fed_;   // its samples, for the main thread's consumers
+    std::vector<float> fed_buf_;
+    uint64_t fed_lost_ = 0;             // (the thread's) samples fed_ had no room for
+    uint64_t feeder_starts_ = 0;
+    double feeder_cpu_ms_ = 0, feeder_wall_s_ = 0;
+    std::mutex feed_log_mu_;            // its lines and test records, for the main thread to write (say)
+    std::string feed_log_;
+    std::vector<uint32_t> feed_lat_;
     std::function<void()> on_fatal_;
     uint64_t frame_ = 0, repeats_ = 0;
     struct {   // overlay_lines: the counts at the last asking

@@ -33,6 +33,10 @@ void window_set_volume(double db);
 void window_set_level(double db);
 // Before window_open: the audio queue target stays where window_open set it (no self-tuning)
 void window_set_audio_fixed(bool on);
+// The core's sound comes by a clock of its own (the 64-bit loader's sound device, runtime/pc64/sound.c),
+// not as each frame is made: with display sync its queue is never topped up with silence (window.cpp
+// steer_audio)
+void window_set_audio_own_clock(bool on);
 // Before the machine starts its threads (they inherit it): the game ahead of other programs.
 // Linux: the calling thread at nice -11, or as near as RLIMIT_NICE or RealtimeKit allow, timer
 // slack 1 us, and GameMode asked for if it's installed (until window_close). Windows: the process
@@ -96,6 +100,20 @@ void window_interrupt();
 // polled meanwhile. Audio is then the master clock (low, steady latency);
 // without an audio device, video frames pace time instead.
 void audio_push(const float *lr, int frames);
+// The direct path, for a core's sound that comes by a clock of its own (window_set_audio_own_clock)
+// while display sync paces: a thread of the core's hands each block to the device as it comes, not
+// once a frame from the main thread. audio_direct_begin (main thread; false: no device) and
+// audio_direct_end (main thread, once that thread has stopped) bound it; in between audio_direct
+// (that thread only) does what audio_push does for the device - the DC blocker, the volume, the queue
+// - and steers the queue to a target of its own (host/directsound.h), and the main thread doesn't
+// steer. ring_ms: how long the block had already waited since its time on the core's clock (-1: not
+// known), for the report. The same samples still go through audio_push on the main thread, in
+// order, for everything else (a recording, --wav, the digest), between audio_played_ahead(true) and
+// (false): there they are counted and the controls read, nothing more
+bool audio_direct_begin();
+void audio_direct(const float *lr, int frames, double ring_ms);
+void audio_direct_end();
+void audio_played_ahead(bool on);
 std::string audio_describe();   // device buffer / target, for the latency report
 
 }  // namespace hk::host

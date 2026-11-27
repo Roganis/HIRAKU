@@ -291,6 +291,13 @@ endif()
 # counts as stopped and what is opened in its place (runtime/host/soundwatch.h), then the ALSA back
 # end with a pretend libasound whose card the test takes away (host/fake_asound.c; HIRAKU loads
 # libasound by name at run time, so LD_LIBRARY_PATH puts the pretend one first)
+# The sound's direct path (runtime/host/directsound.h): its ring from the sound's thread to the main
+# thread (every frame, in order) and its steering (a card's clock off the PC's learnt)
+add_executable(test_directsound host/test_directsound.cpp)
+target_include_directories(test_directsound PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_link_libraries(test_directsound PRIVATE Threads::Threads)
+add_test(NAME host_directsound COMMAND test_directsound)
+
 add_executable(test_soundwatch host/test_soundwatch.cpp)
 target_include_directories(test_soundwatch PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME host_soundwatch COMMAND test_soundwatch)

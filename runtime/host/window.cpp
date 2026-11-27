@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <cstdlib>
@@ -40,6 +41,7 @@
 #include "asio.h"
 #include "wasapi.h"
 #include "soundwatch.h"
+#include "directsound.h"
 #include "lampview.h"
 #include "shaderview.h"
 #include "statsview.h"
@@ -154,7 +156,7 @@ bool g_beam = false, g_beam_ok = false;   // --crt-beam, and its shader built
 float g_beam_gamma = 2.2f, g_beam_gain = 0.7f;
 uint64_t g_beam_frames = 0, g_beam_without = 0;   // frames through it, and not (the exit report)
 const char *g_beam_why = nullptr;                 // the last reason a frame went without
-double g_ratio = 1.0;             // the audio stream's frequency ratio: the game's speed, steered
+std::atomic<double> g_ratio{1.0}; // the audio stream's frequency ratio: the game's speed, steered (the direct path's thread steers it too)
 // Display sync off, and the core hands its sound on once per frame (Core::audio_per_frame): the
 // window waits for the sound after showing a frame, before the next one runs (window_frame), and
 // push_chunk doesn't wait. Waiting in push_chunk, which the core calls just before the frame hook,
@@ -544,6 +546,13 @@ void volume_again() { g_volume = (float)std::pow(10.0, (g_volume_db + g_level_db
 void window_set_volume(double db) { g_volume_db = db, volume_again(); }
 void window_set_level(double db) { g_level_db = db, volume_again(); }
 void window_set_audio_fixed(bool on) { g_audio_fixed = on; }
+bool g_audio_own_clock = false;   // window_set_audio_own_clock
+void window_set_audio_own_clock(bool on) {
+    static const bool wanted = !getenv("HK_AUDIO_OWN_CLOCK") || strcmp(getenv("HK_AUDIO_OWN_CLOCK"), "0") != 0;
+    g_audio_own_clock = on && wanted;
+}
+uint64_t g_fills = 0;             // steer_audio: the times the queue was topped up with silence, and how much
+double g_fill_ms = 0;
 void window_set_split(bool on) { g_split_wanted = on; }
 
 namespace {
@@ -794,10 +803,14 @@ static void swap_window(bool sync, bool extra = false) {
     SDL_GL_SwapWindow(g_win);
 }
 
+// The device's stream (g_audio) against the direct path's thread (audio_direct): closed and opened
+// again only with this held
+std::mutex g_audio_mu;
 // The sound's way out, opened: at level 0 the one asked for (a card of its own, a device by name),
 // else and failing that the system's default. target_ms: the queue's target, or -1 to keep it (the
 // way out opened again in a run: what the tuner learnt stays)
 static void open_audio(int level, int target_ms) {
+    std::lock_guard<std::mutex> lock(g_audio_mu);
     SDL_AudioSpec spec{SDL_AUDIO_F32, 2, g_rate};
     g_audio_output.clear();
     g_device_frames = 0;
@@ -887,6 +900,7 @@ static void open_audio(int level, int target_ms) {
 }
 
 static void close_audio() {
+    std::lock_guard<std::mutex> lock(g_audio_mu);
     alsa::close();
 #ifdef _WIN32
     wasapi::close();
@@ -1050,8 +1064,12 @@ struct StartToSound {
 // short of its target by as much as it does (a card 0.25 % off: at half of it), and the lead tuner,
 // reading the shortfall as late frames, raised the target, and with it the shortfall, to 30 ms.
 double g_steer_i = 0;
+std::atomic<bool> g_direct{false};   // audio_direct_begin to audio_direct_end: the direct path's thread steers
 void steer_audio() {
-    if (!g_audio) return;
+    if (!g_audio || g_direct.load(std::memory_order_relaxed)) {   // (the direct path steers its own queue: audio_direct)
+        g_low_frames = -1;
+        return;
+    }
     double q_ms = queued_bytes() / 8 * 1000.0 / (g_rate * g_ratio);
     // The queue is lowest as a frame's first sound comes, some way into the burst: after the whole
     // frame's work for a core that hands its sound on once a frame (DJ Main), after the frame's
@@ -1062,9 +1080,17 @@ void steer_audio() {
     if (g_low_frames >= 0) q_ms = g_low_frames * 1000.0 / (g_rate * g_ratio);
     g_low_frames = -1;
     double target_ms = g_target_frames * 1000.0 / g_rate;
-    if (q_ms < target_ms / 2) {   // starting, or after a stall: fill up at once, not over seconds
+    // (not for sound that comes by its own clock, the 64-bit loader's: there the queue is low as a
+    // frame's first sound comes by as much as the window waited before it (for the commit time, the
+    // next burst: no sound is taken meanwhile), and that sound is waiting, not missing. Topped up,
+    // each longer wait put 5 ms and more of silence into the music, and the steering below then
+    // played the surplus away within a second or so, until the next: the 64-bit IIDX on a 240 Hz
+    // display, 2026-11-26, a gap of 4.8-6.0 ms every 1.1-1.5 s in what reached the sound card, the
+    // queue never short at the device. HK_AUDIO_OWN_CLOCK=0: topped up all the same)
+    if (q_ms < target_ms / 2 && !g_audio_own_clock) {   // starting, or after a stall: fill up at once, not over seconds
         std::vector<float> silence((size_t)((target_ms - q_ms) * g_rate * g_ratio / 1000) * 2, 0.0f);
         SDL_PutAudioStreamData(g_audio, silence.data(), (int)(silence.size() * sizeof(float)));
+        if (prof::now_ns() >= g_settle_until) g_fills++, g_fill_ms += target_ms - q_ms;
         q_ms = target_ms;
     }
     if (q_ms > target_ms * 3 + 50) {   // far too long (the steering below takes minutes): back to the target at once
@@ -1871,7 +1897,7 @@ static bool next_frame(double vsec) {
         sound_lag(vsec);
         return !g_quit;
     }
-    if (g_audio && g_ratio != 1.0) SDL_SetAudioStreamFrequencyRatio(g_audio, 1.0f), g_ratio = 1.0;
+    if (g_audio && g_ratio != 1.0 && !g_direct.load(std::memory_order_relaxed)) SDL_SetAudioStreamFrequencyRatio(g_audio, 1.0f), g_ratio = 1.0;
     if (g_audio && core().audio_per_frame()) {
         // the sound paces time, as in audio_push, but here: until the queue is down to its
         // target, then the next frame runs (with this frame's controls read last) and is shown
@@ -2007,9 +2033,205 @@ void push_chunk(const float *lr, int frames) {
 // run once per >= 64 frames (1.5 ms), not per sample.
 std::vector<float> g_pending;
 
+// The direct path (window.h audio_direct_begin): a core's sound by its own clock, handed to the device
+// from a thread of the core's as each block comes; the main thread steers nothing meanwhile, and gets
+// the same samples afterwards (audio_played_ahead) for all but the device.
+bool g_played_ahead = false;   // audio_played_ahead
+struct Direct {
+    DirectSteer steer;
+    double dc_x[2] = {}, dc_y[2] = {};   // the DC blocker's, handed over from audio_push's and back
+    std::vector<float> out, silence;
+    int low = -1;              // the queue at its lowest as the blocks came since the last step (frames)
+    uint64_t last_step = 0;
+    bool fill = false;         // the queue to start at its target (silence): the path's start, or after fast-forward
+    uint64_t last_block = 0, shorts_seen = 0;   // (HK_LOG_STALLS: each break, with the block it came before)
+    // the report's, after the first 10 s (g_tune_from)
+    uint64_t blocks = 0, starts = 0, resets = 0, low_n = 0;
+    double low_sum = 0, low_min = 1e9;
+    uint64_t to_queue[1001] = {}, waits[1001] = {}, lows[1001] = {}, to_n = 0, wait_n = 0;   // 0.05 ms steps to 50 ms
+    double to_sum = 0, wait_sum = 0;
+    uint64_t short_from = 0, short_late_from = 0, shorts = 0, shorts_late = 0;   // the device's short pulls while on
+    static double pct(const uint64_t *h, uint64_t n, double q) {
+        uint64_t need = (uint64_t)(q * (double)n), acc = 0;
+        for (int k = 0; k <= 1000; k++)
+            if ((acc += h[k]) > need) return (k + 1) / 20.0;
+        return 50.0;
+    }
+} g_dir;
+// The direct path's log lines (HK_LOG_STALLS), written by the main thread (audio_push): its own thread
+// writes no file (a write can wait on a slow disk for tens of milliseconds, and the sound with it)
+std::mutex g_dir_log_mu;
+std::string g_dir_log;
+static void dir_say(const char *fmt, ...) {
+    char line[320];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    std::lock_guard<std::mutex> lock(g_dir_log_mu);
+    if (g_dir_log.size() < 1 << 20) g_dir_log += line;
+}
+static void dir_log_out() {
+    std::string out;
+    {
+        std::lock_guard<std::mutex> lock(g_dir_log_mu);
+        out.swap(g_dir_log);
+    }
+    if (!out.empty()) fputs(out.c_str(), stderr);
+}
+// HK_AUDIO_DIRECT_MS (a test switch): the direct path's queue target, the queue at its lowest as a
+// block comes; else DIRECT_MS, or --audio-ms if that is less. In the rig (2026-11-27, the 64-bit IIDX's
+// 3 ms blocks, PipeWire at 128 frames, 200 s runs), the breaks of the queue's own, the game on time:
+// at 2 ms 11, at 3 ms 0 and 0, at 4 ms 0 and 0 (but the one at the start, now filled), at 6 ms 0; the
+// queue's lowest in a 60th of a second at its 1st percentile 0.4, 1.4, 2.4 and 4.4 ms. 4 ms: a
+// millisecond over the least that held, for a PC and a sound card that aren't the rig's. Every other
+// break in those runs was the game's own hold-up (its blocks 20-130 ms late), which breaks any queue
+constexpr double DIRECT_MS = 4.0;
+
+bool audio_direct_begin() {
+    if (!g_audio) return false;
+    if (!g_pending.empty()) {   // (the main path's last few samples first)
+        push_chunk(g_pending.data(), (int)(g_pending.size() / 2));
+        g_pending.clear();
+    }
+    std::lock_guard<std::mutex> lock(g_audio_mu);
+    if (!g_audio) return false;
+    const char *ms = getenv("HK_AUDIO_DIRECT_MS");
+    double target = ms && atof(ms) > 0 ? atof(ms) : DIRECT_MS;
+    if (!(ms && atof(ms) > 0) && g_target_min > 0) target = std::min(target, g_target_min * 1000.0 / g_rate);
+    g_dir.steer.target_ms = target;   // (its learnt part kept from an earlier turn: the clocks are the same)
+    for (int c = 0; c < 2; c++) g_dir.dc_x[c] = g_dc_x[c], g_dir.dc_y[c] = g_dc_y[c];
+    g_dir.low = -1;
+    g_dir.last_step = 0;
+    // the queue at its target from the first block on, with silence: where the path starts with the game's
+    // first sound, the main path's queue had run dry before it (its frames' silence comes unevenly, and is
+    // never topped up for a sound by its own clock), and the device was short at the first block or so,
+    // once in a run, until the steering had the queue up (the rig, 2026-11-27, two runs of two)
+    g_dir.fill = true;
+    g_dir.short_from = g_dir.shorts_seen = g_device_short.load(), g_dir.short_late_from = g_device_short_late.load();
+    g_dir.last_block = 0;
+    g_dir.starts++;
+    g_direct = true;
+    return true;
+}
+
+void audio_direct_end() {
+    std::lock_guard<std::mutex> lock(g_audio_mu);
+    if (!g_direct) return;
+    for (int c = 0; c < 2; c++) g_dc_x[c] = g_dir.dc_x[c], g_dc_y[c] = g_dir.dc_y[c];
+    g_dir.shorts += g_device_short.load() - g_dir.short_from;
+    g_dir.shorts_late += g_device_short_late.load() - g_dir.short_late_from;
+    g_direct = false;   // (the main thread steers again from the ratio as it is)
+    dir_log_out();
+}
+
+void audio_direct(const float *lr, int frames, double ring_ms) {
+    std::lock_guard<std::mutex> lock(g_audio_mu);
+    if (!g_audio || !g_direct || frames <= 0) return;
+    if (g_fast) {   // fast-forward: dropped, as push_chunk drops it
+        g_dir.fill = true;
+        return;
+    }
+    const uint64_t t = prof::now_ns();
+    const double ratio = g_ratio, frame_ms = 1000.0 / (g_rate * ratio);
+    int q = queued_bytes() / 8;
+    if (g_dir.fill) {   // (after a fast-forward the sound was cut there anyway)
+        g_dir.fill = false;
+        const int want = (int)(g_dir.steer.target_ms / frame_ms);
+        if (q < want) {
+            g_dir.silence.assign(2 * (size_t)(want - q), 0.0f);
+            SDL_PutAudioStreamData(g_audio, g_dir.silence.data(), (int)(g_dir.silence.size() * sizeof(float)));
+            q = want;
+        }
+    }
+    // far too long as this block comes (DirectSteer::far_ms: a hold-up's sound come all at once): back to
+    // the target at once, not at the next step. At the step, the target's silence went in after the
+    // block just put, so 3 ms later (the next block) the queue was a millisecond and the device short,
+    // twice or so after each hold-up in the rig (2026-11-27)
+    if (q * frame_ms > g_dir.steer.far_ms()) {
+        SDL_ClearAudioStream(g_audio);
+        const int want = (int)(g_dir.steer.target_ms / frame_ms);
+        g_dir.silence.assign(2 * (size_t)want, 0.0f);
+        SDL_PutAudioStreamData(g_audio, g_dir.silence.data(), (int)(g_dir.silence.size() * sizeof(float)));
+        if (t >= g_tune_from) g_dir.resets++;
+        if (g_log_stalls) dir_say("steer (direct): the queue at %.2f ms as a block came: back to %.1f ms at once\n", q * frame_ms, g_dir.steer.target_ms);
+        q = want;
+    }
+    g_dir.low = g_dir.low < 0 ? q : std::min(g_dir.low, q);
+    {   // DC blocker and volume, as audio_push's
+        const double r = 1.0 - 6.283185307179586 * 5.0 / g_rate;
+        g_dir.out.resize(2 * (size_t)frames);
+        for (int i = 0; i < 2 * frames; i++) {
+            const int c = i & 1;
+            const double y = lr[i] - g_dir.dc_x[c] + r * g_dir.dc_y[c];
+            g_dir.dc_x[c] = lr[i];
+            g_dir.dc_y[c] = y;
+            g_dir.out[i] = std::clamp((float)y * g_volume, -1.0f, 1.0f);
+        }
+    }
+    SDL_PutAudioStreamData(g_audio, g_dir.out.data(), frames * 8);
+    if (g_log_stalls) {
+        if (const uint64_t sh = g_device_short.load(std::memory_order_relaxed); sh != g_dir.shorts_seen) {
+            dir_say("break (direct): %llu short pulls, %.2f ms since the block before, the queue %.2f ms as this one came "
+                            "(%d frames), it waited %.2f ms on the core's clock\n", (unsigned long long)(sh - g_dir.shorts_seen),
+                    g_dir.last_block ? (double)(t - g_dir.last_block) / 1e6 : 0.0, q * frame_ms, frames, ring_ms);
+            g_dir.shorts_seen = sh;
+        }
+        g_dir.last_block = t;
+    }
+    const bool counted = t >= g_tune_from;
+    if (counted) {
+        g_dir.blocks++;
+        const double wait = q * frame_ms;
+        g_dir.waits[std::clamp((int)(wait * 20), 0, 1000)]++, g_dir.wait_n++, g_dir.wait_sum += wait;
+        if (ring_ms >= 0) {
+            const double to = ring_ms + (double)(prof::now_ns() - t) / 1e6;
+            g_dir.to_queue[std::clamp((int)(to * 20), 0, 1000)]++, g_dir.to_n++, g_dir.to_sum += to;
+        }
+    }
+    if (!g_dir.last_step) {
+        g_dir.last_step = t;
+    } else if (t - g_dir.last_step >= 16'666'667) {   // a 60th of a second: steered on its lowest queue
+        const double low_ms = g_dir.low * frame_ms;
+        if (counted) {
+            g_dir.low_n++, g_dir.low_sum += low_ms, g_dir.low_min = std::min(g_dir.low_min, low_ms);
+            g_dir.lows[std::clamp((int)(low_ms * 20), 0, 1000)]++;
+        }
+        const DirectSteer::Out o = g_dir.steer.step(low_ms);
+        if (o.reset) {   // far too long (a stall's sound all at once): back to the target at once
+            SDL_ClearAudioStream(g_audio);
+            g_dir.silence.assign(2 * (size_t)(g_dir.steer.target_ms / frame_ms), 0.0f);
+            SDL_PutAudioStreamData(g_audio, g_dir.silence.data(), (int)(g_dir.silence.size() * sizeof(float)));
+            g_dir.resets++;
+            if (g_log_stalls) dir_say("steer (direct): the queue at %.2f ms at its lowest: back to %.1f ms at once\n", low_ms, g_dir.steer.target_ms);
+        }
+        if (g_log_stalls) {
+            static uint64_t last = 0;
+            if (t - last > 1'000'000'000ull)
+                last = t, dir_say("steer (direct): low %.2f ms, target %.2f, ratio %.5f (learnt %+.4f %%)\n", low_ms,
+                                  g_dir.steer.target_ms, o.ratio, g_dir.steer.learnt * 100);
+        }
+        if (std::fabs(o.ratio - g_ratio) > 1e-6) SDL_SetAudioStreamFrequencyRatio(g_audio, (float)o.ratio), g_ratio = o.ratio;
+        g_dir.low = -1;
+        g_dir.last_step = t;
+    }
+}
+
+void audio_played_ahead(bool on) { g_played_ahead = on; }
+
 void audio_push(const float *lr, int frames) {
     if (!g_audio) {   // before the window opens (Firebeat's skipped BIOS time): still the machine's sound
         g_machine_frames += (uint64_t)frames;
+        return;
+    }
+    if (g_played_ahead) {   // the direct path's, already at the device: counted, and the controls read, as push_chunk does
+        if (g_log_stalls) dir_log_out();
+        g_machine_frames += (uint64_t)frames;
+        g_breaks = g_device_short.load(std::memory_order_relaxed);
+        g_breaks_late = g_device_short_late.load(std::memory_order_relaxed);
+        poll();
+        prof::reset();
+        g_last_push_end = 0;   // (the chunks' gaps are the main path's)
         return;
     }
     {   // DC blocker, 1-pole high-pass at 5 Hz (y = x - x1 + R y1), then the volume, held to full scale
@@ -2056,6 +2278,29 @@ std::string audio_describe() {
                      (unsigned long long)g_ast.gap_hist[6], (unsigned long long)g_ast.gap_hist[7]);
     for (int c = 0; c < prof::NCAT; c++)
         n = put(b, sizeof b, n, " %s %.0f ms", prof::NAMES[c], g_ast.low_ns[c] / 1e6);
+    if (g_dir.starts) {
+        const Direct &d = g_dir;
+        const uint64_t shorts = d.shorts + (g_direct ? g_device_short.load() - d.short_from : 0);
+        const uint64_t late = d.shorts_late + (g_direct ? g_device_short_late.load() - d.short_late_from : 0);
+        n = put(b, sizeof b, n,
+                "\naudio: the sound straight to the device from a thread of its own (it comes by its own clock; started %llu time%s), "
+                "%llu blocks after the first 10 s: the queue at its lowest (each 60th of a second) held at %.1f ms, mean %.2f ms, "
+                "p1 %.2f, p99 %.2f, lowest %.2f; over %.0f ms (a hold-up's sound at once) put back at once %llu times; "
+                "the rate learnt %+.4f %%; the device short %llu times while it ran, %llu after the first 10 s",
+                (unsigned long long)d.starts, d.starts == 1 ? "" : "s", (unsigned long long)d.blocks, d.steer.target_ms,
+                d.low_n ? d.low_sum / (double)d.low_n : 0.0, d.low_n ? Direct::pct(d.lows, d.low_n, 0.01) : 0.0,
+                d.low_n ? Direct::pct(d.lows, d.low_n, 0.99) : 0.0, d.low_n ? d.low_min : 0.0, d.steer.far_ms(),
+                (unsigned long long)d.resets, d.steer.learnt * 100, (unsigned long long)shorts, (unsigned long long)late);
+        if (d.wait_n)
+            n = put(b, sizeof b, n,
+                    "\naudio: a block from its time on the core's clock to the device's queue mean %.2f ms, p99 %.2f; then queued "
+                    "ahead of it mean %.2f ms, p99 %.2f (the device's buffer comes on top)",
+                    d.to_n ? d.to_sum / (double)d.to_n : 0.0, d.to_n ? Direct::pct(d.to_queue, d.to_n, 0.99) : 0.0,
+                    d.wait_sum / (double)d.wait_n, Direct::pct(d.waits, d.wait_n, 0.99));
+    }
+    if (g_fills)
+        n = put(b, sizeof b, n, "\naudio: the queue read under half its target %llu times and was topped up with silence (%.0f ms in all): each a gap in the sound",
+                (unsigned long long)g_fills, g_fill_ms);
     if (g_late.worst[0].need > 0) {
         n = put(b, sizeof b, n, "\naudio: the latest chunks (the lead each needed; the time since the chunk "
                                            "before, the pacing's waits in it, and the host's work, present including waits):");

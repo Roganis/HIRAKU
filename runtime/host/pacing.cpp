@@ -93,6 +93,17 @@ void count_off(uint64_t *hist, int64_t late) {
     const long o = std::lround((double)late / (double)g_T);
     hist[std::clamp(o, -1L, 3L) + 1]++;
 }
+// each frame's own picture from its commit to the screen, in half milliseconds (the last: 100 ms and
+// more): the report's mean and percentiles. "At best" alone said nothing of pictures waiting behind
+// others in the compositor's queue (2026-11-26: a lead of 39.5 ms at exit, the pictures all "a
+// refresh or more before the one meant": shown at once, or queued for nine refreshes?)
+uint32_t n_to_screen[201] = {};
+double sum_to_screen = 0;
+void count_to_screen(int64_t d) {
+    if (d < 0) return;
+    n_to_screen[std::min<int64_t>(d / (MS / 2), 200)]++;
+    sum_to_screen += (double)d / (double)MS;
+}
 uint64_t n_shown = 0, n_zero_copy = 0;   // every frame's presentation feedback, either mode: shown, and
                                          // of them scanned out straight from our buffer (not composited)
 std::string g_state;           // the last announced state, to print changes once
@@ -125,13 +136,23 @@ const Burst &last_burst() { return g_burst; }
 
 namespace {
 
+// testing (tests/host/test_pacing.cpp): a made-up clock in place of the steady one, and its sleep,
+// so a whole game loop (wait_next, frame, wait_commit, commit) runs against a modelled compositor
+int64_t (*g_test_now)() = nullptr;
+void (*g_test_sleep)(int64_t ns) = nullptr;
+int64_t now_ns() { return g_test_now ? g_test_now() : (int64_t)prof::now_ns(); }
+void delay(int64_t ns) {
+    if (g_test_sleep) g_test_sleep(ns);
+    else SDL_DelayPrecise((Uint64)ns);
+}
+
 // (the clock as it was read on the way in: the log's)
 int64_t sleep_until(int64_t t, Wait kind) {
-    const int64_t now = (int64_t)prof::now_ns();
+    const int64_t now = now_ns();
     int64_t d = t - now;
     if (d <= 0) return now;
     const uint64_t w0 = prof::ticks();
-    SDL_DelayPrecise((Uint64)d);
+    delay(d);
     waited(prof::ticks() - w0, kind);
     return now;
 }
@@ -215,15 +236,37 @@ bool g_fifo_on = false;        // presented through Wayland's fifo-v1 (each comm
 // in-between picture's moment on the refresh it shows on. Dropped there instead, all of pop'n music
 // 3's in-between pictures at 240 Hz came a refresh after the moment each was drawn for)
 bool draining() { return g_fifo_on && g_drain && !(g_active && g_exact); }
+// At the game's own speed with fifo, a late commit was left in the chain: each commit held behind the
+// one before, the pictures after it all a refresh late, until a window of ten judged without a late
+// commit in it (14 frames at the least) caught it up. A game with hold-ups every 14 frames or so (the
+// 64-bit PC beatmania IIDX at 120 Hz on a 240 Hz display, 2026-11-26: commit to screen p50 9.5 ms
+// against 4.6 at best, 828 late commits in 226 s) had its pictures a refresh late most of the time;
+// modelled (tests/host/test_pacing.cpp, loop()), commit to screen 8.8 ms where 5.8 was possible.
+// Now the commit after a late one doesn't wait for the barrier there either, as when locked: it is
+// the frame's own next commit (its hold, or its first in-between picture, taken at the late
+// picture's refresh, which is its own refresh when the late one was a refresh late), not the next
+// frame's, so the grid and each in-between picture's moment stay as they were (the note above).
+// And the frames' moments are put on the display's vblanks as the grid is at a start (g_align): left
+// where the first frame's clock read put them, each frame's first refresh came up to a refresh after
+// its moment (2.8 ms of 4.17 in the model), the burst that long before it, its controls that much
+// older. HK_PACING_EXACT_CATCHUP=0: as before, to compare
+bool g_exact_catch = !getenv("HK_PACING_EXACT_CATCHUP") || strcmp(getenv("HK_PACING_EXACT_CATCHUP"), "0") != 0;
+bool exact_catch() { return g_fifo_on && g_drain && g_exact_catch && g_active && g_exact; }
+[[maybe_unused]] bool drains_late() { return draining() || exact_catch(); }   // (its caller is Wayland's)
+int g_align = 0;               // exact speed: presented pictures left that move the frames' moments with the grid
+bool g_missed_once = false;    // exact speed: the last window judged was a miss (caught up, the lead left alone)
 [[maybe_unused]] void presented(int64_t t, int64_t committed, int64_t target, bool overrun, int64_t refresh, int k) {
     n_presented++;
     if (refresh > 0) g_T = refresh, g_T_exact = true;
     if (!g_active || g_T <= 0) return;
     int64_t e = t - target;
     count_off(n_frame_off, e);
-    g_target += (e - std::llround((double)e / (double)g_T) * g_T) / 8;   // keep the grid on the real vblanks
+    const int64_t on_grid = (e - std::llround((double)e / (double)g_T) * g_T) / 8;
+    g_target += on_grid;   // keep the grid on the real vblanks
+    if (g_align > 0 && exact_catch()) g_frame_at += (double)on_grid, g_align--;
     const int64_t prev = g_prev_t, d = t - committed;
     g_prev_t = t;
+    count_to_screen(d);
     if (prev) {   // the cadence, for the report: did the previous frame stay up its k refreshes?
         if (std::llround((double)(t - prev) / (double)g_T) == g_prev_k) n_on_time++;
         else n_late++;
@@ -285,6 +328,20 @@ bool draining() { return g_fifo_on && g_drain && !(g_active && g_exact); }
             g_streak = 0;
             return;
         }
+        // At the game's own speed (HK_PACING_EXACT_CATCHUP), settled: a first miss is caught up and the
+        // lead left alone; only a second in a row raises it. One alone was the compositor's own miss
+        // (its picture a refresh late, the chain behind it after it), caught up by the catch-up
+        // alone; a deadline that moved misses again. Each raised the lead 0.75 ms for good (the
+        // 240 Hz display: 38 raises in 226 s, a lead of 29.9 ms, the pictures' commit a refresh and
+        // more before the compositor needed them; modelled with a miss of the compositor's every
+        // 500 commits: 5 raises in 120 s, commit to screen 9.6 ms where 5.0 would do)
+        if (missed && !g_sweep && exact_catch() && g_settled && !g_missed_once) {
+            g_target += g_T;
+            g_missed_once = true;
+            g_skip = 6;
+            g_streak = 0;
+            return;
+        }
         if (missed && !g_sweep) {   // a miss: catch up, then commit earlier
             // Wayland fifo: the next commit taken with the late one; the machine keeps its time
             if (draining()) g_drop = true;
@@ -297,8 +354,10 @@ bool draining() { return g_fifo_on && g_drain && !(g_active && g_exact); }
             g_skip = 6;
             g_quiet = 0;
             n_moved++;
+            g_missed_once = false;
             return;
         }
+        g_missed_once = false;
     }
     if ((!g_settled || g_sweep) && ++g_streak >= 20) {
         g_lead -= g_T / 32, g_streak = 0;
@@ -335,7 +394,28 @@ struct Pending {
     bool overrun;
     int k;
     int64_t committed;
+    uint64_t frame = 0;      // (n_frames at the commit)
+    bool stand_in = false;   // a hold commit's, standing in for its frame's picture if that's discarded
 };
+// The last frame whose picture's feedback was discarded: its hold commit, taken with it when not held
+// (committed()), may have replaced it in the compositor's queue with the picture still on the screen;
+// the hold's feedback then tells when it got there
+// (either may come first: the other's kept until it comes)
+uint64_t g_picture_gone = UINT64_MAX;
+int64_t g_prev_t_gone = 0;   // g_prev_t as the discard found it (the cadence's count goes on through a stand-in)
+struct StandIn {
+    uint64_t frame = UINT64_MAX;
+    int64_t t, committed, target, refresh;
+    bool overrun;
+    int k;
+} g_stand_in;
+void stood_in(const StandIn &s) {
+    g_picture_gone = UINT64_MAX, g_stand_in.frame = UINT64_MAX;
+    if (!g_prev_t) g_prev_t = g_prev_t_gone;
+    n_discarded--;
+    n_shown++;
+    presented(s.t, s.committed, s.target, s.overrun, s.refresh, s.k);
+}
 
 int64_t clock_to_steady(int64_t t) {
     timespec ts{};
@@ -349,6 +429,15 @@ const wp_presentation_feedback_listener feedback_listener = {
        uint32_t, uint32_t, uint32_t flags) {
         auto *p = (Pending *)data;
         int64_t t = (int64_t)(((uint64_t)sec_hi << 32) | sec_lo) * 1'000'000'000 + nsec;
+        if (p->stand_in) {   // the hold's: for its picture, if that one's was discarded
+            const StandIn st{p->frame, clock_to_steady(t), p->committed, p->target, (int64_t)refresh, p->overrun, p->k};
+            if (g_picture_gone == p->frame) stood_in(st);
+            else g_stand_in = st;
+            delete p;
+            g_live.erase(fb);
+            wp_presentation_feedback_destroy(fb);
+            return;
+        }
         if (p->k < 0) {   // an in-between commit: shown at its refresh, or later
             n_extra_shown++;
             if (clock_to_steady(t) - p->target > g_T / 2) n_extra_late++;
@@ -366,8 +455,14 @@ const wp_presentation_feedback_listener feedback_listener = {
         wp_presentation_feedback_destroy(fb);
     },
     [](void *data, struct wp_presentation_feedback *fb) {   // replaced before it was shown, or the window is hidden
-        if (((Pending *)data)->k < 0) n_extra_discarded++;
-        else n_discarded++, g_prev_t = 0;
+        const auto *p = (const Pending *)data;
+        if (p->stand_in) {}
+        else if (p->k < 0) n_extra_discarded++;
+        else {
+            g_prev_t_gone = g_prev_t;
+            n_discarded++, g_prev_t = 0, g_picture_gone = p->frame;
+            if (g_stand_in.frame == p->frame) stood_in(g_stand_in);
+        }
         delete (Pending *)data;
         g_live.erase(fb);
         wp_presentation_feedback_destroy(fb);
@@ -616,7 +711,7 @@ static bool frame_exact(double period, double hz) {
              1.0 / period);
     announce(std::string(g_smooth_motion ? "exact " : "held ") + std::to_string(std::lround(hz * 10)) + " " +
                  std::to_string(std::lround(2.0 / period)), b);
-    const int64_t now = (int64_t)prof::now_ns();
+    const int64_t now = now_ns();
     if (!g_lead_set) g_lead = g_T / 2, g_lead_set = true;
     // the first refresh this frame can make: the one after the last frame's (g_target + g_k * T)
     int64_t first = now + MS + g_lead;
@@ -626,16 +721,26 @@ static bool frame_exact(double period, double hz) {
         if (t < first) t += ((first - t + g_T - 1) / g_T) * g_T;
         g_target = t;
         g_frame_at = (double)t;   // this frame's moment: its first refresh
+        if (g_fresh) g_align = 64;   // (and on the real vblanks once the grid is: HK_PACING_EXACT_CATCHUP)
         g_fresh = false;
     } else {
         g_target += (int64_t)g_k * g_T;
         g_frame_at += g_period_ns;
+        // (HK_PACING_EXACT_CATCHUP) a moment within a thousandth of a refresh of the frame's first
+        // refresh is on it. A game at a whole number of refreshes but for nanoseconds (120 Hz on a
+        // display whose refresh reads 4166666 ns: 2 of them 1.3 ns short of the game's frame) had its
+        // first frame given 3 refreshes for the 1.3 ns over 2, and every frame's first refresh a whole
+        // refresh after its moment from then on (for hours, the 1.3 ns a frame taking it back), its
+        // burst a refresh earlier than it needed (the model at 120 Hz with a 60 Hz game: 8.3 ms).
+        // Held on the refresh, the game's pace changes by those nanoseconds a frame
+        if (exact_catch() && std::fabs((double)g_target - g_frame_at) < (double)g_T / 1000) g_frame_at = (double)g_target;
         // estimated a frame early or late (the period changed, or the grid moved under it): its
         // first refresh is the first at or after its moment
         while ((double)g_target < g_frame_at - 0.5 && (double)(g_target + g_T) < g_frame_at + g_period_ns) g_target += g_T;
     }
     const double end = g_frame_at + g_period_ns;   // the next frame's moment
-    g_k = (double)g_target >= end ? 0 : (int)std::ceil((end - (double)g_target) / (double)g_T - 1e-9);
+    const double over = exact_catch() ? 1e-3 : 1e-9;   // (as above: a thousandth of a refresh over is none)
+    g_k = (double)g_target >= end ? 0 : (int)std::ceil((end - (double)g_target) / (double)g_T - over);
     if (g_debug) {
         std::string s;
         for (int i = 0; i < g_k; i++) s += " " + std::to_string(phase(i)).substr(0, 5);
@@ -725,7 +830,7 @@ bool frame(double period) {
     announce("on " + std::to_string(std::lround(hz * 10)) + " " + std::to_string(k) + " " +
                  std::to_string(std::lround(2.0 / period)), b);
 
-    const int64_t now = (int64_t)prof::now_ns();
+    const int64_t now = now_ns();
     if (!g_lead_set) g_lead = g_T / 2, g_lead_set = true;   // then later and later (presented())
     if (g_fresh) {
         // the first vblank this frame can make, on the grid of the last one seen
@@ -764,8 +869,8 @@ static void burst_done(int64_t now) {
 }
 
 void wait_commit() {
-    if (g_stall_every > 0 && n_frames % (uint64_t)g_stall_every == 0) SDL_DelayPrecise((Uint64)(g_stall_ms * 1e6));
-    const int64_t now = (int64_t)prof::now_ns();
+    if (g_stall_every > 0 && n_frames % (uint64_t)g_stall_every == 0) delay((int64_t)(g_stall_ms * 1e6));
+    const int64_t now = now_ns();
     burst_done(now);
     const int64_t at = g_target - g_lead;
     g_overrun = now > at + MS / 5;
@@ -791,7 +896,7 @@ bool commit_queued(int64_t *at_ns) {
     if (!++g_ticket) ++g_ticket;
     if (!dxgi::queue(at, g_ticket)) return false;   // (no texture for it: wait_commit, and the swap)
     // (the burst's end is here: OpenGL's copy to the shared texture waits for the picture's drawing)
-    const int64_t now = (int64_t)prof::now_ns();
+    const int64_t now = now_ns();
     burst_done(now);
     g_overrun = now > at + MS / 5;
     if (g_overrun) n_overrun++;
@@ -816,7 +921,7 @@ static void fifo_barrier(bool late) {
     wp_fifo_v1_set_barrier(g_fifo);
     g_commit_held = !g_drop;
     if (!g_drop) wp_fifo_v1_wait_barrier(g_fifo);
-    g_drop = late && draining();
+    g_drop = late && drains_late();
 }
 #endif
 
@@ -827,10 +932,10 @@ void commit() {
 #ifdef HK_WITH_WAYLAND
     if (g_pres) {
         struct wp_presentation_feedback *fb = wp_presentation_feedback(g_pres, g_surface);
-        wp_presentation_feedback_add_listener(fb, &feedback_listener, new Pending{g_target, g_overrun, g_k, (int64_t)prof::now_ns()});
+        wp_presentation_feedback_add_listener(fb, &feedback_listener, new Pending{g_target, g_overrun, g_k, now_ns(), n_frames});
         g_live.insert(fb);
     }
-    g_commit_ns = (int64_t)prof::now_ns();
+    g_commit_ns = now_ns();
     if (g_fifo) fifo_barrier(g_overrun);   // shown no sooner than the previous frame's last refresh
 #endif
 }
@@ -838,9 +943,25 @@ void commit() {
 void committed(bool hold) {
 #ifdef HK_WITH_WAYLAND
     if (!g_fifo) return;
-    if (g_debug) fprintf(stderr, "pacing: swapped %.3f ms after the commit, %s\n", ((int64_t)prof::now_ns() - g_commit_ns) / 1e6,
+    if (g_debug) fprintf(stderr, "pacing: swapped %.3f ms after the commit, %s\n", (now_ns() - g_commit_ns) / 1e6,
                          g_commit_held ? "held behind the one before" : "not held");
     for (int i = 1; hold && i < g_k; i++) {   // the frame's other refreshes: empty updates, one refresh each
+        // (at the game's own speed, HK_PACING_EXACT_CATCHUP: not held, so taken with the picture,
+        // and the next frame's picture held behind it alone. Held, the frame's k commits kept the
+        // pictures a refresh late for good once one was: a late commit, or the compositor's own
+        // miss, a chain that a window judged with its reference taken in the same state never
+        // caught up (the model: commit to screen 9.6 ms where 5.0 would do, for good after the
+        // compositor's first miss). Empty, they replace nothing; the frame's refreshes come from
+        // the commits' times, a frame apart)
+        if (exact_catch()) {
+            g_drop = true;
+            if (i == 1 && g_pres) {   // (its feedback, standing in for the picture's)
+                struct wp_presentation_feedback *fb = wp_presentation_feedback(g_pres, g_surface);
+                wp_presentation_feedback_add_listener(fb, &feedback_listener,
+                                                      new Pending{g_target, g_overrun, g_k, g_commit_ns, n_frames, true});
+                g_live.insert(fb);
+            }
+        }
         fifo_barrier(false);
         wl_surface_commit(g_surface);
     }
@@ -882,7 +1003,7 @@ bool commit_extra(int i) {
 #ifdef HK_WITH_WAYLAND
     if (g_pres) {   // whether it reaches the screen, at its refresh (the exit report)
         struct wp_presentation_feedback *fb = wp_presentation_feedback(g_pres, g_surface);
-        wp_presentation_feedback_add_listener(fb, &feedback_listener, new Pending{g_target + (int64_t)i * g_T, false, -1, (int64_t)prof::now_ns()});
+        wp_presentation_feedback_add_listener(fb, &feedback_listener, new Pending{g_target + (int64_t)i * g_T, false, -1, now_ns()});
         g_live.insert(fb);
     }
     if (g_fifo) {
@@ -916,7 +1037,7 @@ void wait_next() {
     if (g_active && g_exact && g_even && g_period_ns > 0)
         start = std::min(start, (int64_t)(g_frame_at + g_period_ns) - g_lead - g_budget);
     const int64_t entry = sleep_until(start, Wait::next);
-    const int64_t now = (int64_t)prof::now_ns();
+    const int64_t now = now_ns();
     g_burst_start = std::max(start, now);
     // the log's (Burst): how late this burst is, and the picture path before it. The waits since
     // the picture was handed over are those up to here, but for this one's own
@@ -1004,6 +1125,21 @@ std::string describe() {
                  (unsigned long long)n_extra, (unsigned long long)n_extra_shown, (unsigned long long)n_extra_late,
                  (unsigned long long)n_extra_discarded);
         out += b;
+    }
+    {
+        uint64_t n = 0;
+        for (const uint32_t c : n_to_screen) n += c;
+        if (n) {
+            auto at = [&](double part) {   // the half millisecond the part's last picture falls in
+                uint64_t upto = 0;
+                for (int i = 0; i <= 200; i++)
+                    if ((double)(upto += n_to_screen[i]) >= part * (double)n) return (i + 1) * 0.5;
+                return 100.5;
+            };
+            snprintf(b, sizeof b, "\nvideo: a frame's picture from its commit to the screen: mean %.1f ms, p50 %.1f, p90 %.1f, p99 %.1f (%llu pictures)",
+                     sum_to_screen / (double)n, at(0.5), at(0.9), at(0.99), (unsigned long long)n);
+            out += b;
+        }
     }
     if (n_frame_off[0] + n_frame_off[1] + n_frame_off[2] + n_frame_off[3] + n_frame_off[4]) {
         const uint64_t *f = n_frame_off, *x = n_extra_off;

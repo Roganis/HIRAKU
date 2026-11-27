@@ -10,9 +10,16 @@
 // skipped (after a catch-up, or after another late commit) is seen as one outside them is.
 // A modelled display (model()), a deadline that moves for a while or for good: the lead follows it
 // in a few raises and stops, at 60, 120 and 240 Hz (judged by commit to screen, 240 Hz ran away).
+// The whole game loop on a made-up clock against a modelled fifo compositor (loop()), at the game's
+// own speed: after a hold-up or the compositor's own miss the pictures come back to the first refresh
+// they can make within a window, the lead isn't raised for a miss of the compositor's, and each
+// frame's moment is on its first refresh (HK_PACING_EXACT_CATCHUP); locked, as it was.
 //
 //   test_pacing    exit 0 when all hold (HK_PACING_DRAIN=0: the old catch-up, the grid moved a
-//                  refresh, checked instead of the next commit dropped)
+//                  refresh, checked instead of the next commit dropped; HK_PACING_EXACT_CATCHUP=0:
+//                  the loop's checks fail, as before the switch)
+//   test_pacing sim HZ GAME_HZ EXACT SECONDS WORK_MS STALL_EVERY STALL_MS HICCUP_EVERY [BETWEEN [trace]]
+//                  one loop() printed (trace: each frame on stderr)
 #include "host/pacing.cpp"
 
 #include <cstdio>
@@ -154,9 +161,141 @@ Model model(double hz, bool fifo, bool exact, bool stretch, bool moved) {
     return m;
 }
 
+// The whole game loop at the game's own speed or locked (wait_next, the burst, frame, wait_commit,
+// the commit and the frame's other commits), on a made-up clock (g_test_now), against a modelled
+// fifo-v1 compositor: vblanks every refresh; a commit shown at the first vblank `need` (+-0.4 ms)
+// after it, and when held (its barrier waited for) never before the refresh after the commit before
+// it; one not held (g_drop) is taken with the one queued last if that isn't shown by then (a
+// picture replaced, its feedback discarded; an empty hold commit replaces nothing). The burst takes `work` (+-10 %),
+// and every `stall_every`th one `stall` more (the game's hold-ups); the compositor itself shows a
+// commit a refresh late every `hiccup_every`th (its own misses). The frame's other refreshes have
+// empty hold commits, or (`between`) in-between pictures, each meant for its own refresh. Measured
+// over the last 30 s, the hold-ups' own frames left out: each frame's picture from its burst's start
+// (the controls read) to the screen
+struct Loop {
+    double to_screen_ms;   // burst start to screen, mean
+    double floor_ms;       // ... the least it could be on average: the burst's work and `need`
+    double commit_ms;      // commit to screen, mean
+    double behind;         // the part of the pictures shown a refresh or more after the first the compositor
+                           // could show them at (held behind the one before: fifo's chain slipped)
+    double out_of_step;    // the part of the pictures (own and in-between) shown a different number of refreshes
+                           // after the one each was meant for than most are (one number for all: steady)
+    double best_ms, lead_ms;
+    uint64_t moved;
+};
+int64_t g_clock = 0;
+Loop loop(double hz, double game_hz, bool exact, double seconds, double work_ms, int stall_every, double stall_ms,
+          int hiccup_every, bool between = false, double need_ms = 4.6, bool trace = false) {
+    const int64_t P = (int64_t)(1e9 / hz + 0.5);
+    g_test_now = [] { return g_clock; };
+    g_test_sleep = [](int64_t ns) { g_clock += ns; };
+    g_clock = 1'000'000'000 / P * P + P / 3;   // (the first frame's clock read off the vblanks)
+    g_enabled = true, g_active = false, g_fresh = true, g_T = P, g_T_exact = true, g_k = 1;
+    g_fifo_on = true, g_dxgi = false, g_exact = exact, g_smooth_motion = exact, g_sweep = false;
+    g_lead_set = false, g_settled = false, g_streak = 0, g_quiet = 0;
+    g_skip = 5, g_prev_t = 0, g_best = 0, g_best_late = 0, g_overrun_seen = false, g_drop = false;
+    g_window.clear(), g_late.clear();
+    g_target = 0, g_frame_at = 0, g_game_hz = 0, g_budget = 4 * MS, g_burst_start = 0;
+    g_samples.assign(512, 0), g_sample_at = 0;
+    n_moved = 0, n_frames = 0, n_overrun = 0, n_resync = 0;
+    uint32_t rnd = 777;
+    auto uniform = [&](double a, double b) { rnd = rnd * 1664525u + 1013904223u; return a + (b - a) * (rnd >> 8) / 16777216.0; };
+    struct Q {
+        int64_t r, c, target;
+        bool overrun, feedback, shown;
+        int k;
+        int64_t meant;   // the refresh it is meant for (target + its refresh's index)
+        bool tail;
+    };
+    std::vector<Q> queue;
+    int64_t last_r = 0;
+    uint64_t commits = 0;
+    double off[8] = {};   // refreshes after the one meant (-2 to 5), shown pictures
+    auto deliver = [&](int64_t upto) {
+        while (!queue.empty() && queue.front().r <= upto) {
+            const Q q = queue.front();
+            queue.erase(queue.begin());
+            if (q.shown && q.tail) off[std::clamp<long>(std::lround((double)(q.r - q.meant) / (double)P), -2L, 5L) + 2]++;
+            if (q.feedback) presented(q.r, q.c, q.target, q.overrun, P, q.k);
+        }
+    };
+    double n_tail = 0, sum = 0, floor = 0, d_sum = 0, behind = 0;
+    const int frames = (int)(seconds * game_hz);
+    for (int i = 0; i < frames; i++) {
+        wait_next();
+        const int64_t start = g_clock;
+        const bool stall = stall_every > 0 && i > 0 && i % stall_every == 0;
+        const int64_t work = (int64_t)(work_ms * uniform(0.9, 1.1) * MS) + (stall ? (int64_t)(stall_ms * MS) : 0);
+        g_clock += work;
+        deliver(g_clock);
+        if (!frame(1.0 / game_hz) || g_k == 0) continue;
+        wait_commit();
+        const int64_t c = g_clock;
+        const double need = need_ms + uniform(-0.4, 0.4);
+        const bool tail = (double)i >= (seconds - 30) * game_hz;
+        auto shown_at = [&](int64_t at, bool held, bool empty) {
+            int64_t r = (at + (int64_t)(need * MS) + P - 1) / P * P;
+            if (hiccup_every > 0 && ++commits % (uint64_t)hiccup_every == 0) r += P;
+            if (held) r = std::max(r, last_r + P);
+            else if (!queue.empty() && queue.back().r >= r) {   // taken with the one queued last
+                // (an empty hold commit: the picture stays, its feedback discarded but the hold's
+                // standing in for it, at the same refresh: committed())
+                r = queue.back().r;
+                if (!empty) {
+                    if (queue.back().feedback) n_discarded++, g_prev_t = 0, queue.back().feedback = false;
+                    queue.back().shown = false;
+                }
+            }
+            return last_r = r;
+        };
+        // (fifo_barrier: the picture's commit, then the frame's others)
+        bool held = !g_drop;
+        g_drop = g_overrun && drains_late();
+        const int64_t r = shown_at(c, held, false);
+        queue.push_back({r, c, g_target, g_overrun, true, true, g_k, g_target, tail});
+        const int64_t own = (c + (int64_t)(need * MS) + P - 1) / P * P;   // (the first it could be shown at)
+        g_clock += MS / 10;
+        for (int h = 1; h < g_k; h++) {
+            if (!between && exact_catch()) g_drop = true;   // (committed(): empty hold commits, the picture's feedback stood in for)
+            held = !g_drop;
+            g_drop = false;
+            const int64_t rh = shown_at(g_clock, held, !between);
+            queue.push_back({rh, g_clock, 0, false, false, between, -1, g_target + h * P, tail});
+        }
+        if (trace)
+            fprintf(stderr, "sim %5d %s start->screen %6.2f could %6.2f commit->screen %6.2f lead %6.2f target-moment %6.2f k %d\n", i,
+                    stall ? "STALL" : "     ", (double)(r - start) / 1e6, (double)(own - start) / 1e6, (double)(r - c) / 1e6,
+                    (double)g_lead / 1e6, ((double)g_target - g_frame_at) / 1e6, g_k);
+        if (tail && !stall) {
+            n_tail++, sum += (double)(r - start), floor += (double)work + need * MS, d_sum += (double)(r - c);
+            behind += r - own > P / 2;
+        }
+    }
+    g_test_now = nullptr, g_test_sleep = nullptr;
+    Loop m{};
+    m.to_screen_ms = sum / n_tail / 1e6, m.floor_ms = floor / n_tail / 1e6, m.commit_ms = d_sum / n_tail / 1e6;
+    m.behind = behind / n_tail;
+    double all = 0, most = 0;
+    for (const double n : off) all += n, most = std::max(most, n);
+    m.out_of_step = all > 0 ? 1.0 - most / all : 0;
+    m.best_ms = (double)g_best / MS, m.lead_ms = (double)g_lead / MS, m.moved = n_moved;
+    return m;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    // test_pacing sim HZ GAME_HZ EXACT SECONDS WORK_MS STALL_EVERY STALL_MS HICCUP_EVERY [BETWEEN [trace]]: one
+    // loop(), printed (HK_PACING_EXACT_CATCHUP=0: as before)
+    if (argc > 9 && !strcmp(argv[1], "sim")) {
+        const Loop m = loop(atof(argv[2]), atof(argv[3]), atoi(argv[4]), atof(argv[5]), atof(argv[6]), atoi(argv[7]), atof(argv[8]),
+                            atoi(argv[9]), argc > 10 && atoi(argv[10]), 4.6, argc > 11);
+        printf("start to screen %.2f ms (the least %.2f), commit to screen %.2f, %.1f %% a refresh or more behind, "
+               "%.1f %% out of step; best %.2f, lead %.2f, moved %llu\n",
+               m.to_screen_ms, m.floor_ms, m.commit_ms, m.behind * 100, m.out_of_step * 100, m.best_ms, m.lead_ms,
+               (unsigned long long)m.moved);
+        return 0;
+    }
     const bool drain = !getenv("HK_PACING_DRAIN") || strcmp(getenv("HK_PACING_DRAIN"), "0") != 0;
 
     // fifo: windows missed after late commits leave the lead where it was, and are caught up
@@ -288,6 +427,50 @@ int main() {
                     CHECK(m.moved_late == 0);
                     CHECK(m.excess_ms > -0.5 && m.excess_ms < 2.5);
                 }
+
+    // The whole loop (loop()) at the game's own speed with fifo (HK_PACING_EXACT_CATCHUP; with
+    // HK_PACING_DRAIN=0 neither is used). Before it (2026-11-26), at 240 Hz with a 120 Hz game: after
+    // each hold-up the pictures a refresh late until a window was judged (hold-ups every 12 frames:
+    // 73 % of them, commit to screen 8.8 ms, burst start to screen 17.0 ms); after the compositor's own
+    // misses a refresh late for good, the lead raised at each (58.49 Hz: 100 %, 5 raises, 23.7 ms);
+    // each frame's first refresh up to a refresh after its moment (no hold-ups: 14.8 ms), a whole one
+    // for a game a nanosecond over 2 refreshes (120 Hz display, 60 Hz game: 23.0 ms). Now 0-5 %,
+    // 1 raise, 14.0, 20.3-21.0, 11.8 and 18.1 ms. Locked (not the game's own speed) as it was
+    if (drain) {
+        auto show = [](const char *what, const Loop &m) {
+            printf("pacing loop: %-58s start to screen %5.2f ms (the least %.2f), commit to screen %5.2f, %4.1f %% behind, "
+                   "%4.1f %% out of step, lead %5.2f, moved %llu\n",
+                   what, m.to_screen_ms, m.floor_ms, m.commit_ms, m.behind * 100, m.out_of_step * 100, m.lead_ms,
+                   (unsigned long long)m.moved);
+        };
+        Loop m = loop(240, 120, true, 120, 4.15, 12, 6, 0);
+        show("240 Hz, 120 Hz game, a 6 ms hold-up every 12 frames", m);
+        CHECK(m.behind < 0.02 && m.commit_ms < 7.0 && m.to_screen_ms < 15.0);
+        m = loop(240, 120, true, 120, 4.15, 12, 6, 0, true);
+        show("... with in-between pictures", m);
+        CHECK(m.behind < 0.02 && m.out_of_step < 0.05 && m.to_screen_ms < 15.5);
+        m = loop(240, 58.49, true, 120, 3, 33, 8, 500, true);
+        show("240 Hz, 58.49 Hz game, in-between, compositor misses", m);
+        CHECK(m.behind < 0.1 && m.moved <= 2 && m.out_of_step < 0.1 && m.to_screen_ms < 22.0);
+        m = loop(240, 58.49, true, 120, 3, 33, 8, 500);
+        show("... held frames", m);
+        CHECK(m.behind < 0.02 && m.moved <= 2 && m.to_screen_ms < 21.5);
+        m = loop(240, 120, true, 120, 4.15, 0, 0, 0);
+        show("240 Hz, 120 Hz game, no hold-ups", m);
+        CHECK(m.behind < 0.01 && m.to_screen_ms < 13.0);
+        m = loop(120, 60, true, 120, 4.15, 12, 6, 300, true);
+        show("120 Hz, 60 Hz game (1 ns over 2 refreshes), in-between", m);
+        CHECK(m.behind < 0.02 && m.to_screen_ms < 20.0);
+        // locked: the same with the switch or without
+        const bool was = g_exact_catch;
+        g_exact_catch = true;
+        const Loop on = loop(240, 120, false, 60, 4.15, 33, 8, 500);
+        g_exact_catch = false;
+        const Loop off = loop(240, 120, false, 60, 4.15, 33, 8, 500);
+        g_exact_catch = was;
+        show("locked, 240 Hz, 120 Hz game, hold-ups, compositor misses", on);
+        CHECK(on.to_screen_ms == off.to_screen_ms && on.commit_ms == off.commit_ms && on.lead_ms == off.lead_ms && on.moved == off.moved);
+    }
 
     if (g_failed) fprintf(stderr, "%d failed\n", g_failed);
     else printf("pacing: all hold (%s)\n", drain ? "the next commit dropped" : "HK_PACING_DRAIN=0: the grid moved");

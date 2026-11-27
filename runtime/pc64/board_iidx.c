@@ -202,6 +202,7 @@ static void TDJ_GetDeviceStatus_(void *self, void *st) {
     pc64_clock_poll();
     uint8_t *s = (uint8_t *)st;
     const uint32_t pad = pc64_link_pad();   // this cabinet's bits (HK_PC_C02_*)
+    pc64_lat_poll(pad);                      // (HK_PC64_LAT_LOG: a test switch)
     struct hk_pc_link *l = pc64_link();
     static unsigned s_polls;                // +0 is the answered-poll count the real board keeps
     s[0] = (uint8_t)(++s_polls);

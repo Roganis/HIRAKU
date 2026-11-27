@@ -70,6 +70,176 @@ static BOOL avs_log(const char *buf, DWORD size, HANDLE file) {
     return TRUE;
 }
 
+
+// ---- The game DLL's own C runtime loading its helper DLLs (HK_PC64_CRT_LOADS=0: as it is) ----
+// The 64-bit IIDX's DLL carries a static UCRT, which finds some functions (CompareStringEx, ...) by
+// loading api-ms-win-* sets on first use: LoadLibraryExW(name, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32
+// or 0), then GetProcAddress - and does it holding one of its own locks. A thread that starts
+// meanwhile runs the DLL's DLL_THREAD_ATTACH (the UCRT's thread data) under the loader's lock and
+// waits for that same lock; under Wine LoadLibraryExW and GetProcAddress take the loader's lock even
+// for a module already loaded (Windows takes only its module table's), so the two threads wait on
+// each other for ever. Found 2026-11-27: the hang watch's stacks (main: bm2dx+ba2d54 ->
+// LoadLibraryExW("api-ms-win-core-string-l1-1-0"), the other: its THREAD_ATTACH at
+// EnterCriticalSection(bm2dx+b2a7210)), 9 of 10 boots stuck in dll_entry_init that day. Here those
+// sets are loaded once before the game starts and the DLL's own LoadLibraryExW / GetProcAddress /
+// FreeLibrary answer them from that table and the module's export table, with no loader call;
+// anything else goes to the real call (and is logged while dll_entry_init runs).
+static const char *const crt_sets[] = {
+    "api-ms-win-appmodel-runtime-l1-1-1", "api-ms-win-appmodel-runtime-l1-1-2", "api-ms-win-core-datetime-l1-1-1",
+    "api-ms-win-core-fibers-l1-1-1", "api-ms-win-core-file-l2-1-1", "api-ms-win-core-localization-l1-2-1",
+    "api-ms-win-core-localization-obsolete-l1-2-0", "api-ms-win-core-processthreads-l1-1-2", "api-ms-win-core-string-l1-1-0",
+    "api-ms-win-core-synch-l1-2-0", "api-ms-win-core-sysinfo-l1-2-1", "api-ms-win-core-winrt-l1-1-0",
+    "api-ms-win-core-xstate-l2-1-0", "api-ms-win-security-systemfunctions-l1-1-0", "kernel32", "kernelbase", "advapi32", "ntdll",
+};
+#define CRT_SETS (sizeof crt_sets / sizeof *crt_sets)
+static HMODULE g_crt_kept[CRT_SETS];
+static int g_crt_on, g_crt_span, g_crt_checked[CRT_SETS];
+static HMODULE(WINAPI *r_LoadLibraryExW)(LPCWSTR, HANDLE, DWORD);
+static FARPROC(WINAPI *r_GetProcAddress)(HMODULE, LPCSTR);
+static BOOL(WINAPI *r_FreeLibrary)(HMODULE);
+static struct { HMODULE m; char name[64]; FARPROC p; } g_crt_answers[64];
+static volatile LONG g_crt_nanswers;
+
+static int crt_set(LPCWSTR w) {   // its index in crt_sets (case aside, ".dll" or not), or -1
+    char a[80];
+    size_t n = 0;
+    if (!w) return -1;
+    for (; w[n] && n < sizeof a - 1; n++) {
+        if (w[n] > 0x7f) return -1;
+        a[n] = (char)tolower((unsigned char)w[n]);
+    }
+    if (w[n]) return -1;
+    a[n] = 0;
+    if (n > 4 && !strcmp(a + n - 4, ".dll")) a[n - 4] = 0;
+    for (size_t i = 0; i < CRT_SETS; i++)
+        if (!strcmp(a, crt_sets[i])) return (int)i;
+    return -1;
+}
+static int crt_kept(HMODULE m) {
+    if (!m) return 0;
+    for (size_t i = 0; i < CRT_SETS; i++)
+        if (g_crt_kept[i] == m) return 1;
+    return 0;
+}
+static void crt_fell(const char *what, const char *name) {   // a call that still went to the loader, during dll_entry_init
+    static char said[32][64];
+    static int n;
+    if (!g_crt_span || n >= 32) return;
+    for (int i = 0; i < n; i++)
+        if (!strcmp(said[i], name)) return;
+    snprintf(said[n++], sizeof said[0], "%s", name);
+    pc64_log("crt loads: %s(%s) went to Wine's loader during dll_entry_init", what, name);
+}
+static HMODULE WINAPI crt_LoadLibraryExW(LPCWSTR name, HANDLE file, DWORD flags) {
+    int i = crt_set(name);
+    if (g_crt_on && i >= 0 && g_crt_kept[i] && !file && (flags == 0 || flags == LOAD_LIBRARY_SEARCH_SYSTEM32)) return g_crt_kept[i];
+    if (g_crt_span) {
+        char a[64];
+        snprintf(a, sizeof a, "%ls", name ? name : L"(null)");
+        crt_fell("LoadLibraryExW", a);
+    }
+    return r_LoadLibraryExW(name, file, flags);
+}
+// NAME in module M's export table (by name, binary search); a forwarder followed only into a module
+// of the table ("kernelbase.CompareStringEx"); NULL for any other forwarder or a miss
+static FARPROC crt_export(HMODULE m, const char *name, int depth) {
+    BYTE *b = (BYTE *)m;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(b + ((IMAGE_DOS_HEADER *)b)->e_lfanew);
+    IMAGE_DATA_DIRECTORY d = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!d.VirtualAddress) return NULL;
+    IMAGE_EXPORT_DIRECTORY *e = (IMAGE_EXPORT_DIRECTORY *)(b + d.VirtualAddress);
+    DWORD *names = (DWORD *)(b + e->AddressOfNames), *funcs = (DWORD *)(b + e->AddressOfFunctions);
+    WORD *ords = (WORD *)(b + e->AddressOfNameOrdinals);
+    long lo = 0, hi = (long)e->NumberOfNames - 1;
+    while (lo <= hi) {
+        long mid = (lo + hi) / 2;
+        int c = strcmp(name, (char *)(b + names[mid]));
+        if (!c) {
+            if (ords[mid] >= e->NumberOfFunctions) return NULL;
+            DWORD rva = funcs[ords[mid]];
+            if (!rva) return NULL;
+            if (rva >= d.VirtualAddress && rva < d.VirtualAddress + d.Size) {   // a forwarder: "MODULE.Name"
+                const char *f = (const char *)(b + rva), *dot = strchr(f, '.');
+                WCHAR w[80];
+                if (depth > 2 || !dot || dot[1] == '#' || dot - f >= 70) return NULL;
+                for (int i = 0; i < dot - f; i++) w[i] = (WCHAR)(unsigned char)f[i];
+                w[dot - f] = 0;
+                int k = crt_set(w);
+                return k >= 0 && g_crt_kept[k] ? crt_export(g_crt_kept[k], dot + 1, depth + 1) : NULL;
+            }
+            return (FARPROC)(b + rva);
+        }
+        if (c < 0) hi = mid - 1;
+        else lo = mid + 1;
+    }
+    return NULL;
+}
+static FARPROC WINAPI crt_GetProcAddress(HMODULE m, LPCSTR name) {
+    if (g_crt_on && crt_kept(m) && (ULONG_PTR)name > 0xffff) {
+        FARPROC p = crt_export(m, name, 0);
+        if (p) {
+            LONG k = InterlockedIncrement(&g_crt_nanswers) - 1;
+            if (k < 64) { g_crt_answers[k].m = m; snprintf(g_crt_answers[k].name, sizeof g_crt_answers[k].name, "%s", name); g_crt_answers[k].p = p; }
+            return p;
+        }
+    }
+    if (g_crt_span) crt_fell("GetProcAddress", (ULONG_PTR)name > 0xffff ? name : "(an ordinal)");
+    return r_GetProcAddress(m, name);
+}
+static BOOL WINAPI crt_FreeLibrary(HMODULE m) {
+    if (g_crt_on && crt_kept(m)) return TRUE;   // (the loader keeps its one reference)
+    return r_FreeLibrary(m);
+}
+static void crt_loads_install(HMODULE game) {
+    const char *off = getenv("HK_PC64_CRT_LOADS");
+    // Wine only by default (Windows' loader doesn't take its lock for a module already loaded, so
+    // the lazy loads are safe there); HK_PC64_CRT_LOADS=0: off, =1: on even on Windows (a test)
+    if (!pc64_game_is_iidx() || (off && *off == '0')) return;
+    if (!pc64_under_wine() && !(off && *off == '1')) {
+        pc64_log("crt loads: the game DLL's C runtime loads as it is: not needed on Windows (HK_PC64_CRT_LOADS=1: the guard all the same)");
+        return;
+    }
+    int kept = 0;
+    for (size_t i = 0; i < CRT_SETS; i++) {
+        WCHAR w[64];
+        swprintf(w, 64, L"%hs", crt_sets[i]);
+        g_crt_kept[i] = LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        kept += g_crt_kept[i] != NULL;
+    }
+    r_LoadLibraryExW = pc64_import(game, "KERNEL32.dll", "LoadLibraryExW", (void *)crt_LoadLibraryExW);
+    r_GetProcAddress = pc64_import(game, "KERNEL32.dll", "GetProcAddress", (void *)crt_GetProcAddress);
+    r_FreeLibrary = pc64_import(game, "KERNEL32.dll", "FreeLibrary", (void *)crt_FreeLibrary);
+    // (what the game's other import of GetProcAddress went to before: keystub.c may have pointed it already)
+    if (!r_LoadLibraryExW || !r_GetProcAddress || !r_FreeLibrary)
+        pc64_log("crt loads: the game's DLL doesn't import LoadLibraryExW/GetProcAddress/FreeLibrary as expected (%p %p %p)",
+                 (void *)r_LoadLibraryExW, (void *)r_GetProcAddress, (void *)r_FreeLibrary);
+    if (!r_LoadLibraryExW) r_LoadLibraryExW = LoadLibraryExW;
+    if (!r_GetProcAddress) r_GetProcAddress = GetProcAddress;
+    if (!r_FreeLibrary) r_FreeLibrary = FreeLibrary;
+    g_crt_on = 1;
+    pc64_log("crt loads: the game DLL's C runtime answered %d helper sets without Wine's loader lock (HK_PC64_CRT_LOADS=0: off)", kept);
+}
+// after dll_entry_init: the kept handles and the export answers checked against the real calls
+static void crt_loads_check(void) {
+    if (!g_crt_on) return;
+    int bad = 0, n = 0;
+    for (size_t i = 0; i < CRT_SETS; i++) {
+        if (!g_crt_kept[i] || g_crt_checked[i]) continue;
+        WCHAR w[64];
+        swprintf(w, 64, L"%hs", crt_sets[i]);
+        HMODULE m = r_LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (m != g_crt_kept[i]) { pc64_log("crt loads: %s: kept %p, the real call %p", crt_sets[i], (void *)g_crt_kept[i], (void *)m); bad++; }
+        if (m) r_FreeLibrary(m);
+        g_crt_checked[i] = 1;
+    }
+    LONG k = g_crt_nanswers < 64 ? g_crt_nanswers : 64;
+    for (LONG i = 0; i < k; i++, n++) {
+        FARPROC p = r_GetProcAddress(g_crt_answers[i].m, g_crt_answers[i].name);
+        if (p != g_crt_answers[i].p) { pc64_log("crt loads: %s: answered %p, the real call %p", g_crt_answers[i].name, (void *)g_crt_answers[i].p, (void *)p); bad++; }
+    }
+    pc64_log("crt loads: %ld functions answered in dll_entry_init, %d checked against the real calls: %s", (long)g_crt_nanswers, n, bad ? "DIFFERENT" : "the same");
+}
+
 static void *need(HMODULE m, const char *what, const char *name) {
     void *p = (void *)GetProcAddress(m, name);
     if (!p) {
@@ -242,6 +412,7 @@ int main(int argc, char **argv) {
     pc64_touch_install(game);
     pc64_monitor_install(game);   // link.c: the monitor check's meter clock (a 64-bit PC IIDX; =real keeps the real-time one)
     pc64_sound_install(game);
+    crt_loads_install(game);   // the game DLL's C runtime's helper DLLs, kept from Wine's loader lock (above)
     pc64_trace_install(game);
     pc64_peek_install(game);
     pc64_trace_d3dx_install(game);
@@ -319,7 +490,12 @@ int main(int argc, char **argv) {
     rewind(app);
     prop_t param = read_property(app, "app-config", 0x1000);
     fclose(app);
+    pc64_hang_watch_start();   // log.c: HK_PC64_HANG_WATCH (tests)
+    g_crt_span = 1;
     const int init_r = entry_init(init_code, property_search(param, NULL, "/param"));
+    g_crt_span = 0;
+    pc64_hang_watch_end();
+    crt_loads_check();
     pc64_log("%s: dll_entry_init(%s) -> %d", game_dll, init_code, init_r);
     if (!init_r) {
         pc64_log("dll_entry_init failed (returned %d): the game refuses to start", init_r);

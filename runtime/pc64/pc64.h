@@ -45,6 +45,9 @@ void pc64_touch_install(HMODULE game);     // touch.c: the touch screen
 void pc64_sound_install(HMODULE game);     // sound.c: the game's WASAPI output
 void pc64_sound_pos(unsigned *written, unsigned *played);   // sound.c: the stream's counters, for HK_PC64_SYNC_LOG
 void pc64_script_start(void);              // script.c: HK_SCRIPT's presses and touches (tests)
+int pc64_under_wine(void);               // log.c: this process runs under Wine (ntdll has wine_get_version)
+void pc64_hang_watch_start(void);         // log.c: HK_PC64_HANG_WATCH=SECONDS, the threads logged when dll_entry_init sticks (tests)
+void pc64_hang_watch_end(void);
 void pc64_faults_install(void);            // log.c: C++ exceptions thrown in the game, logged
 
 // The game's state, as the loader sees it
@@ -75,6 +78,8 @@ extern volatile unsigned pc64_keys_held;   // ... and HK_SCRIPT's
 uint32_t *pc64_link_pixels(void);      // where the main screen's picture goes (0x00RRGGBB)
 void pc64_link_picture(unsigned w, unsigned h);   // it's there: counted, then wait for the next frame
 void pc64_link_pad_read(void);   // the game read its pad: set the link's pad_read_us (first read in a frame)
+void pc64_lat_poll(unsigned pad);   // HK_PC64_LAT_LOG: the polls that see a key change (link.c)
+uint32_t pc64_lat_host_us(void);   // hiraku-pc's clock (link.c, as the go was seen)
 void pc64_note_readback(uint32_t us);   // display.c: the picture's copy to the link took us (HK_PC64_FRAME_LOG)
 int pc64_frame_log_on(void);   // link.c: HK_PC64_FRAME_LOG is on
 void pc64_note_present_span(uint32_t us);   // display.c: the real Present call took us (HK_PC64_FRAME_LOG)

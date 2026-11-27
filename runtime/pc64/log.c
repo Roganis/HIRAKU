@@ -32,6 +32,15 @@ void pc64_log(const char *fmt, ...) {
     fflush(f);
 }
 
+int pc64_under_wine(void) {
+    static int known = -1;
+    if (known < 0) {
+        HMODULE nt = GetModuleHandleA("ntdll.dll");
+        known = nt && GetProcAddress(nt, "wine_get_version") != NULL;
+    }
+    return known;
+}
+
 // An address as module+offset
 static void where(const char *what, const void *at) {
     HMODULE m = NULL;
@@ -276,4 +285,97 @@ void pc64_trace_d3dx_install(HMODULE game) {
     r_tex_mem = (tex_mem_t)pc64_import(game, "d3dx9_43.dll", "D3DXCreateTextureFromFileInMemory", (void *)tex_mem_);
     r_effect = (effect_t)pc64_import(game, "d3dx9_43.dll", "D3DXCreateEffect", (void *)effect_);
     pc64_log("tracing D3DX");
+}
+
+// HK_PC64_HANG_WATCH=SECONDS (tests, off by default): when a span the loader watches (dll_entry_init)
+// hasn't ended after that long, every thread of the process is stopped in turn and logged: where it
+// is, where it started, and the return addresses on its stack, as module+offset from a table of the
+// modules made when the watch began (looking an address up then could need the loader's lock, the
+// very thing a stuck start-up may be waiting on)
+#include <tlhelp32.h>
+#include <psapi.h>
+#define HW_MODS 256
+static struct { BYTE *base; DWORD size; char name[48]; } g_hw_mod[HW_MODS];
+static int g_hw_nmod;
+static HANDLE g_hw_done;
+static DWORD g_hw_secs;
+typedef LONG(NTAPI *hw_qit)(HANDLE, LONG, void *, ULONG, ULONG *);
+static hw_qit g_hw_qit;
+static void hw_modules(void) {
+    HMODULE mods[HW_MODS];
+    DWORD need = 0;
+    g_hw_nmod = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return;
+    for (DWORD i = 0; i < need / sizeof(HMODULE) && g_hw_nmod < HW_MODS; i++) {
+        MODULEINFO mi;
+        if (!K32GetModuleInformation(GetCurrentProcess(), mods[i], &mi, sizeof mi)) continue;
+        g_hw_mod[g_hw_nmod].base = mi.lpBaseOfDll;
+        g_hw_mod[g_hw_nmod].size = mi.SizeOfImage;
+        if (!K32GetModuleBaseNameA(GetCurrentProcess(), mods[i], g_hw_mod[g_hw_nmod].name, sizeof g_hw_mod[g_hw_nmod].name)) strcpy(g_hw_mod[g_hw_nmod].name, "?");
+        g_hw_nmod++;
+    }
+}
+static const char *hw_where(DWORD64 a, char *out, size_t n) {
+    for (int i = 0; i < g_hw_nmod; i++)
+        if (a >= (DWORD64)g_hw_mod[i].base && a < (DWORD64)g_hw_mod[i].base + g_hw_mod[i].size) {
+            snprintf(out, n, "%s+%llx", g_hw_mod[i].name, (unsigned long long)(a - (DWORD64)g_hw_mod[i].base));
+            return out;
+        }
+    return NULL;
+}
+static DWORD WINAPI hw_thread(void *arg) {
+    (void)arg;
+    if (WaitForSingleObject(g_hw_done, g_hw_secs * 1000) == WAIT_OBJECT_0) return 0;
+    hw_modules();   // (again: the span loaded more; this enumeration reads the process's own lists)
+    pc64_log("hang watch: dll_entry_init still running after %lu s: the threads", (unsigned long)g_hw_secs);
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 te;
+    te.dwSize = sizeof te;
+    if (snap == INVALID_HANDLE_VALUE || !Thread32First(snap, &te)) return 0;
+    do {
+        if (te.th32OwnerProcessID != GetCurrentProcessId() || te.th32ThreadID == GetCurrentThreadId()) continue;
+        HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+        if (!h) continue;
+        static BYTE stk[16384];
+        CONTEXT c;
+        memset(&c, 0, sizeof c);
+        c.ContextFlags = CONTEXT_FULL;
+        void *start = NULL;
+        SIZE_T got = 0;
+        int ok = 0;
+        if (g_hw_qit) g_hw_qit(h, 9, &start, sizeof start, NULL);   // ThreadQuerySetWin32StartAddress
+        if (SuspendThread(h) != (DWORD)-1) {
+            ok = GetThreadContext(h, &c);
+            for (SIZE_T o = 0; ok && o < sizeof stk; o += 512) {   // (up to the stack's top, which may be near)
+                SIZE_T g = 0;
+                if (!ReadProcessMemory(GetCurrentProcess(), (void *)(c.Rsp + o), stk + o, 512, &g) || g != 512) break;
+                got = o + 512;
+            }
+            ResumeThread(h);
+        }
+        CloseHandle(h);
+        char w1[96], w2[96];
+        pc64_log("hang watch: thread %04lx, started at %s, rip %s (%llx), rsp %llx", (unsigned long)te.th32ThreadID,
+                 hw_where((DWORD64)start, w1, sizeof w1) ? w1 : "?", ok && hw_where(c.Rip, w2, sizeof w2) ? w2 : "?",
+                 (unsigned long long)c.Rip, (unsigned long long)c.Rsp);
+        int shown = 0;
+        for (SIZE_T o = 0; o + 8 <= got && shown < 40; o += 8) {
+            DWORD64 v = *(DWORD64 *)(stk + o);
+            if (hw_where(v, w1, sizeof w1)) { pc64_log("hang watch:   [rsp+%llx] %s", (unsigned long long)o, w1); shown++; }
+        }
+    } while (Thread32Next(snap, &te));
+    CloseHandle(snap);
+    return 0;
+}
+void pc64_hang_watch_start(void) {
+    const char *s = getenv("HK_PC64_HANG_WATCH");
+    if (!s || atoi(s) <= 0) return;
+    g_hw_secs = (DWORD)atoi(s);
+    g_hw_qit = (hw_qit)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationThread");
+    hw_modules();
+    g_hw_done = CreateEventA(NULL, TRUE, FALSE, NULL);
+    CreateThread(NULL, 0, hw_thread, NULL, 0, NULL);
+}
+void pc64_hang_watch_end(void) {
+    if (g_hw_done) SetEvent(g_hw_done);
 }

@@ -540,6 +540,50 @@ void pc64_note_devwait(int which, uint32_t us) {   // display.c: WaitForVBlank(0
     if (which) fl_ras_n++, fl_ras_us += us;
     else fl_vb_n++, fl_vb_us += us;
 }
+// HK_PC64_LAT_LOG=1 (a test switch): a key's way through the game, in hiraku-pc's time (its go's
+// time on the link, plus this side's since it saw that go): each poll that sees the pad change (its
+// thread, the go it falls in, its number in that go), the polls a go every 1200, and the pictures
+// handed for 12 go's after a change
+static int lat_on(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("HK_PC64_LAT_LOG") != NULL;
+    return on;
+}
+static uint32_t g_lat_go_host;   // the go's time in hiraku-pc's clock, as the go was seen
+uint32_t pc64_lat_host_us(void) {
+    struct hk_pc_link *l = pc64_link();
+    LARGE_INTEGER q;
+    if (!l || !fl_fhz() || !QueryPerformanceCounter(&q)) return 0;
+    return g_lat_go_host + (uint32_t)((uint64_t)((uint32_t)q.QuadPart - l->go_qpc) * 1000000 / (uint64_t)fl_fhz());
+}
+static uint32_t g_lat_until;   // go_count up to which pictures are logged
+void pc64_lat_poll(uint32_t pad) {
+    if (!lat_on()) return;
+    struct hk_pc_link *l = pc64_link();
+    if (!l) return;
+    static uint32_t last_pad, go_seen, polls, hist[6], gos;
+    static DWORD threads[4];
+    if (l->go_count != go_seen) {
+        if (go_seen) hist[polls < 5 ? polls : 5]++, gos++;
+        go_seen = l->go_count, polls = 0;
+        if (gos >= 1200) {
+            pc64_log("lat: polls a go over %u go's: 0:%u 1:%u 2:%u 3:%u 4:%u 5+:%u; threads %lu %lu %lu %lu", gos, hist[0], hist[1], hist[2],
+                     hist[3], hist[4], hist[5], threads[0], threads[1], threads[2], threads[3]);
+            memset(hist, 0, sizeof hist), gos = 0;
+        }
+    }
+    polls++;
+    const DWORD t = GetCurrentThreadId();
+    for (int i = 0; i < 4; i++)
+        if (threads[i] == t) break;
+        else if (!threads[i]) { threads[i] = t; break; }
+    if (pad != last_pad) {
+        pc64_log("lat: poll sees pad %08x -> %08x: go %u, poll %u of it, thread %lu, host %u us", last_pad, pad, l->go_count, polls, t,
+                 pc64_lat_host_us());
+        last_pad = pad;
+        g_lat_until = l->go_count + 12;
+    }
+}
 void pc64_link_pad_read(void) {   // the game's first read of its pad in a frame: when (pad_read_us)
     struct hk_pc_link *l = pc64_link();
     static uint32_t read_at_go;
@@ -613,6 +657,8 @@ void pc64_link_picture(unsigned w, unsigned h) {
     }
     l->frame_w = w, l->frame_h = h;
     MemoryBarrier();
+    if (lat_on() && l->go_count <= g_lat_until)
+        pc64_log("lat: picture %u handed: go %u, thread %lu, host %u us", l->frame_seq + 1, l->go_count, GetCurrentThreadId(), pc64_lat_host_us());
     l->frame_seq = l->frame_seq + 1;
     l->frames++;
     if (g_von) meter_advance();   // one frame period of the link's rate, per picture handed
@@ -648,6 +694,7 @@ void pc64_link_picture(unsigned w, unsigned h) {
         LARGE_INTEGER q;
         if (fl_fhz() && QueryPerformanceCounter(&q)) {
             l->go_qpc = (uint32_t)q.QuadPart;   // the go seen now
+            g_lat_go_host = l->go_host_us;
             if (pc64_game_is_iidx() && (pace_120_on() || (g_span && mon_mode() == 2))) {
                 pace_frame_120();   // the rig switch, or the span's grid in the =real mode only
             }

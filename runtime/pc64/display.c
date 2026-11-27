@@ -604,6 +604,45 @@ static HRESULT WINAPI GetRasterStatus_(IDirect3DDevice9Ex *d, UINT i, D3DRASTER_
     pc64_note_devwait(1, span_us(t0));
     return hr;
 }
+// The game asks its swap chain's GetPresentStats every frame; DXVK's is a stub that logs a warning
+// each time (95,390 lines in a 7-minute run, 2026-11-27). The real one is asked once, its answer
+// (result and what it wrote) logged and kept, and every later call gets that same answer without
+// asking DXVK again: nothing changes for the game (DXVK answers S_OK and writes nothing). Only
+// under Wine, and only when that first answer wrote nothing (a driver with real statistics is asked
+// every time, as on Windows). The game (bm2dx+978874) asks both screens' swap chains each frame and
+// takes the differences of PresentCount and PresentRefreshCount from the frame before
+// (bm2dx+978586): with real statistics it could count missed refreshes; under DXVK they stay 0.
+// HK_PC64_PRESENT_STATS=real: asked every time.
+static struct { int asked, wrote; HRESULT hr; D3DPRESENTSTATS st; } g_ps;
+static HRESULT WINAPI SwapGetPresentStats_(IDirect3DSwapChain9Ex *s, D3DPRESENTSTATS *st) {
+    static int real = -1;
+    if (real < 0) real = !pc64_under_wine() || (getenv("HK_PC64_PRESENT_STATS") && !strcmp(getenv("HK_PC64_PRESENT_STATS"), "real"));
+    if (real || !st) return rsc.GetPresentStats(s, st);
+    if (!g_ps.asked) {
+        D3DPRESENTSTATS before;
+        memset(&before, 0x5a, sizeof before);
+        g_ps.st = before;
+        g_ps.hr = rsc.GetPresentStats(s, &g_ps.st);
+        g_ps.asked = 1;
+        HMODULE m = NULL;
+        char path[MAX_PATH] = "?";
+        void *from = __builtin_return_address(0);
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, from, &m);
+        if (m) GetModuleFileNameA(m, path, sizeof path);
+        const char *b = strrchr(path, '\\');
+        pc64_log("Direct3D: GetPresentStats (asked by %s+%llx) answered %08lx by the driver, %s; kept for every later call unless written",
+                 b ? b + 1 : path, (unsigned long long)((char *)from - (char *)m), (unsigned long)g_ps.hr,
+                 memcmp(&before, &g_ps.st, sizeof before) ? "the statistics written" : "the statistics left as they were");
+        g_ps.wrote = memcmp(&before, &g_ps.st, sizeof before) != 0;
+        if (g_ps.wrote) {   // real statistics: the game gets them every time
+            real = 1;
+            if (g_ps.wrote) *st = g_ps.st;
+            return g_ps.hr;
+        }
+    }
+    if (g_ps.wrote) *st = g_ps.st;
+    return g_ps.hr;
+}
 static HRESULT WINAPI SwapGetRasterStatus_(IDirect3DSwapChain9Ex *s, D3DRASTER_STATUS *st) {
     const int64_t t0 = now_qpc();
     const HRESULT hr = rsc.GetRasterStatus(s, st);
@@ -730,6 +769,7 @@ static HRESULT WINAPI CreateDeviceEx_(IDirect3D9Ex *d, UINT a, D3DDEVTYPE t, HWN
             rsc = *sv;
             pc64_patch(&sv->Present, SwapChainPresent_);
             pc64_patch(&sv->GetRasterStatus, SwapGetRasterStatus_);
+            pc64_patch(&sv->GetPresentStats, SwapGetPresentStats_);
             IDirect3DSwapChain9_Release(sc);
         }
     }

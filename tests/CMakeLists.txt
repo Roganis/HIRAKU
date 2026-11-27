@@ -203,6 +203,12 @@ add_executable(test_imagebase pc/test_imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc
 target_include_directories(test_imagebase PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
 add_test(NAME pc_imagebase COMMAND test_imagebase)
 
+# The libraries a PC game's DLL needs that Windows can't find, and what installs them
+# (runtime/pc/dllcheck.h: the 64-bit and 32-bit loaders' "Windows can't find" line), on made-up PE files
+add_executable(test_dllcheck pc/test_dllcheck.c ${CMAKE_SOURCE_DIR}/runtime/pc/dllcheck.c)
+target_include_directories(test_dllcheck PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_dllcheck COMMAND test_dllcheck)
+
 # The picture's shader engine: FrameCount, frame history, feedback (needs a display and OpenGL
 # 3.3; skipped without them)
 if(TARGET hiraku_host)
@@ -468,6 +474,15 @@ endif()
 if(TARGET hiraku-pc-test-modfiles AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   add_test(NAME pc_mod_files COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_modfiles.sh ${CMAKE_BINARY_DIR})
   set_tests_properties(pc_mod_files PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
+# The 64-bit loader under Wine (tests/pc/test_loader_missing.sh): the libraries Windows can't find
+# named when a DLL won't load; the save folder's prop/ copied again when the game's changes
+if(TARGET hiraku-pc64 AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_loader_missing COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_loader_missing.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_loader_missing PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # ... and its I3DL2 reverb stand-in (runtime/pc64/reverb.c) for a Windows without the effect
+  add_test(NAME pc_reverb_standin COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_reverb.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(pc_reverb_standin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 if(TARGET hiraku-pc-selfgame AND TARGET hiraku-pc AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   add_test(NAME pc_selfgame COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_selfgame.sh ${CMAKE_BINARY_DIR})

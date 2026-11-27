@@ -850,6 +850,9 @@ controls and cards around it.
   start-up); a copy without it is incomplete. The log says so.
 - **NVIDIA on Windows:** if the log says HIRAKU fell back to OpenGL, set "Vulkan/OpenGL present
   method" to "Prefer layered on DXGI Swapchain" for `bin\hiraku-pc.exe`.
+- **The 64-bit PC games on Windows** need Microsoft's Visual C++ 2010 Redistributable (x64) and the
+  DirectX End-User Runtime (June 2010), as a cabinet has them (Wine brings its own); without them
+  the game stops at once and the log names the missing library and what installs it.
 - **First start:** BACKUP ERROR 5-1502; HIRAKU restarts the game by itself.
 - **The picture and sound** go through HIRAKU, with its keys and settings.
 - **Presses judged when they happened** and **Judgement offset** (Settings > Audio, Latency); **Type

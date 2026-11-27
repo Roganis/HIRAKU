@@ -583,7 +583,8 @@ static HRESULT WINAPI GetDevice_(IMMDeviceEnumerator *e, LPCWSTR id, IMMDevice *
 void pc64_decode_log_install(HMODULE game);
 static HRESULT(WINAPI *r_CoCreateInstance)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID *);
 static HRESULT WINAPI CoCreateInstance_(REFCLSID c, LPUNKNOWN outer, DWORD ctx, REFIID iid, LPVOID *out) {
-    HRESULT h = r_CoCreateInstance(c, outer, ctx, iid, out);
+    // DirectSound's I3DL2 reverb: a stand-in where Windows has none (reverb.c)
+    HRESULT h = pc64_reverb_clsid(c) ? pc64_reverb_create(r_CoCreateInstance, c, outer, ctx, iid, out) : r_CoCreateInstance(c, outer, ctx, iid, out);
     if (getenv("HK_PC64_SOUND_LOG"))
         pc64_log("CoCreateInstance {%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x}: %08lx", (unsigned long)c->Data1, c->Data2, c->Data3,
                  c->Data4[0], c->Data4[1], c->Data4[2], c->Data4[3], c->Data4[4], c->Data4[5], c->Data4[6], c->Data4[7], (unsigned long)h);

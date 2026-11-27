@@ -43,6 +43,11 @@ void pc64_span_end(void);               // link.c: the span's end (main.c's avs_
 void pc64_monitor_install(HMODULE game); // link.c: the monitor check's meter clock (a 64-bit PC IIDX)
 void pc64_touch_install(HMODULE game);     // touch.c: the touch screen
 void pc64_sound_install(HMODULE game);     // sound.c: the game's WASAPI output
+// reverb.c: DirectSound's I3DL2 reverb (dsdmo.dll) where Windows lacks it: HIRAKU's stand-in. Asked by
+// sound.c's CoCreateInstance for that class: Windows' answer, or the stand-in (HK_PC64_REVERB=standin/off)
+typedef HRESULT(WINAPI *pc64_cocreate_fn)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID *);
+int pc64_reverb_clsid(REFCLSID c);
+HRESULT pc64_reverb_create(pc64_cocreate_fn real, REFCLSID c, LPUNKNOWN outer, DWORD ctx, REFIID iid, void **out);
 void pc64_sound_pos(unsigned *written, unsigned *played);   // sound.c: the stream's counters, for HK_PC64_SYNC_LOG
 void pc64_script_start(void);              // script.c: HK_SCRIPT's presses and touches (tests)
 int pc64_under_wine(void);               // log.c: this process runs under Wine (ntdll has wine_get_version)

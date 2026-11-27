@@ -2529,7 +2529,7 @@ private:
         if (!process_.exit_code(code)) return "";
         snprintf(s, sizeof s, " (exit code %#lx)", code);
         if (code == 0xc0000135) return s + missing_dlls();
-        return code ? s + missing_data() : s;
+        return code ? s + missing_data() + loader_note() : s;
     }
     // A game Windows couldn't start for a DLL it can't find (0xc0000135): the ones its program and
     // the DLLs beside it import that are neither beside it nor in Windows' folder for its kind
@@ -2768,8 +2768,32 @@ private:
         fprintf(stderr, "hiraku-pc: can't start %s (is Wine installed? --wine PROGRAM)\n", wine_.c_str());
         return false;
     }
-    std::string exit_note() { return missing_data(); }
+    std::string exit_note() { return missing_data() + loader_note(); }   // (Wine doesn't hand the exit code on)
 #endif
+
+    // The 64-bit and 32-bit loaders (hiraku-pc64.exe, hiraku-pc32.exe) say why they stop in the save
+    // folder's pc.log ("hiraku-pc64: bm2dx.dll didn't load (126)", then the libraries Windows can't
+    // find): their last own line of it, for the run's log and the launcher's box
+    std::string loader_note() {
+        if (!pc64_ && !pc32_) return "";
+        const std::string own = pc64_ ? "hiraku-pc64: " : "hiraku-pc32: ";
+        std::ifstream in(save_ + "/pc.log", std::ios::binary);
+        if (!in) return "";
+        in.seekg(0, std::ios::end);
+        const std::streamoff size = in.tellg(), from = size > (1 << 18) ? size - (1 << 18) : 0;   // its end
+        in.seekg(from);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), last;
+        for (size_t at = 0; at < text.size();) {
+            size_t end = text.find('\n', at);
+            if (end == std::string::npos) end = text.size();
+            std::string line = text.substr(at, end - at);
+            at = end + 1;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            // its own lines, not their indented details (a fault's stack)
+            if (line.rfind(own, 0) == 0 && line.size() > own.size() && line[own.size()] != ' ') last = line;
+        }
+        return last.empty() ? "" : "; its loader's last message: " + last;
+    }
 
     std::string game_, family_ = "pcpopn", exe_, program_, save_, run_prog_, run_e_, link_path_, wine_ = "wine";
     bool pc64_ = false;               // the 64-bit loader runs the game (init_pc64)

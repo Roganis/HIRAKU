@@ -13,6 +13,7 @@
 // folder only read; without it the game runs in its own folder
 #include "pc64.h"
 #include "../shell/wintimer.h"
+#include "../pc/dllcheck.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -287,8 +288,32 @@ static void text(prop_t p, const char *path, char *out, size_t n) {
     property_node_refer(p, NULL, path, NODE_STR, out, (uint32_t)n);
 }
 
-// FOLDER (prop/) from the game's folder into the save folder, the files the save folder hasn't yet
-static void copy_tree(const char *from_root, const char *folder) {
+// Two files with the same bytes
+static int same_file(const char *a, const char *b) {
+    WIN32_FILE_ATTRIBUTE_DATA x, y;
+    if (!GetFileAttributesExA(a, GetFileExInfoStandard, &x) || !GetFileAttributesExA(b, GetFileExInfoStandard, &y)) return 0;
+    if (x.nFileSizeLow != y.nFileSizeLow || x.nFileSizeHigh != y.nFileSizeHigh) return 0;
+    FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+    int same = fa && fb;
+    static char ba[1 << 14], bb[1 << 14];
+    while (same) {
+        const size_t na = fread(ba, 1, sizeof ba, fa), nb = fread(bb, 1, sizeof bb, fb);
+        same = na == nb && !memcmp(ba, bb, na);
+        if (!na) break;
+    }
+    if (fa) fclose(fa);
+    if (fb) fclose(fb);
+    return same;
+}
+
+// FOLDER (prop/) from the game's folder into the save folder: files it hasn't yet, and again each
+// file whose bytes differ from the game's (a data update's ea3-config, another PCB ID, a cabinet's
+// own settings put in the game's folder). Nothing writes in the save folder's prop/ after the copy:
+// the game reads it, AVS2 copies prop/defaults into dev/nvram once (where the cabinet's settings are
+// kept), and this loader changes ea3-config's services and IDs in memory only (2026-11-27: every
+// file of two long-played save folders still had the game folder's bytes and dates). A file there
+// that isn't in the game's folder stays. The files refreshed are added to `said` ("a, b")
+static void copy_tree(const char *from_root, const char *folder, char *said, size_t said_size) {
     char pattern[MAX_PATH * 2];
     snprintf(pattern, sizeof pattern, "%s\\%s\\*", from_root, folder);
     CreateDirectoryA(folder, NULL);
@@ -300,10 +325,51 @@ static void copy_tree(const char *from_root, const char *folder) {
         char rel[MAX_PATH], from[MAX_PATH * 2];
         snprintf(rel, sizeof rel, "%s\\%s", folder, f.cFileName);
         snprintf(from, sizeof from, "%s\\%s", from_root, rel);
-        if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) copy_tree(from_root, rel);
-        else CopyFileA(from, rel, TRUE);   // TRUE: what's there stays
+        if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            copy_tree(from_root, rel, said, said_size);
+            continue;
+        }
+        const int there = GetFileAttributesA(rel) != INVALID_FILE_ATTRIBUTES;
+        if (there && same_file(from, rel)) continue;
+        if (there) SetFileAttributesA(rel, FILE_ATTRIBUTE_NORMAL);   // (a copy of a read-only file is read-only)
+        if (!CopyFileA(from, rel, FALSE)) pc64_log("can't copy %s into the save folder (%lu)", from, GetLastError());
+        else if (there) {
+            const size_t l = strlen(said);
+            snprintf(said + l, said_size - l, "%s%s", l ? ", " : "", rel);
+        }
     } while (FindNextFileA(h, &f));
     FindClose(h);
+}
+
+// The loader's own folder (HIRAKU's DLLs beside it come before the game's modules\)
+static void loader_folder(char *out, size_t n) {
+    GetModuleFileNameA(NULL, out, (DWORD)n);
+    char *slash = strrchr(out, '\\');
+    if (slash) *slash = 0;
+}
+
+// A DLL Windows wouldn't load (its error just taken): when for a library it can't find (126), which
+// ones, for which of the game's modules, and what installs them (runtime/pc/dllcheck.h)
+static void say_missing(const char *dll, DWORD error, const char *modules) {
+    if (error != ERROR_MOD_NOT_FOUND) return;
+    char own[MAX_PATH], text[2048];
+    loader_folder(own, sizeof own);
+    const char *dirs[2] = {own, modules};
+    if (hk_dll_missing_here(dirs, 2, dll, text, sizeof text)) pc64_log("%s", text);
+}
+
+// The game's DLL as a report needs it: where it is found, its size and a short hash
+static void say_game_dll(const char *dll, const char *modules) {
+    char own[MAX_PATH], path[MAX_PATH * 2], hex[17];
+    unsigned long long size = 0;
+    loader_folder(own, sizeof own);
+    const char *dirs[2] = {own, modules};
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof path, "%s\\%s", dirs[i], dll);
+        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) continue;
+        if (hk_file_id(path, &size, hex)) pc64_log("%s: %llu bytes, SHA-1 %s...", dll, size, hex);
+        return;
+    }
 }
 
 int main(int argc, char **argv) {
@@ -337,7 +403,9 @@ int main(int argc, char **argv) {
             pc64_log("can't use %s as the save folder", save);
             return 2;
         }
-        copy_tree(contents, "prop");
+        char refreshed[1024] = "";
+        copy_tree(contents, "prop", refreshed, sizeof refreshed);
+        if (refreshed[0]) pc64_log("the game's folder's prop changed: refreshed in the save folder: %s", refreshed);
     } else if (!SetCurrentDirectoryA(contents)) {
         pc64_log("can't run in %s", contents);
         return 2;
@@ -349,7 +417,9 @@ int main(int argc, char **argv) {
 
     HMODULE core = LoadLibraryA("avs2-core.dll"), ea3 = core ? LoadLibraryA("avs2-ea3.dll") : NULL;
     if (!core || !ea3) {
-        pc64_log("AVS2 didn't load from %s (%lu)", modules, GetLastError());
+        const DWORD error = GetLastError();
+        pc64_log("AVS2 didn't load from %s (%lu)", modules, error);
+        say_missing(core ? "avs2-ea3.dll" : "avs2-core.dll", error, modules);
         return 2;
     }
     avs_boot = need(core, "avs2-core", "XCgsqzn0000129");
@@ -398,9 +468,12 @@ int main(int argc, char **argv) {
         SetEnvironmentVariableA("SOUND_OUTPUT_DEVICE", "wasapi");
         pc64_log("a 64-bit PC IIDX: its switches set for this run: CONNECT_CAMERA=0, SOUND_OUTPUT_DEVICE=wasapi");
     }
+    say_game_dll(game_dll, modules);
     HMODULE game = LoadLibraryA(game_dll);
     if (!game) {
-        pc64_log("%s didn't load (%lu)", game_dll, GetLastError());
+        const DWORD error = GetLastError();
+        pc64_log("%s didn't load (%lu)", game_dll, error);
+        say_missing(game_dll, error, modules);
         return 2;
     }
     pc64_files_install(game, save ? contents : NULL);

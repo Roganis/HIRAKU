@@ -2616,8 +2616,10 @@ void MainWindow::convertRecordings() {
 
 // A game that stopped by itself with an error: why, in words, its last messages, and its log
 void MainWindow::exitReport(const QString &title, int code, QProcess::ExitStatus st) {
-    // the messages that say what went wrong (an error, an assertion...), else the last ones
-    static const QRegularExpression bad("error|assert|fail|fatal|abort|exception|missing|not found|cannot|can't|could not|unable",
+    // the messages that say what went wrong (an error, an assertion...; a PC game's "the game ended",
+    // which carries its loader's last message), else the last ones
+    static const QRegularExpression bad("error|assert|fail|fatal|abort|exception|missing|not found|cannot|can't|could not|unable|"
+                                        "didn't load|the game ended",
                                         QRegularExpression::CaseInsensitiveOption);
     QStringList lines, last;
     for (const QString &l : m_runOutput.split('\n')) {
@@ -2629,7 +2631,7 @@ void MainWindow::exitReport(const QString &title, int code, QProcess::ExitStatus
     if (lines.isEmpty()) lines = last;
     lines = lines.mid(std::max<qsizetype>(0, lines.size() - 6));
     for (QString &l : lines)
-        if (l.size() > 200) l = l.left(200) + "…";
+        if (l.size() > 400) l = l.left(400) + "…";   // (a PC game's end with its loader's reason: some 350)
     QMessageBox box(this);
     box.setIcon(QMessageBox::Warning);
     box.setWindowTitle(title);

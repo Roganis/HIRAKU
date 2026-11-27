@@ -23,6 +23,7 @@
 // field's name and the result; each node looked up by path), to the log, for finding what an answer lacks
 #include "pc32.h"
 #include "../pc64/pc64.h"   // pc64_import, pc64_patch: a module's import slot pointed elsewhere (runtime/pc64/imports.c)
+#include "../pc/dllcheck.h"   // the libraries Windows can't find; the game DLL's size and hash
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -391,6 +392,35 @@ static void hook_avs_net(HMODULE game, HMODULE core, HMODULE ea3, const struct a
     if (hooked) say("NET TAISEN: the game's network (%d of AVS2's calls) goes to HIRAKU's relay", hooked);
 }
 
+// A DLL Windows wouldn't load (its error just taken): when for a library it can't find (126), which
+// ones, for which of the game's modules, and what installs them (runtime/pc/dllcheck.h). The
+// loader's own folder (HIRAKU's DLLs) comes before the game's modules folder, as in Windows' search
+static void loader_folder(char *out, size_t n) {
+    GetModuleFileNameA(NULL, out, (DWORD)n);
+    char *slash = strrchr(out, '\\');
+    if (slash) *slash = 0;
+}
+static void say_missing(const char *dll, DWORD error, const char *modules) {
+    if (error != ERROR_MOD_NOT_FOUND) return;
+    char own[MAX_PATH], text[2048];
+    loader_folder(own, sizeof own);
+    const char *dirs[2] = {own, modules};
+    if (hk_dll_missing_here(dirs, 2, dll, text, sizeof text)) say("%s", text);
+}
+// The game's DLL as a report needs it: its size and a short hash
+static void say_game_dll(const char *dll, const char *modules) {
+    char own[MAX_PATH], path[MAX_PATH * 2], hex[17];
+    unsigned long long size = 0;
+    loader_folder(own, sizeof own);
+    const char *dirs[2] = {own, modules};
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof path, "%s\\%s", dirs[i], dll);
+        if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) continue;
+        if (hk_file_id(path, &size, hex)) say("%s: %llu bytes, SHA-1 %s...", dll, size, hex);
+        return;
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: hiraku-pc32 CONTENTS [GAME.dll]\n");
@@ -441,7 +471,9 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof AVS / sizeof *AVS && !core; i++)
         if ((core = LoadLibraryA(AVS[i].core))) v = &AVS[i];
     if (!core || !(ea3 = LoadLibraryA(v->ea3))) {
-        say("AVS2 didn't load from %s (%lu)", modules, GetLastError());
+        const DWORD error = GetLastError();
+        say("AVS2 didn't load from %s (%lu)", modules, error);
+        say_missing(core ? v->ea3 : AVS[0].core, error, modules);
         return 2;
     }
     avs_boot = need(core, v->core, v->boot);
@@ -490,9 +522,12 @@ int main(int argc, char **argv) {
         if (avs_fs_lstat(to, st) <= 0) avs_fs_copy(from, to);
     }
 
+    say_game_dll(game_dll, modules);
     HMODULE game = LoadLibraryA(game_dll);
     if (!game) {
-        say("%s didn't load (%lu)", game_dll, GetLastError());
+        const DWORD error = GetLastError();
+        say("%s didn't load (%lu)", game_dll, error);
+        say_missing(game_dll, error, modules);
         return 2;
     }
     r_GetModuleHandleA = pc64_import(game, "kernel32.dll", "GetModuleHandleA", (void *)GetModuleHandleA_);

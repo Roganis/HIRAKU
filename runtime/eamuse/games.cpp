@@ -116,6 +116,11 @@ const Setting EEMALL_GIFT = {"restaurant_gift", "The RESTAURANT's free dish", NU
                              "The RESTAURANT's free dish (500 points): 1 once a day per card, 0 never, 2 on every visit "
                              "(restrant.get's sub_code; Konami's rule is lost).",
                              BY_GAME};
+const Setting EEMALL_SPECIALS = {"restaurant_specials", "The RESTAURANT menu's two specials", NUMBER, 0, 3, "3",
+                                 "On a visit without the free dish: 1 the dish at 1000000 points that ends in the "
+                                 "dish-washing job, 2 the 5-point dish that opens the eating contest, 3 both, 0 neither "
+                                 "(both sold out) (restrant.get's sub_code 100, 101, 9999, 102; Konami's rule is lost).",
+                                 BY_GAME};
 }  // namespace
 
 const std::vector<Setting> &server_settings() {
@@ -225,7 +230,7 @@ const std::vector<Game> &games() {
         {"gfdm573-gf", "GuitarFreaks (System 573)", "?39", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"gfdm573-dm", "DrumMania (System 573)", "?40", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"eemall", "ee'MALL 1st Avenue", "C33", Family::eemall, {&S::answer_eemall, shared, popn9},
-         {EEMALL_STATION, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT}},
+         {EEMALL_STATION, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
         // the 64-bit PC beatmania IIDX (games/iidx33): its modules' prefix moves with each version
         {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {later, shared, popn9},
          {}, &IIDX_READERS, /*unlisted*/ true, "IIDX33"},

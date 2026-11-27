@@ -1527,12 +1527,19 @@ eemall.exe of revision JAE):
   read by the tool) and `credit_points` (100), the station's settings (`hiraku-eamuse --settings
   eemall`, `--set eemall song_price 500`; the tool must run again after a price changes). The
   RESTAURANT's dishes pay 200-500 points (eemall.exe 0x442227).
-- RESTAURANT (`restrant.get`, no attributes: its `sub_code` is the restaurant's event). With 0
-  its free dish ("free service while it lasts") is served and pays 500 points on every visit; 100
-  (0x64) changes that dish's value from -1000000 to 1000000 (eemall.exe 0x445452), read as "sold
-  out" (a guess: not seen on screen); 101 does the same for another dish, 9999 both. The setting
-  `restaurant_gift`: 1 (default) the free dish once a day per card (the station's last card read),
-  0 never, 2 every visit.
+- RESTAURANT (`restrant.get`, no attributes: its `sub_code` is the visit's event, eemall.exe
+  0x445236..0x4454b2). 0-99: the free service, one dish served with no menu (0: the dish paying
+  500 points, 1-3: one paying 300, 4-99: one paying 200). 100 and up: the menu, the dishes' prices
+  a table in the program (negative = SOLD OUT; an order the points don't cover is refused); a
+  dish's price is taken when it is served and it pays back by the tasting's score. Two specials:
+  100 or 9999 put the free dish on the menu at 1000000 points, orderable without the points, and
+  after it comes the dish-washing job (and a reminder to have the points next time); 101 or 9999
+  put another dish on at 5 points, and ordering it is the eating contest. 102 = neither (the
+  station's own code when the call fails), 103 = closed. Two dishes are never on sale (free
+  service only). Konami's rule for the codes is lost; the settings: `restaurant_gift` 1 (default)
+  the free dish (code 0) once a day per card (the station's last card read), 0 never, 2 every
+  visit; `restaurant_specials` for the other visits: 3 (default) both specials (9999), 1 the job
+  only (100), 2 the contest only (101), 0 neither (102).
 - `tools/eemall_catalogue.py --items GAME IMAGE` prints what each item number opens in a pop'n
   game's disk (popn9-popn14; the tables are for the revisions games/*/game.toml's `ee_sha1` names).
 

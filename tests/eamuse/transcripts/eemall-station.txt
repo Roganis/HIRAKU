@@ -100,18 +100,31 @@ model E12:J:A:A:2004111700
 > <eemall method="get" card_id="2003010000000010"/>
 < 200 <response><eemall status="0" now_point="7" add_point="0"><item num="5"/></eemall></response>
 # the RESTAURANT's free dish (restrant.get names no card: the station's last card read): once a day
-# a card (sub_code 0 serves it), else 100; the owner's restaurant_gift 2: every visit, 0: never
+# a card (sub_code 0 serves it), else the menu with both specials (9999: the 1000000-point dish and
+# its dish-washing job, the 5-point dish and its eating contest); the owner's restaurant_gift 2:
+# every visit, 0: never
 model C33:J:A:E
 > <restrant method="get"/>
 < 200 <response><restrant status="0" sub_code="0"></restrant></response>
 > <restrant method="get"/>
-< 200 <response><restrant status="0" sub_code="100"></restrant></response>
+< 200 <response><restrant status="0" sub_code="9999"></restrant></response>
 file restaurant_gift-C33 2
 > <restrant method="get"/>
 < 200 <response><restrant status="0" sub_code="0"></restrant></response>
 file restaurant_gift-C33 0
 > <restrant method="get"/>
+< 200 <response><restrant status="0" sub_code="9999"></restrant></response>
+# restaurant_specials: 1 the job's dish only (100), 2 the contest's only (101), 0 neither (102)
+file restaurant_specials-C33 1
+> <restrant method="get"/>
 < 200 <response><restrant status="0" sub_code="100"></restrant></response>
+file restaurant_specials-C33 2
+> <restrant method="get"/>
+< 200 <response><restrant status="0" sub_code="101"></restrant></response>
+file restaurant_specials-C33 0
+> <restrant method="get"/>
+< 200 <response><restrant status="0" sub_code="102"></restrant></response>
+file restaurant_specials-C33 3
 # no catalogue in the data folder: the shop server's two lists still say "nothing for this station"
 get /sum/file.xml
 < 200 <datasync><list url="/file.xml" path="file.xml" size="21" sum="cadefd108db93db56ef7dd2cdb5b16fa"/></datasync>
@@ -132,6 +145,7 @@ get /C33/file.xml
 = 1b9049daa604a7aca0bd83f5a0a2ca07f412b56938ecdd56d10b38a87cbdcc46 26 pscore-E13-48524B0000000001
 = 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3 2 refid
 = 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa 2 restaurant_gift-C33
+= 1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2 2 restaurant_specials-C33
 = ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28 3 station-C33
 = 509df3e4bb7322d935d32f90503bd995c7cae192f2f4493b1546bda0f30a746e 72 userdata-2003010000000010
 = 509df3e4bb7322d935d32f90503bd995c7cae192f2f4493b1546bda0f30a746e 72 userdata-C20-2003010000000010

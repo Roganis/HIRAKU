@@ -364,14 +364,20 @@ std::string Server::eemall_visit(const Game &, const Call &, const Request &r) {
     if (m == "address" && f == "get") return "<address status=\"0\"/>";                                // no address book
     if (m == "lostdata" && f == "read") return "<lostdata status=\"0\" lost_num=\"0\"/>";              // POLICE BOX: nothing lost
     if (m == "restrant" && f == "get") {
-        // RESTAURANT (eemall.exe 0x4453ce..0x4454b2: the scene's menu, a value a dish from the table at
-        // 0x4e1ab0; 0x442227: dish 2 pays 500 points, 8 300, 9 200, the others by the food game's
-        // score). sub_code 0 leaves the menu as it is: dish 2, "free service while it lasts", is
-        // served, and pays its 500 points on every visit (seen in a run). 0x64 (100) gives dish 2's
-        // value as 1000000 instead of -1000000 (0x445452): read as the free dish sold out [guess:
-        // the sign as "free" was not traced further]; 0x65 does the same for dish 3, 9999 both,
-        // 0x67 another flag. The setting restaurant_gift: 1 (default) the free dish once a day per
-        // card (the visitor of this station's last personaldata.read), 0 never, 2 every visit
+        // RESTAURANT (eemall.exe 0x445236..0x4454b2, the menu 0x4447c0, eating 0x4421b0): sub_code is
+        // the visit's event. 0..99: the free service, one dish served at once with no menu: 0 dish 2
+        // (pays 500 points), 1-3 dish 8 (300), 4-99 dish 9 (200) (0x445570). 100 and up: the menu,
+        // prices from the table at 0x4e1ab0 (dish 0..9: 60 50 -1000000 -5 25 30 20 40 -5 -5;
+        // negative = SOLD OUT; an order the points don't cover is refused, 0x444991); the price is
+        // taken when the dish is served (0x444e23), which pays back price x score / 140 (0x442251).
+        // Two specials: 100 or 9999 make dish 2 cost 1000000 and orderable without the points; the
+        // dish-washing job follows, and a reminder to have the points next time (0x4449b7,
+        // 0x4427c3, 0x445236); 101 or 9999 make dish 3 cost 5, and ordering it is the eating
+        // contest (0x4447e4). 103: closed; 102: the station's own code when the call fails (both
+        // specials sold out). Dishes 8 and 9 are never on sale. Konami's rule for the codes is lost:
+        // restaurant_gift (1, default: the free dish 0 once a day per card, the visitor of this
+        // station's last personaldata.read; 0 never; 2 every visit) and, for the menu,
+        // restaurant_specials (3, default: both 9999; 1 the job 100; 2 the contest 101; 0 neither 102)
         const Game *g = game_by_id("eemall");
         const std::string v = g ? setting(*store_, *g, "restaurant_gift") : "";
         const long rule = v.empty() ? 1 : std::strtol(v.c_str(), nullptr, 10);
@@ -385,7 +391,11 @@ std::string Server::eemall_visit(const Game &, const Call &, const Request &r) {
                 keep_record(who->second, p);
             }
         }
-        return std::string("<restrant status=\"0\" sub_code=\"") + (gift ? "0" : "100") + "\"/>";
+        if (gift) return "<restrant status=\"0\" sub_code=\"0\"/>";
+        const std::string s = g ? setting(*store_, *g, "restaurant_specials") : "";
+        const long specials = s.empty() ? 3 : std::strtol(s.c_str(), nullptr, 10);
+        static const char *const menu[] = {"102", "100", "101", "9999"};
+        return std::string("<restrant status=\"0\" sub_code=\"") + menu[specials & 3] + "\"/>";
     }
     return "";
 }

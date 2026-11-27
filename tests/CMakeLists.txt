@@ -208,6 +208,11 @@ add_test(NAME pc_imagebase COMMAND test_imagebase)
 add_executable(test_dllcheck pc/test_dllcheck.c ${CMAKE_SOURCE_DIR}/runtime/pc/dllcheck.c)
 target_include_directories(test_dllcheck PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
 add_test(NAME pc_dllcheck COMMAND test_dllcheck)
+# Which of the 64-bit PC games' windows a title names (runtime/pc64/wintitle.h: the main window hidden
+# while HIRAKU shows its pictures, the sub screen placed, the touch screen's window)
+add_executable(test_wintitle pc/test_wintitle.c)
+target_include_directories(test_wintitle PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
+add_test(NAME pc_wintitle COMMAND test_wintitle)
 
 # The picture's shader engine: FrameCount, frame history, feedback (needs a display and OpenGL
 # 3.3; skipped without them)
@@ -483,6 +488,9 @@ if(TARGET hiraku-pc64 AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   # ... and its I3DL2 reverb stand-in (runtime/pc64/reverb.c) for a Windows without the effect
   add_test(NAME pc_reverb_standin COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_reverb.sh ${CMAKE_SOURCE_DIR})
   set_tests_properties(pc_reverb_standin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # ... and its readability check (runtime/pc64/readable.c), which never faults
+  add_test(NAME pc_readable COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_readable.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(pc_readable PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 if(TARGET hiraku-pc-selfgame AND TARGET hiraku-pc AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   add_test(NAME pc_selfgame COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_selfgame.sh ${CMAKE_BINARY_DIR})

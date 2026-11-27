@@ -9,6 +9,7 @@
 // its GetClientRect and ScreenToClient on that window answer in its 1280x800 whatever the window's
 // size (it may be placed elsewhere and resized: display.c).
 #include "pc64.h"
+#include "wintitle.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -34,13 +35,13 @@ static CRITICAL_SECTION g_ev_cs;   // the touch events kept for the game's reads
 static void sub_screen_mouse(HWND w);
 static HWND main_screen(void);
 
-// case-insensitive "title contains word" (the game's window titles end in " main"/" sub")
+// the game's "main" or "sub" window (wintitle.h: the pop'n's "Main Screen"/"Sub Screen", the IIDX's
+// titles ending in " main"/" sub"), the one rule display.c uses too
 static int title_has(HWND w, const char *word) {
-    char title[64] = "", low[64] = "";
+    char title[96] = "";
     GetWindowTextA(w, title, sizeof title);
-    for (int i = 0; i < 63 && title[i]; i++)
-        low[i] = (char)tolower((unsigned char)title[i]);
-    return strstr(low, word) != NULL;
+    const int kind = pc64_title_kind(title);
+    return !strcmp(word, "sub") ? kind == PC64_WIN_SUB : !strcmp(word, "main") ? kind == PC64_WIN_MAIN : 0;
 }
 
 static BOOL WINAPI RegisterTouchWindow_(HWND w, ULONG flags) {

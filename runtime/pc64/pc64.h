@@ -13,6 +13,8 @@
 
 // log.c: the loader's log (stderr, or HK_PC64_LOG's file)
 void pc64_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+void pc64_last_word(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // log.c: logged, and kept as the loader's last line
+void pc64_last_word_again(void);   // ... said again (after a fault's lines, dll_entry_main's end)
 FILE *pc64_log_file(void);
 
 // imports.c: a module's import slot of DLL!NAME (or DLL's ordinal) pointed at FN; the old target,
@@ -26,6 +28,7 @@ void pc64_patch(void *slot, void *fn);   // a pointer (an import or a vtable's) 
 int pc64_game_is_iidx(void);            // main.c: this run's game is a 64-bit PC IIDX (its DLL bm2dx.dll)
 void pc64_keystub_install(HMODULE game); // keystub.c: the license key (kbt.dll, kld.dll), shared by the boards
 void pc64_files_install(HMODULE game, const char *game_dir);   // files.c: the data mounted from the game's folder
+const char *pc64_files_last_miss(unsigned long *err);   // files.c: the last of its data files the game couldn't open (NULL: none)
 const char *pc64_data_folder(void);        // files.c: the game's data folder's name (plain_data, or data)
 const char *pc64_game_folder(void);        // ... the game's folder ("": the current one)
 void pc64_display_install(HMODULE game);   // display.c: two screens on one adapter
@@ -50,6 +53,7 @@ int pc64_reverb_clsid(REFCLSID c);
 HRESULT pc64_reverb_create(pc64_cocreate_fn real, REFCLSID c, LPUNKNOWN outer, DWORD ctx, REFIID iid, void **out);
 void pc64_sound_pos(unsigned *written, unsigned *played);   // sound.c: the stream's counters, for HK_PC64_SYNC_LOG
 void pc64_script_start(void);              // script.c: HK_SCRIPT's presses and touches (tests)
+int pc64_readable(const void *p, size_t n);   // readable.c: every byte of the range readable (VirtualQuery; never faults)
 int pc64_under_wine(void);               // log.c: this process runs under Wine (ntdll has wine_get_version)
 void pc64_hang_watch_start(void);         // log.c: HK_PC64_HANG_WATCH=SECONDS, the threads logged when dll_entry_init sticks (tests)
 void pc64_hang_watch_end(void);

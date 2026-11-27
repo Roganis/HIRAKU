@@ -589,7 +589,12 @@ int main(int argc, char **argv) {
     ea3_boot(property_search(e, NULL, "/ea3"));
     pc64_script_start();
     int r = entry_main();
-    pc64_log("dll_entry_main -> %d", r);
+    unsigned long miss_err = 0;
+    const char *miss = pc64_files_last_miss(&miss_err);
+    if (!r && miss)   // (each time it ended at once, a file missing from the game's data)
+        pc64_log("dll_entry_main -> 0: the game stopped; the last of its data files it couldn't open: %s (error %lx)", miss, miss_err);
+    else pc64_log("dll_entry_main -> %d", r);
+    pc64_last_word_again();
     pc64_frame_log_exit();   // HK_PC64_FRAME_LOG: the exit line and the thread table (link.c)
     return r;
 }

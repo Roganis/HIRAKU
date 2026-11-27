@@ -166,14 +166,23 @@ int main(void) {
     };
     CHECK(run(old, "popn.dll", out, sizeof out) == 3);
     SAME(out, "Windows can't find msvcp120.dll (for popn.dll), konami.dll (for popn.dll) and MSVCR120.dll (for libavs-win32.dll): "
-              "the game needs the Microsoft Visual C++ 2013 Redistributable (x86)");
+              "the game needs the Microsoft Visual C++ 2013 Redistributable (x86); konami.dll is the game's own, not Windows': the game's modules folder lacks it");
     // only libraries no table knows: named, no installer
     static const struct file unknown[] = {
         PE("modules", "game.dll", 1, "lost.dll"),
         END,
     };
     CHECK(run(unknown, "game.dll", out, sizeof out) == 1);
-    SAME(out, "Windows can't find lost.dll (for game.dll)");
+    SAME(out, "Windows can't find lost.dll (for game.dll): lost.dll is the game's own, not Windows': the game's modules folder lacks it");
+    // two of the game's own, as the VM found (libacc.dll for the board's libraries), and a driver's: named only
+    static const struct file own[] = {
+        PE("modules", "game.dll", 1, "libaio.dll", "libextra.dll", "vulkan-1.dll"),
+        PE("modules", "libaio.dll", 1, "libacc.dll"),
+        END,
+    };
+    CHECK(run(own, "game.dll", out, sizeof out) == 3);
+    SAME(out, "Windows can't find libextra.dll (for game.dll), vulkan-1.dll (for game.dll) and libacc.dll (for libaio.dll): "
+              "libextra.dll and libacc.dll are the game's own, not Windows': the game's modules folder lacks them");
     // the game's DLL itself not there
     static const struct file none[] = {END};
     CHECK(run(none, "game.dll", out, sizeof out) == 1);

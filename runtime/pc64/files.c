@@ -95,8 +95,25 @@ static void write_log(const char *path, HANDLE h, DWORD acc, DWORD disp, DWORD f
              (unsigned long)flags, path, h != INVALID_HANDLE_VALUE ? final : "FAILED");
 }
 
+// The last of the game's data files it couldn't open (a path under its data folder: "/data/..." through
+// AVS2, ".\data\..." or "...\data\..." directly), for main.c's word when dll_entry_main ends at once:
+// each time that was a file missing from the game's data (the VM, 2026-11-28)
+static char g_last_miss[MAX_PATH * 2];
+static DWORD g_last_miss_err;
+static int under_data(const char *p) {
+    return !strncmp(p, "/data/", 6) || !_strnicmp(p, ".\\data\\", 7) || !_strnicmp(p, "data\\", 5) || !_strnicmp(p, "data/", 5) ||
+           strstr(p, "\\data\\") || strstr(p, "/data/");
+}
+const char *pc64_files_last_miss(unsigned long *err) {
+    if (err) *err = g_last_miss_err;
+    return g_last_miss[0] ? g_last_miss : NULL;
+}
 // a failed open or attribute query: the path as it was given, the mapped one if a layer had it, the error
 static void file_fail(const char *op, const char *path, const char *moved, DWORD err) {
+    if (path && strstr(op, "open") && under_data(path)) {
+        snprintf(g_last_miss, sizeof g_last_miss, "%s", path);
+        g_last_miss_err = err;
+    }
     if (!g_file_log) return;
     if (moved) pc64_log("file: %s failed (err %lu): \"%s\" -> \"%s\"", op, err, path, moved);
     else pc64_log("file: %s failed (err %lu): \"%s\"", op, err, path);

@@ -106,6 +106,19 @@ const char *hk_dll_installer(const char *name, int pe64) {
     return NULL;
 }
 
+// A library Windows or a graphics driver brings (not the game's own when missing): named only
+static int system_kind(const char *name) {
+    char low[64];
+    size_t n = 0;
+    for (; name[n] && n < sizeof low - 1; n++) low[n] = (char)tolower((unsigned char)name[n]);
+    low[n] = 0;
+    static const char *const SYS[] = {"vulkan", "opengl", "nv", "amd", "ati", "ig", "d3d", "dxgi", "dxva", "xinput", "xaudio", "x3daudio",
+                                      "mf", "msvc", "ucrt", "vcruntime", "concrt", "vcomp", "mfc", "api-ms-", "ext-ms-", "nvcuda"};
+    for (size_t i = 0; i < sizeof SYS / sizeof *SYS; i++)
+        if (starts(low, SYS[i])) return 1;
+    return 0;
+}
+
 // ---- the walk ----
 enum { MODS = 128, SEEN = 512, MISSING = 32, NEEDERS = 240 };
 struct walk {
@@ -230,6 +243,19 @@ int hk_dll_missing(const struct hk_dll_finder *f, const char *start, char *out, 
             const size_t l = strlen(out);
             snprintf(out + l, out_size > l ? out_size - l : 0, ": the game needs ");
             for (int i = 0; i < ninst; i++) join(out, out_size, inst[i], i, ninst);
+        }
+        // the game's own libraries (needed by its modules, no installer's, no Windows' or a driver's
+        // name): its modules folder lacks them, an incomplete copy of the game
+        int own[MISSING], nown = 0;
+        for (int i = 0; i < n; i++)
+            if (w->missing[i].needers[0] && !hk_dll_installer(w->missing[i].name, 1) && !system_kind(w->missing[i].name)) own[nown++] = i;
+        if (nown) {
+            size_t l = strlen(out);
+            snprintf(out + l, out_size > l ? out_size - l : 0, "%s", ninst ? "; " : ": ");
+            for (int k = 0; k < nown; k++) join(out, out_size, w->missing[own[k]].name, k, nown);
+            l = strlen(out);
+            snprintf(out + l, out_size > l ? out_size - l : 0, nown == 1 ? " is the game's own, not Windows': the game's modules folder lacks it"
+                                                                          : " are the game's own, not Windows': the game's modules folder lacks them");
         }
     }
     free(w);

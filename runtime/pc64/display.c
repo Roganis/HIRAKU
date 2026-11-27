@@ -13,6 +13,7 @@
 // frames LO..HI only) writes both screens' pictures every N presents to DIR as BMPs (tests).
 #define COBJMACROS
 #include "pc64.h"
+#include "wintitle.h"
 
 #include <d3d9.h>
 #include <stdlib.h>
@@ -512,10 +513,11 @@ static HRESULT WINAPI SwapChainPresent_(IDirect3DSwapChain9Ex *s, const RECT *a,
 static BOOL(WINAPI *r_ShowWindow)(HWND, int);
 static BOOL(WINAPI *r_MoveWindow)(HWND, int, int, int, int, BOOL);
 
-static int is_window(HWND w, const char *which) {
-    char title[64] = "";
+// which of the game's windows W is (wintitle.h: the pop'n's titles, or the IIDX's " main"/" sub" endings)
+static int win_kind(HWND w) {
+    char title[96] = "";
     GetWindowTextA(w, title, sizeof title);
-    return !strcmp(title, which);
+    return pc64_title_kind(title);
 }
 static BOOL CALLBACK other_monitor(HMONITOR m, HDC dc, LPRECT r, LPARAM out) {
     (void)dc, (void)r;
@@ -540,9 +542,10 @@ static void place_sub(HWND w) {
         GetMonitorInfoA(MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
         const RECT wa = mi.rcWork;
         const int ww = wa.right - wa.left, wh = wa.bottom - wa.top;
-        cw = SUB_W, ch = SUB_H;
-        if (cw > ww / 2) cw = ww / 2, ch = cw * SUB_H / SUB_W;
-        if (ch > wh / 2) ch = wh / 2, cw = ch * SUB_W / SUB_H;
+        const int pw = SUB_W, ph = pc64_game_is_iidx() ? 720 : SUB_H;   // (the IIDX's sub screen: 1280x720)
+        cw = pw, ch = ph;
+        if (cw > ww / 2) cw = ww / 2, ch = cw * ph / pw;
+        if (ch > wh / 2) ch = wh / 2, cw = ch * pw / ph;
         bare = 0;
         const DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
         SetRect(&at, 0, 0, cw, ch);
@@ -557,19 +560,51 @@ static void place_sub(HWND w) {
         pc64_log("the sub screen's window at %ld,%ld %ldx%ld%s", at.left, at.top, at.right - at.left, at.bottom - at.top,
                  bare ? ", no frame" : ", a frame");
 }
+// The main window: hidden while HIRAKU's window shows its pictures, however the game would show it
+// (made visible, ShowWindow, SetWindowPos). Before 2026-11-28 this went by the pop'n's exact titles
+// only: the IIDX's main window stayed shown, behind HIRAKU's under Wine by the window manager's
+// stacking, over it on Windows (a black full-screen window)
+static void hide_main(HWND w) {
+    if (IsWindowVisible(w)) r_ShowWindow(w, SW_HIDE);
+    static int said;
+    if (!said++) pc64_log("the game's main window kept hidden: HIRAKU's window shows its pictures");
+}
 static BOOL WINAPI ShowWindow_(HWND w, int how) {
-    if (pc64_host_shows() && is_window(w, "Main Screen")) how = SW_HIDE;
-    if (pc64_crt() && is_window(w, "Sub Screen")) return r_ShowWindow(w, SW_HIDE);   // no touch screen: never shown
+    const int kind = win_kind(w);
+    if (pc64_host_shows() && kind == PC64_WIN_MAIN) how = SW_HIDE;
+    if (pc64_crt() && kind == PC64_WIN_SUB) return r_ShowWindow(w, SW_HIDE);   // no touch screen: never shown
     const BOOL r = r_ShowWindow(w, how);
-    if (how != SW_HIDE && is_window(w, "Sub Screen")) place_sub(w);
+    if (how != SW_HIDE && kind == PC64_WIN_SUB) place_sub(w);
     return r;
 }
 static BOOL WINAPI MoveWindow_(HWND w, int x, int y, int cw, int ch, BOOL paint) {
-    if (is_window(w, "Sub Screen") && !pc64_crt()) {
+    if (win_kind(w) == PC64_WIN_SUB && !pc64_crt()) {
         place_sub(w);
         return TRUE;
     }
     return r_MoveWindow(w, x, y, cw, ch, paint);
+}
+static BOOL(WINAPI *r_SetWindowPos)(HWND, HWND, int, int, int, int, UINT);
+static BOOL WINAPI SetWindowPos_(HWND w, HWND after, int x, int y, int cw, int ch, UINT flags) {
+    const int kind = win_kind(w);
+    if (kind == PC64_WIN_MAIN && pc64_host_shows() && (flags & SWP_SHOWWINDOW)) flags = (flags & ~SWP_SHOWWINDOW) | SWP_HIDEWINDOW;
+    if (kind == PC64_WIN_SUB && pc64_crt() && (flags & SWP_SHOWWINDOW)) flags = (flags & ~SWP_SHOWWINDOW) | SWP_HIDEWINDOW;
+    if (kind == PC64_WIN_SUB && !pc64_crt()) {   // its place is HIRAKU's (place_sub), the rest as the game asks
+        const BOOL r = r_SetWindowPos(w, after, x, y, cw, ch, flags | SWP_NOMOVE | SWP_NOSIZE);
+        if (IsWindowVisible(w)) place_sub(w);
+        return r;
+    }
+    return r_SetWindowPos(w, after, x, y, cw, ch, flags);
+}
+static HWND(WINAPI *r_CreateWindowExA)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+static HWND WINAPI CreateWindowExA_(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int cw, int ch, HWND parent, HMENU menu,
+                                    HINSTANCE inst, LPVOID param) {
+    const int kind = !parent && name && (ULONG_PTR)name > 0xffff ? pc64_title_kind(name) : PC64_WIN_OTHER;
+    if ((kind == PC64_WIN_MAIN && pc64_host_shows()) || (kind == PC64_WIN_SUB && pc64_crt())) style &= ~WS_VISIBLE;
+    HWND w = r_CreateWindowExA(ex, cls, name, style, x, y, cw, ch, parent, menu, inst, param);
+    if (w && kind == PC64_WIN_MAIN && pc64_host_shows()) hide_main(w);
+    if (w && kind == PC64_WIN_SUB && !pc64_crt() && IsWindowVisible(w)) place_sub(w);
+    return w;
 }
 static BOOL(WINAPI *r_SetForegroundWindow)(HWND);
 static BOOL WINAPI SetForegroundWindow_(HWND w) {
@@ -790,7 +825,20 @@ static HRESULT WINAPI CreateDevice_(IDirect3D9Ex *d, UINT a, D3DDEVTYPE t, HWND 
 
 static HRESULT(WINAPI *r_Direct3DCreate9Ex)(UINT, IDirect3D9Ex **);
 static HRESULT WINAPI Direct3DCreate9Ex_(UINT sdk, IDirect3D9Ex **out) {
-    HRESULT r = r_Direct3DCreate9Ex(sdk, out);
+    // HK_PC64_D3D_REFUSE=1 (a test switch): refused as a session without a desktop refuses it
+    const char *refuse = getenv("HK_PC64_D3D_REFUSE");
+    HRESULT r = refuse && *refuse == '1' ? (HRESULT)0x8876086A : r_Direct3DCreate9Ex(sdk, out);
+    if (FAILED(r) && out) *out = NULL;
+    // Direct3D 9 refused (the game then stops on a null pointer in its layout library, saying nothing
+    // but its own log line): said, and kept as the loader's last word (log.c) for hiraku-pc's run log
+    if (FAILED(r))
+        pc64_last_word("Direct3D 9 couldn't be made (Direct3DCreate9Ex: %08lx%s): %s", (unsigned long)r,
+                       r == (HRESULT)0x8876086A ? ", D3DERR_NOTAVAILABLE" : r == E_OUTOFMEMORY ? ", out of memory" : "",
+                       r == (HRESULT)0x8876086A
+                           ? "Windows offers no Direct3D in this session: a session without a desktop (a service, an ssh or a "
+                             "scheduled task's session, a remote session without its graphics), or a graphics driver without "
+                             "Direct3D 9. Start the game from the PC's own desktop, with the graphics card's driver installed"
+                           : "the graphics driver refused it");
     if (SUCCEEDED(r) && !r3d.CreateDeviceEx) {
         IDirect3D9ExVtbl *v = (*out)->lpVtbl;
         r3d = *v;
@@ -921,7 +969,32 @@ static LONG WINAPI DisplayConfigGetDeviceInfo_(DISPLAYCONFIG_DEVICE_INFO_HEADER 
     return r;
 }
 
+// HK_PC64_WINDOW_LOG=SECONDS (a test switch): every SECONDS, this process's top-level windows that
+// have a title: title, visible or not, rectangle (which window covers which, on Windows and Wine)
+static BOOL CALLBACK log_one_window(HWND w, LPARAM n) {
+    DWORD pid = 0;
+    char title[96] = "";
+    GetWindowThreadProcessId(w, &pid);
+    if (pid != GetCurrentProcessId() || !GetWindowTextA(w, title, sizeof title)) return TRUE;
+    RECT r = {0};
+    GetWindowRect(w, &r);
+    pc64_log("windows %ld: %lx \"%s\" (%s) %s at %ld,%ld %ldx%ld", (long)n, (unsigned long)(ULONG_PTR)w, title,
+             pc64_title_kind(title) == PC64_WIN_MAIN ? "main" : pc64_title_kind(title) == PC64_WIN_SUB ? "sub" : "other",
+             IsWindowVisible(w) ? "visible" : "hidden", r.left, r.top, r.right - r.left, r.bottom - r.top);
+    return TRUE;
+}
+static DWORD WINAPI window_log_run(void *arg) {
+    const DWORD every = (DWORD)(ULONG_PTR)arg;
+    for (long n = 1;; n++) {
+        Sleep(every * 1000);
+        EnumWindows(log_one_window, (LPARAM)n);
+    }
+    return 0;
+}
+
 void pc64_display_install(HMODULE game) {
+    const char *wl = getenv("HK_PC64_WINDOW_LOG");
+    if (wl && atoi(wl) > 0) CloseHandle(CreateThread(NULL, 0, window_log_run, (void *)(ULONG_PTR)atoi(wl), 0, NULL));
     const char *dl = getenv("HK_PC64_DISP_LOG");
     g_disp_log = dl && *dl && *dl != '0';
     r_Direct3DCreate9Ex = pc64_import(game, "d3d9.dll", "Direct3DCreate9Ex", (void *)Direct3DCreate9Ex_);
@@ -929,9 +1002,14 @@ void pc64_display_install(HMODULE game) {
     r_QueryDisplayConfig = pc64_import(game, "user32.dll", "QueryDisplayConfig", (void *)QueryDisplayConfig_);
     r_DisplayConfigGetDeviceInfo = pc64_import(game, "user32.dll", "DisplayConfigGetDeviceInfo", (void *)DisplayConfigGetDeviceInfo_);
     r_ShowWindow = pc64_import(game, "user32.dll", "ShowWindow", (void *)ShowWindow_);
+    if (!r_ShowWindow) r_ShowWindow = ShowWindow;   // (hide_main's)
     r_MoveWindow = pc64_import(game, "user32.dll", "MoveWindow", (void *)MoveWindow_);
+    r_SetWindowPos = pc64_import(game, "user32.dll", "SetWindowPos", (void *)SetWindowPos_);
+    r_CreateWindowExA = pc64_import(game, "user32.dll", "CreateWindowExA", (void *)CreateWindowExA_);
     r_SetForegroundWindow = pc64_import(game, "user32.dll", "SetForegroundWindow", (void *)SetForegroundWindow_);
-    if (!r_Direct3DCreate9Ex || !r_QueryDisplayConfig) pc64_log("the game doesn't import Direct3DCreate9Ex/QueryDisplayConfig: not the 64-bit PC pop'n?");
+    // (the 64-bit PC pop'n imports both; the IIDX only Direct3DCreate9Ex: it picks no screens by their connectors)
+    if (!r_Direct3DCreate9Ex) pc64_log("the game doesn't import Direct3DCreate9Ex: its Direct3D is left as it is");
+    else if (!r_QueryDisplayConfig && !pc64_game_is_iidx()) pc64_log("the game doesn't import QueryDisplayConfig: its screens are left as they are");
 }
 
 // --- The AFP layouts' pictures looked up by name (a 64-bit PC IIDX's music select, 2026-11-23)

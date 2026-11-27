@@ -168,11 +168,11 @@ static const uint8_t PRO_PAT[] = {
 static unsigned sc_cand, sc_io_hits;
 // the clock object's vtable pointer's first entry must be the found slot code (33 d2 e9 -> 88 51 08 c3)
 static int clock_vt_matches(uint8_t *clock) {
-    if (IsBadReadPtr(clock, 8)) return 0;
+    if (!pc64_readable(clock, 8)) return 0;
     uint64_t v;
     memcpy(&v, clock, 8);                       // the object's vtable
     if (v < 0x10000 || (v & 7)) return 0;
-    if (IsBadReadPtr((void *)(uintptr_t)v, 8)) return 0;
+    if (!pc64_readable((void *)(uintptr_t)v, 8)) return 0;
     uint64_t e0;
     memcpy(&e0, (void *)(uintptr_t)v, 8);       // vtable[0], the clear-the-flag thunk's address
     return e0 == (uint64_t)(uintptr_t)g_vt0;
@@ -205,7 +205,7 @@ static void scan_singleton(char *base, uint8_t *code, size_t n) {
                 }
             }
             // (b) the target holds a pointer to the object (heap singleton)
-            if (IsBadReadPtr(slot, 8)) continue;
+            if (!pc64_readable(slot, 8)) continue;
             uint64_t ioq;
             memcpy(&ioq, slot, 8);
             if (ioq < 0x10000 || (ioq & 7)) continue;   // not a plausible object pointer

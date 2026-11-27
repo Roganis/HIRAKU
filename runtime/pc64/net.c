@@ -136,6 +136,26 @@ static int WSAAPI bind_(SOCKET s, const struct sockaddr *a, int len) {
         if (g_log) pc64_log("net: bind(pinger %d) = %d", (int)s, r);
         return r;
     }
+    // The game's own services (ea3-share's file cache on TCP 5700, find-circle on UDP 5854 with its
+    // broadcasts): bound to every address they would listen on the PC's network, and Windows' firewall
+    // asks on the first start. HIRAKU's e-AMUSEMENT is on this PC: bound to the loopback address
+    // instead, nothing exposed. A bind to port 0 (a connection's own end, as to a -url server
+    // elsewhere) is left as it is. HK_PC64_LAN=1: as the game asks (for cabinets meeting on a network)
+    static int lan = -1;
+    if (lan < 0) {
+        const char *e = getenv("HK_PC64_LAN");
+        lan = e && *e == '1';
+        pc64_log(lan ? "net: the game's services listen on the PC's network as it asks (HK_PC64_LAN=1)"
+                     : "net: the game's services listen on this PC only (the loopback address; HK_PC64_LAN=1: on the network)");
+    }
+    struct sockaddr_in local;
+    if (!lan && a && a->sa_family == AF_INET && len >= (int)sizeof(struct sockaddr_in) &&
+        ((const struct sockaddr_in *)a)->sin_addr.s_addr == htonl(INADDR_ANY) && ((const struct sockaddr_in *)a)->sin_port) {
+        local = *(const struct sockaddr_in *)a;
+        local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (g_log) pc64_log("net: bind(0.0.0.0:%u) -> 127.0.0.1", ntohs(local.sin_port));
+        a = (const struct sockaddr *)&local, len = sizeof local;
+    }
     const int r = bind(s, a, len);
     if (g_log && a && a->sa_family == AF_INET && len >= (int)sizeof(struct sockaddr_in)) {
         const struct sockaddr_in *in = (const struct sockaddr_in *)a;

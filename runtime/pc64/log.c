@@ -32,6 +32,22 @@ void pc64_log(const char *fmt, ...) {
     fflush(f);
 }
 
+// The loader's "last word": a line that says why the game is about to stop (Direct3D refused...),
+// logged now and again after anything the loader logs as the game goes down (a fault's lines, the end
+// of dll_entry_main), so it stays the loader's last own line in pc.log: hiraku-pc's run log and the
+// launcher's box carry that line ("its loader's last message")
+static char g_last_word[768];
+void pc64_last_word(const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(g_last_word, sizeof g_last_word, fmt, a);
+    va_end(a);
+    pc64_log("%s", g_last_word);
+}
+void pc64_last_word_again(void) {
+    if (g_last_word[0]) pc64_log("%s", g_last_word);
+}
+
 int pc64_under_wine(void) {
     static int known = -1;
     if (known < 0) {
@@ -74,6 +90,7 @@ static void on_fault(PEXCEPTION_POINTERS ep) {
         where("  ", (void *)sp[i]);
         n++;
     }
+    pc64_last_word_again();
 }
 
 // MSVC's C++ throw (0xe06d7363): the thrown type is in its ThrowInfo's first CatchableType's
@@ -158,13 +175,13 @@ static DWORD WINAPI peek_run(void *arg) {
             unsigned long long a = strtoull(++w, &at, 0) - 0x180000000ull + (unsigned long long)(uintptr_t)g_peek_game;
             int ok = 1;
             while (ok && (*at == '*' || *at == '+')) {
-                if (*at++ == '*') ok = !IsBadReadPtr((void *)(uintptr_t)a, 8) && (a = *(unsigned long long *)(uintptr_t)a) != 0;
+                if (*at++ == '*') ok = pc64_readable((void *)(uintptr_t)a, 8) && (a = *(unsigned long long *)(uintptr_t)a) != 0;
                 else a += strtoull(at, &at, 0);
             }
             const unsigned size = *at == ':' ? (unsigned)strtoul(at + 1, NULL, 0) : 16;
             char hex[3 * 256 + 1] = "";
             for (unsigned i = 0; ok && i < size && i < 256; i++) {
-                if (IsBadReadPtr((void *)(uintptr_t)(a + i), 1)) break;
+                if (!pc64_readable((void *)(uintptr_t)(a + i), 1)) break;
                 sprintf(hex + 3 * i, "%02x ", ((const unsigned char *)(uintptr_t)a)[i]);
             }
             pc64_log("peek f%u %.*s: %s", pc64_frames, (int)strcspn(w, ";"), w, ok ? hex : "(no pointer)");

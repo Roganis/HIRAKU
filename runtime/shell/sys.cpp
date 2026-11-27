@@ -383,14 +383,21 @@ bool make_junction(const std::string &at, const std::string &to) {
     for (wchar_t &c : t)
         if (c == L'/') c = L'\\';
     const DWORD attr = GetFileAttributesW(a.c_str());
+    // false: GetLastError() says why (the caller's message: hiraku-pc's link_folder), kept over the
+    // folder's removal below
+    const auto failed = [&](DWORD why) {
+        RemoveDirectoryW(a.c_str());
+        SetLastError(why);
+        return false;
+    };
     if (attr != INVALID_FILE_ATTRIBUTES) {
-        if (!(attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;   // a folder of someone's own
+        if (!(attr & FILE_ATTRIBUTE_REPARSE_POINT)) return SetLastError(ERROR_ALREADY_EXISTS), false;   // a folder of someone's own
         RemoveDirectoryW(a.c_str());                                // the junction, not what it leads to
     }
     if (!CreateDirectoryW(a.c_str(), nullptr)) return false;
     wchar_t full[MAX_PATH];
     const DWORD len = GetFullPathNameW(t.c_str(), MAX_PATH, full, nullptr);
-    if (!len || len >= MAX_PATH) return RemoveDirectoryW(a.c_str()), false;
+    if (!len || len >= MAX_PATH) return failed(len ? ERROR_FILENAME_EXCED_RANGE : GetLastError());
     const std::wstring print = full, subst = L"\\??\\" + print;
     struct {
         DWORD tag;
@@ -408,9 +415,9 @@ bool make_junction(const std::string &at, const std::string &to) {
                            nullptr);
     DWORD got = 0;
     const bool ok = h != INVALID_HANDLE_VALUE && DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, &rp, 8 + rp.data_length, nullptr, 0, &got, nullptr);
+    const DWORD why = ok ? 0 : GetLastError();
     if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
-    if (!ok) RemoveDirectoryW(a.c_str());
-    return ok;
+    return ok || failed(why);
 }
 
 std::string plain_path(const std::string &path, bool *ok, unsigned ways) {

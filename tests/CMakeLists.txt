@@ -480,6 +480,11 @@ add_executable(test_gamepath pc/test_gamepath.cpp)
 target_include_directories(test_gamepath PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_link_libraries(test_gamepath PRIVATE hiraku_sys)
 add_test(NAME pc_game_paths COMMAND test_gamepath)
+# A game's folders and images that aren't where machine.txt names them (runtime/shell/gonepaths.h:
+# hiraku-pc and the launcher say so before the game starts)
+add_executable(test_gonepaths pc/test_gonepaths.cpp)
+target_include_directories(test_gonepaths PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME pc_gone_paths COMMAND test_gonepaths)
 
 # The PC game's process (runtime/pc/process.h): ended with hiraku-pc however hiraku-pc ends, stopped alone
 add_executable(test_game_process pc/test_game_process.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/process.cpp)

@@ -1754,6 +1754,33 @@ msgctxt "MainWindow"
 msgid "Ready"
 msgstr "プレイ可能"
 
+#. %1 is the game
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "%1's files aren't where they were when it was added."
+msgstr "%1 のファイルが、追加したときの場所にありません。"
+
+#. %1 is one or more folders or files, one a line
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid ""
+"Missing:\n"
+"%1\n"
+"\n"
+"Moved, renamed, or on a drive that isn't connected? Put it back where it was, or add the game again from where it is now (File > Add a game folder… or Add game files…)."
+msgstr ""
+"見つからないもの：\n"
+"%1\n"
+"\n"
+"移動した、名前を変えた、またはつながっていないドライブにありませんか？元の場所に戻すか、今の場所からゲームをもう一度追加してください（ファイル > ゲームフォルダーを追加… または ゲームファイルを追加…）。"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Add the game again…"
+msgstr "ゲームをもう一度追加…"
+
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
 msgid "Play"

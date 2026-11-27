@@ -9,6 +9,7 @@
 #include "recording.h"
 #include "../third_party/mdi/icons.h"
 #include "nvidia.h"
+#include "shell/gonepaths.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -1648,6 +1649,43 @@ bool MainWindow::wineMissing(const Game &g) {
 #endif
 }
 
+// The folders and images a game's machine.txt names outside HIRAKU's folder that aren't there now
+// (shell/gonepaths.h): its folder moved, renamed, or on a drive that isn't connected since it was added.
+// Said in a box before the start, with the ways out, not left to the game, which stops at once with
+// messages about what failed without them (2026-11-27: a PC game's moved folder, told as "no movies"
+// and a link that couldn't be made)
+static std::vector<hk::GonePath> gonePaths(const Game &g) {
+    QFile f(cfg::rootDir() + "/dumps/" + g.id + "/machine.txt");
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    std::map<std::string, std::string> machine;
+    for (QByteArray line : f.readAll().split('\n')) {
+        if (line.endsWith('\r')) line.chop(1);
+        const qsizetype eq = line.indexOf('=');
+        if (line.isEmpty() || line[0] == '#' || eq < 0) continue;
+        machine[line.left(eq).toStdString()] = line.mid(eq + 1).toStdString();
+    }
+    return hk::gone_paths(machine);
+}
+// ... true: the player asked to add the game again
+static bool goneBox(MainWindow *w, const Game &g, const std::vector<hk::GonePath> &gone) {
+    QStringList paths;
+    for (const hk::GonePath &p : gone) paths << QDir::toNativeSeparators(QString::fromStdString(p.path));
+    QMessageBox box(w);
+    box.setWindowTitle(g.title);
+    box.setIcon(QMessageBox::Warning);
+    // TR: %1 is the game
+    box.setText(MainWindow::tr("%1's files aren't where they were when it was added.").arg(g.title));
+    // TR: %1 is one or more folders or files, one a line
+    box.setInformativeText(MainWindow::tr("Missing:\n%1\n\nMoved, renamed, or on a drive that isn't connected? Put it back where it "
+                                          "was, or add the game again from where it is now (File > Add a game folder… or Add "
+                                          "game files…).").arg(paths.join('\n')));
+    box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    QPushButton *again = box.addButton(MainWindow::tr("Add the game again…"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Close);
+    box.exec();
+    return box.clickedButton() == again;
+}
+
 void MainWindow::play(const QString &id) {
     const Game *g = find(id);
     if (!g) {
@@ -1670,6 +1708,24 @@ void MainWindow::play(const QString &id) {
         return;
     }
     if (wineMissing(*g)) return;
+    if (const std::vector<hk::GonePath> gone = gonePaths(*g); !gone.empty()) {
+        cover(false);   // (from the game menu: not under the black)
+        log("--- " + g->title + " not started: " + QString::fromStdString(hk::gone_paths_message("launcher", gone)) + " ---\n");
+        if (!goneBox(this, *g, gone)) return;
+        // (File > Add a game folder…, Add game files…: the same dialogs) a PC game's folder, else its images
+        const bool folder = std::any_of(gone.begin(), gone.end(), [](const hk::GonePath &p) {
+            return p.key == "program" || p.key == "data" || p.key == "contents";
+        });
+        if (folder) {
+            const QString d = QFileDialog::getExistingDirectory(this, tr("Add a game folder (its ROM set, CHDs, images)"));
+            if (!d.isEmpty()) addGameFiles({d});
+        } else {
+            const QStringList f = QFileDialog::getOpenFileNames(this, tr("Add game files"), QString(),
+                tr("Game files (*.zip *.7z *.chd *.cue *.iso *.img *.bin *.py1 *.py2);;All files (*)"));
+            if (!f.isEmpty()) addGameFiles(f);
+        }
+        return;
+    }
     m_log->clear();
     m_runOutput.clear();
     openRunLog(g->id);

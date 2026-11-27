@@ -1720,6 +1720,29 @@ msgctxt "MainWindow"
 msgid "Ready"
 msgstr ""
 
+#. %1 is the game
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "%1's files aren't where they were when it was added."
+msgstr ""
+
+#. %1 is one or more folders or files, one a line
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid ""
+"Missing:\n"
+"%1\n"
+"\n"
+"Moved, renamed, or on a drive that isn't connected? Put it back where it was, or add the game again from where it is now (File > Add a game folder… or Add game files…)."
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Add the game again…"
+msgstr ""
+
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
 msgid "Play"

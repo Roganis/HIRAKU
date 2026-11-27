@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdarg>
@@ -98,6 +99,7 @@ extern char **environ;
 #include "shell/core.h"
 #include "eamuse/remote.h"
 #include "shell/eaoptions.h"
+#include "shell/gonepaths.h"
 #include "shell/keyed.h"
 #include "shell/net.h"
 #include "shell/kvfile.h"
@@ -361,6 +363,14 @@ public:
         };
         exe_ = m["exe"];
         program_ = path_of("program");
+        // its folders where machine.txt names them, before anything is copied or linked: a folder
+        // moved since the game was added is said so, not as what fails without it (2026-11-27: "no
+        // movies" and a link that couldn't be made; the program's copy from the last start had hidden
+        // that the program's folder was gone too)
+        if (const std::string gone = hk::gone_paths_message("hiraku-pc", hk::gone_paths(m)); !gone.empty()) {
+            fprintf(stderr, "%s\n", gone.c_str());
+            return false;
+        }
         if (m["loader"] == "pc64") return init_pc64(o, m, path_of("contents"));
         if (m["loader"] == "pc32") return init_pc32(o, m, path_of("contents"));
         const std::string data = path_of("data");
@@ -528,6 +538,7 @@ public:
     // Windows 11, where a file that is there, even an empty one, passes that step); the other games'
     // stages stay black. Said in the log, where a report shows it
     static void movies_note(const std::string &data) {
+        if (!hk::sys::is_dir(data)) return;   // (no data folder to look in: link_folder says why)
         std::string folder = data + "/movie";
 #ifndef _WIN32
         if (DIR *d = opendir(data.c_str())) {   // (whatever its letters' case: Wine finds it so)
@@ -545,8 +556,21 @@ public:
     // A folder AT that is the folder TO (made again each time: TO may have moved). Linux: a symbolic
     // link; Windows: a junction (no rights needed)
     static bool link_folder(const std::string &at, const std::string &to, const std::string &what) {
+        // why it failed, when it did: the link made but leading nowhere (its target can't be opened),
+        // or no link (the system's reason) (2026-11-27: one message for both had named the link, not
+        // the game's folder, which had moved)
+        std::string why;
 #ifdef _WIN32
-        hk::sys::make_junction(at, to);   // (made again each time; never over a real folder)
+        const bool made = hk::sys::make_junction(at, to);   // (made again each time; never over a real folder)
+        if (!made) {
+            const DWORD e = GetLastError();
+            char text[256] = {};
+            if (!FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, e, 0, text, sizeof text, nullptr))
+                text[0] = 0;
+            why = text;
+            while (!why.empty() && (why.back() == '\n' || why.back() == '\r' || why.back() == ' ' || why.back() == '.')) why.pop_back();
+            why = "Windows error " + std::to_string(e) + (why.empty() ? "" : ": " + why);
+        }
 #else
         std::error_code ec;
         if (std::filesystem::is_symlink(at, ec)) std::filesystem::remove(at, ec);
@@ -554,9 +578,20 @@ public:
             fprintf(stderr, "hiraku-pc: %s is a folder, not a link to the game's data (%s): the game sees only what is in it; "
                             "move it away to have the link made again\n", at.c_str(), to.c_str());
         std::filesystem::create_directory_symlink(to, at, ec);
+        const bool made = !ec || std::filesystem::is_symlink(at);
+        if (!made) why = ec.message();
 #endif
+        errno = 0;
         if (!hk::sys::is_dir(at)) {
-            fprintf(stderr, "hiraku-pc: can't make %s, the game's data (%s) where it looks for it\n", at.c_str(), what.c_str());
+            if (made) {
+                const int e = errno;   // (is_dir's stat through the link: its target's reason)
+                fprintf(stderr, "hiraku-pc: the game's data (%s) can't be opened (%s): the link to it where the game looks for it "
+                                "(%s), %s, was made but leads nowhere\n",
+                        to.c_str(), e ? strerror(e) : "not a folder", what.c_str(), at.c_str());
+            } else {
+                fprintf(stderr, "hiraku-pc: can't make %s, the link to the game's data (%s) where the game looks for it (%s): %s\n",
+                        at.c_str(), to.c_str(), what.c_str(), why.c_str());
+            }
             return false;
         }
         return true;

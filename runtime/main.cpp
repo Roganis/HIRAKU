@@ -42,6 +42,8 @@ extern char **environ;   // (the run's test switches, for its log: shell/switche
 #include "shell/cabinet.h"
 #include "shell/built.h"
 #include "shell/core.h"
+#include "shell/gonepaths.h"
+#include "shell/kvfile.h"
 #include "shell/userdir.h"
 #include "shell/saves.h"
 #include "shell/level.h"
@@ -587,6 +589,19 @@ int main(int argc, char **argv) {
         }
         wav_frames += (uint64_t)n;
     });
+    // the game's images and folders where machine.txt names them (shell/gonepaths.h), before a mod or
+    // the core opens one: moved since the game was added is said so, not as a core's failure to open
+    // one (2026-11-27: Twinkle's and System 573's ended in a crash's report)
+    {
+        const std::string self = sys::exe_path();
+        std::string name = self.substr(self.find_last_of("/\\") + 1);
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0) name.resize(name.size() - 4);
+        const std::string gone = gone_paths_message(name, gone_paths(read_kv(opt.root + "/dumps/" + game + "/machine.txt")));
+        if (!gone.empty()) {
+            fprintf(stderr, "%s\n", gone.c_str());
+            return 1;
+        }
+    }
     // mods: their media ranges before the core opens its images, their patches every frame
     if (!mod_dirs.empty()) {
         std::string err;

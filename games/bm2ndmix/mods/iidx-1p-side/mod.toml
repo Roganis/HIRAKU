@@ -1,0 +1,153 @@
+name = "IIDX-style 1P side"
+version = "0.1"
+game = "bm2ndmix"
+description = "Player 1's turntable lane on the left of the five keys, as beatmania IIDX's 1P side: the lanes, notes, the judgement bar, the lanes' lights, the note flashes, the keyboard and turntable pictures and their PUSH / SCRATCH labels. Display only: the controls, judging and sound are the game's own. Player 2's side is as it was. For the programs 853JAB01/02 (JA-B) and 853JAA01/02 (JA-A) of GQ853: the same patches (the two programs differ in 46 bytes, none of them in or near these patches)."
+
+# The same game engine as beatmania's (games/bm1stmix/mods/iidx-1p-side has the long notes; docs/MODS.md
+# "beatmania's 1P side as IIDX's"), at other addresses. The play screen's 32x32 blocks (16 tile codes,
+# 16 attribute bytes; palette 0x0b for player 1's lanes, its pens the lanes' lights). The key tiles
+# move 32 pixels right, the scratch lane takes x 32..63. This tile ROM has no tile with the scratch's
+# pen and a line at its edge (1st MIX's 0xbf07 is another picture here), so the line between the
+# scratch and key 1 is key 1's first tile with a line on its left: 0x1fa8 turned over ("12222222",
+# x 64). In the judgement bar's row no tile has that line with the bar, so the line stops above the
+# bar and the bar is whole (tile 0x0129).
+
+[[patch]]                      # block x 32..63, the field's rows: keys 1-2 -> scratch
+address = 0x000385bc
+original = "000202ae0a920a91 000202ae0a920a91 000202ae0a920a91 000202ae0a920a91 0b0b0b0b 0b0b0b0b 0b0b0b0b 0b0b0b0b"
+replace  = "0008000800080008 0008000800080008 0008000800080008 0008000800080008 0b0b0b0b 0b0b0b0b 0b0b0b0b 0b0b0b0b"
+
+[[patch]]                      # block x 64..95: keys 3-5 and scratch -> keys 1-3 (key 1's first tile with the line)
+address = 0x000385ec
+original = "08330a9000080008 08330a9000080008 08330a9000080008 08330a9000080008 4b0b0b0b 4b0b0b0b 4b0b0b0b 4b0b0b0b"
+replace  = "1fa802ae0a920a91 1fa802ae0a920a91 1fa802ae0a920a91 1fa802ae0a920a91 4b0b0b0b 4b0b0b0b 4b0b0b0b 4b0b0b0b"
+
+[[patch]]                      # block x 96..127, its top row (the frame's corner): scratch -> keys 4-5
+address = 0x0003861c
+original = "0008000801400000 0008000801400100 000800080140013f 000800080140426d 0b0b0e0e 0b0b0e0e 0b0b0e0e 0b0b0e0e"
+replace  = "08330a9001400000 08330a9001400100 08330a900140013f 08330a900140426d 4b0b0e0e 4b0b0e0e 4b0b0e0e 4b0b0e0e"
+
+[[patch]]                      # block x 96..127, the field's rows
+address = 0x0003885c
+original = "000800080140426d 000800080140426d 000800080140426d 000800080140426d 0b0b0e0e 0b0b0e0e 0b0b0e0e 0b0b0e0e"
+replace  = "08330a900140426d 08330a900140426d 08330a900140426d 08330a900140426d 4b0b0e0e 4b0b0e0e 4b0b0e0e 4b0b0e0e"
+
+[[patch]]                      # the judgement bar's row, x 32..63
+address = 0x0003894c
+original = "000202ae0a920a91 000202ae0a920a91 000202ae0a920a91 0129012a012b0148 0b0b0b0b 0b0b0b0b 0b0b0b0b 0b0b0b0b"
+replace  = "0008000800080008 0008000800080008 0008000800080008 29f629f629f629f6 0b0b0b0b 0b0b0b0b 0b0b0b0b 8b8b8b8b"
+
+[[patch]]                      # x 64..95
+address = 0x0003897c
+original = "08330a9000080008 08330a9000080008 08330a9000080008 0149014b29f629f6 4b0b0b0b 4b0b0b0b 4b0b0b0b 0b0b8b8b"
+replace  = "1fa802ae0a920a91 1fa802ae0a920a91 1fa802ae0a920a91 0129012a012b0148 4b0b0b0b 4b0b0b0b 4b0b0b0b 0b0b0b0b"
+
+[[patch]]                      # x 96..127
+address = 0x000389ac
+original = "000800080140426d 000800080140426d 000800080140426d 29f629f601fd4267 0b0b0e0e 0b0b0e0e 0b0b0e0e 8b8b0e0e"
+replace  = "08330a900140426d 08330a900140426d 08330a900140426d 0149014b01fd4267 4b0b0e0e 4b0b0e0e 4b0b0e0e 0b0b0e0e"
+
+# The notes: (animation, x) words from 0x2390e, player 1's and 2's in turn (key notes animations 0
+# and 1 here, the scratch's 2, the measure line 4, the scratch's other note 3).
+
+[[patch]]                      # key 1's note: x 40 -> 72
+address = 0x00023910
+original = "0028"
+replace  = "0048"
+
+[[patch]]                      # key 2: 48 -> 80
+address = 0x00023918
+original = "0030"
+replace  = "0050"
+
+[[patch]]                      # key 3: 56 -> 88
+address = 0x00023920
+original = "0038"
+replace  = "0058"
+
+[[patch]]                      # key 4: 64 -> 96
+address = 0x00023928
+original = "0040"
+replace  = "0060"
+
+[[patch]]                      # key 5: 72 -> 104
+address = 0x00023930
+original = "0048"
+replace  = "0068"
+
+[[patch]]                      # the scratch's note (animation 2): 80 -> 32
+address = 0x00023938
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # the scratch's other note (animation 3): 80 -> 32
+address = 0x00023948
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # the objects 1st MIX shows its hit flashes with (made with the keyboard, x from
+address = 0x0002396c           # here): in 2nd MIX they draw nothing, but they are moved as in 1st MIX
+original = "0020 0028 0030 0038 0040 0050"
+replace  = "0040 0048 0050 0058 0060 0020"
+
+# 2nd MIX's hit flash (animation 14, a 32-pixel sprite 16 right of its x) is an object of its own,
+# made at each hit by the function at 0x15584 at an (x, y) from 0x23cd4: player 1's six lanes, then
+# player 2's.
+
+[[patch]]                      # player 1's flashes: x 32 40 48 56 64 80 -> 64 72 80 88 96 32 (y 320 each)
+address = 0x00023cd4
+original = "00200140 00280140 00300140 00380140 00400140 00500140"
+replace  = "00400140 00480140 00500140 00580140 00600140 00200140"
+
+# The keyboard (function 0xf4b8: animations 5 8 6 9 7 10 from 0x2395b, the labels 11, all at the
+# player's x from 0x23968): x and y written by a routine in the ROM's unused end instead, which adds
+# player 1's offsets (keys +32, turntable -48) and gives player 1's labels animation 282.
+
+[[patch]]                      # jsr $ff000; nop; nop (was: move.w (A2),($c,A4); move.w #$140,($e,A4))
+address = 0x0000f528
+original = "3952000c 397c0140000e"
+replace  = "4eb9000ff000 4e71 4e71"
+
+[[patch]]                      # the routine (as 1st MIX's: x, y, then player 1's offset; the labels' animation)
+address = 0x000ff000
+original = "ffffffff ffffffffffff ffff ffff ffffffffffff ffffffff ffffffff ffffffff ffff ffffffffffff ffff"
+replace  = "3952000c 397c0140000e 4a42 661a 41f9000ff040 3a301000 db6c000c 0c440006 6606 397c011a0004 4e75"
+
+[[patch]]                      # player 1's offsets: keys 1-5 +32, turntable -48, labels 0
+address = 0x000ff040
+original = "ffff ffff ffff ffff ffff ffff ffff"
+replace  = "0020 0020 0020 0020 0020 ffd0 0000"
+
+[[patch]]                      # animation 282: the zero word after the animation list (0x2767e)
+address = 0x00027ae6
+original = "00000000"
+replace  = "000ff060"
+
+[[patch]]                      # its one picture, the parts at 0xff070
+address = 0x000ff060
+original = "ffff ffffffff ffff"
+replace  = "000f 000ff070 8000"
+
+[[patch]]                      # the labels as ten 16-pixel sprites: SCRATCH's columns at x 32..63, PUSH's at 64..111
+address = 0x000ff070
+original = "ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff ffffffffffff"
+replace  = "00ad04140001 00af041c0001 00b80c140001 00ba0c1c0001 00a814140001 00aa141c0001 00a91c140001 00ab1c1c0001 00ac24140001 00ae241c8001"
+
+# The practice's arrow at the turntable (animation 0xbe, pointing left, in its script at x 112 beside
+# the field's right edge; 2nd MIX's practice has no arrows over the keys): at x 0, left of the field,
+# turned over (the long after y is the sprite's flip, 1: x) so it points right at the turntable.
+
+[[patch]]                      # x 112 -> 0, flip 0 -> 1 (x)
+address = 0x00028868
+original = "00000070 00000140 00000000"
+replace  = "00000000 00000140 00000001"
+
+# The ROM test at power-on sums each program chip's bytes in 16 bits (as 1st MIX's); these bytes in
+# the unused end bring both sums back to the game's own. Change a patch above and they change: each
+# chip's sum of (replace - original) over the patches, taken from 65536, is what they take off
+# (0xff - n each, n up to 255; even bytes chip 0, odd chip 1).
+
+[[patch]]                      # keeps the two chips' sums
+address = 0x000ff800
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008e00ff00ff00ff00ff00ff00ff00ff00ff00ff56"

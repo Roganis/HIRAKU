@@ -867,6 +867,118 @@ feels. Checked in a scripted stage, the scratch state read each frame: three fli
 were one scratch for 18 frames, now three of 2; a flick, one back and one forward 2 frames apart
 were a scratch that ended at the turn back, now three. Not checked on real hardware or by ear.
 
+## beatmania's 1P side as IIDX's (`games/<id>/mods/iidx-1p-side`)
+
+beatmania (the first, 2nd MIX, 3rd MIX and complete MIX, on DJ Main) draws both players' fields with the turntable lane on
+the right of the five keys; beatmania IIDX has it on the left for 1P. The mod draws player 1's field
+the IIDX way: the scratch lane at x 32..63 and the keys at 64..111, the same 80 pixels as before;
+player 2's field is as it was. Only the pictures move: the controls are bound as before, and the
+game judges and plays the same notes. There is one for `bm1stmix` and one for each 2nd MIX
+(`bm2ndmix`, JA-B, and `bm2ndmixa`, JA-A: the same patches, as the two programs differ in 46 bytes
+away from them; only `game` and the checksum's sums differ, and the checksum bytes are the same),
+and one for each 3rd MIX on hand (`bm3rdmix`, JA-B, and `bm3rdmixe`, EA-A: two builds, everything
+at other addresses, the same patches found by their bytes; JA-A, `bm3rdmixa`, has no dump here),
+and one for each complete MIX on hand (`bmcompmxb`, JA-B, and `hmcompmx`, hiphopmania complete MIX
+UA-B; `bmcompmx` and beatstage complete MIX, `bscompmx`, have no dumps here).
+
+What draws the field, and what the mod changes (all in the program ROM, which DJ Main patches can
+change like RAM; 1st MIX's addresses, 2nd MIX's after them):
+
+- **The lanes** are tiles of the K056832's layer 0, put there in 32x32 blocks from a list (48 bytes
+  a block: 16 tile codes, then 16 attribute bytes; from 0x3400c, and in 2nd MIX around 0x385bc). Each lane is painted in
+  pens of its own (palette 0x0b: keys 1 to 5 in pens 2+3, 3+4, 4+5, 5+6, 6+7, the scratch in 8, the
+  lines 1, the judgement bar 9), and the game lights a lane by changing its pens' colours, so the
+  lanes' lights go where their tiles go. Seven of player 1's blocks are rewritten: the key tiles
+  move 32 pixels right as they were, the scratch lane takes the left 32. 1st MIX ends the scratch
+  lane with a line from its tile 0xbf07 turned over (x 63); 2nd MIX's tile ROM has no such tile
+  (0xbf07 is another picture there), so its line is on key 1's side, tile 0x1fa8 turned over (x
+  64), and stops above the judgement bar. Player 2's blocks are others (palette 0x0c). The same
+  blocks draw the field in the attract's play demo and the practice.
+- **The notes**: a table of (animation, x) words, player 1's and 2's in turn (0x1e11a; 0x2390e,
+  whose key notes are animations 0 and 1, the scratch's 2 and 3): player 1's keys +32 and the
+  scratch's two kinds of note -48. The measure line, drawn the field's whole width, stays.
+- **The flash where a note is hit**: 1st MIX shows it on objects made with the keyboard, x from a
+  table (0x1e178): keys +32, scratch -48. 2nd MIX still makes those objects (0x2396c, moved the same)
+  but they draw nothing: its flash (animation 14) is an object made at each hit by the function at
+  0x15584, at an (x, y) from 0x23cd4, which is moved the same way.
+- **The keyboard and turntable pictures** under the field and their PUSH / SCRATCH labels: seven
+  sprites a player, made by one function (0xdabe; 0xf4b8), all at the player's x (32 or 400), each
+  picture placed by its animation's offsets (1st MIX's animations 6 9 7 10 8 11 and 0x50; 2nd MIX's
+  5 8 6 9 7 10 and 11), and the animations are player 2's too. Two instructions there (x and y)
+  become a call to a routine in the ROM's unused end (0xec000; 0xff000), which adds player 1's
+  offsets (keys +32, turntable -48) and gives the labels a new animation: the zero word after the
+  animation list (animation 318 at 0x21ab4; 282 at 0x27ae6) points to it. It draws the labels'
+  pictures as ten 16-pixel sprites, SCRATCH's two columns on the left and PUSH's three on the right
+  (the game's animation draws them as four sprites, the two boxes meeting inside one).
+- **The practice's arrows**, placed by the practice's script: 1st MIX's over keys 1 and 3 and the
+  scratch (x at 0x22370 on); and in both, the one at the turntable, beside the field's right edge
+  pointing left (0x224ec; 0x28868), which goes left of the field, turned over (the script's flip
+  for it), pointing right at the turntable.
+- **3rd MIX** draws its field another way and has its own of most of these (JA-B's addresses):
+  each 8-pixel column of player 1's field is in a palette of its own (0x11-0x17; key 1 0x11-0x12,
+  key 3 0x13-0x14, key 5 0x15-0x16, the scratch 0x17, so the lights go with the tiles), each row of
+  a block one tile drawn plain or with its lane's line on the left, and the field comes in several
+  looks (seven sets of three blocks, 25 blocks, around 0x366f0-0x37a70). Every block is rewritten
+  the same way: the scratch's plain tile at x 32..63, the keys' tiles and palettes at 64..111, key
+  1's first tile the lined one (the line between the scratch and the keys at x 64, through the bar
+  too: no compromise left there). The notes' table (0x21c80) and the per-hit flash's (0x21fe6;
+  the scratch's at x 88) move as in 2nd MIX; the keyboard (0xbe90) is made in another loop
+  (registers D0 the player, D1 the item times 2), so its routine (0xfd000) is its own. Under the
+  keys 3rd MIX draws a grille where 2nd MIX had the labels, as the same object: it is even, so it
+  stays as it is. The practice has no arrows over the keys; its arrow at the turntable (0x2711a)
+  moves as in 2nd MIX.
+- **complete MIX** has 3rd MIX's field (the same 25 blocks), notes' and flashes' tables and arrow, at
+  addresses of its own (JA-B: blocks from 0x381e4, notes 0x22fc6, flashes 0x23324, arrow 0x29326);
+  its keyboard loop keeps the player in D2 and the x pointer in A2 (call at 0xd802, routine at
+  0xe9000), and the ROM's end from 0xe9000 is free.
+- **The ROM test**: at power-on the game sums each program chip's bytes (16 bits, the even bytes
+  and the odd ones) and stops with PRG ROM 0/1 ERROR if they aren't the sums it keeps (0x1d6c2 in
+  1st MIX). The last patch, some 430 bytes in the unused end, brings both sums back: each chip's sum
+  of (replace - original) over the other patches, taken from 65536, is what those bytes take off
+  (0xff - n each, n up to 255). Changing any other patch means working these out again.
+
+What isn't the same as the IIDX: in 1st MIX the judgement bar's red has a one-pixel step under the
+scratch lane's line (no tile in the ROM has that line with the bar's four red rows: 0x08a1 has
+three); in 2nd MIX that line stops above the bar instead; 3rd MIX's goes through it. The keys' right edge has a line of its
+own, next to the frame (the key tiles kept as they were), and a hit flash 8 pixels wider than its
+lane each side now overhangs the frame on the right (key 5's) where key 1's overhung it on the
+left. The judgement word ("GREAT", "POOR") stays at the middle of the field, as the game puts it.
+The tutorials' pictures of the controller in the middle of the screen (attract and practice) are
+pictures, not the field, and still show the turntable on the right.
+
+The routine and the labels' extra sprites take some cycles, and on this machine, emulated to the
+cycle, that moves other things a little: when the sound chips are written (by a few samples), and
+sometimes when a loading screen ends. With the tables and tiles alone a run stays the game's own to
+the bit, sound included. So the sound digest differs (loudness in every 50 ms window within 0.2 dB
+of the game's own), and in 2nd MIX's practice the stage after the tutorial starts one frame later,
+so an input script's presses, fixed to frames, land a frame differently: with them moved by that
+frame the score is the same. In 3rd MIX's runs no stage started late (the stage clock the same
+frame for frame), and every play report was the same. In complete MIX no stage started late either;
+after an EXPERT course's GAME OVER the attract that follows ran one frame later.
+
+Checked (2026-11-27), each game with and without the mod, the same frames compared, the differing
+columns found over every snapshot: 1st MIX on the scripted stage (`oracle/scripts/bm1stmix-play.his`,
+the regress case bm1stmix-play), the attract's play demo, the practice (its arrows), a two-player
+game; 2nd MIX on a stage of the EXPERT course (the 1st MIX script, which on 2nd MIX picks EXPERT),
+a NORMAL stage, the practice (the tutorial and its stage), a two-player game and the attract's play
+demo; 3rd MIX (both builds) on its practice (the tutorial, its arrow, its stage), a NORMAL
+stage, an EXPERT stage (buttons 1, 3 and 5 held at the start), a two-player game and the attract's
+play demo, the scratch's flash and notes, the keys' flashes and every lane's light among the
+pictures. complete MIX (JA-B; UA-B on EASY, practice and DOUBLE) on an EASY, a HARD and an EXPERT-course stage, the practice
+(its arrow), DOUBLE, HIDDEN, BATTLE, a two-player game and the attract's play demo; 3rd MIX's DOUBLE. Everything differs only in x 32..111 (and where a moved flash or arrow was or is now), player
+2's side the same to the pixel, the scores the same and 2nd MIX's play report (the judgement counts)
+the same; in 1st MIX the work RAM at the stage's end is the same but for the sprites' x and one
+byte of the hard disk's sound streaming. DOUBLE, HIDDEN and BATTLE are chosen by a player's button held as the player starts (with the
+credits for two for DOUBLE and BATTLE): in 3rd MIX P1 button 2 is DOUBLE (P1 button 1 is EXPERT);
+in complete MIX button 3 is DOUBLE, button 5 HIDDEN, and button 1 with 2P start BATTLE (the
+game's own table of buttons at 0x22056 / 0x23394, the flags set by the screen after start). In
+DOUBLE the mod draws the left field the IIDX 1P way and leaves the right one: the turntables on the
+outside, as IIDX's DOUBLE has them (checked in both games, the left field's scratch hit, its flash
+and its lights on the left). HIDDEN and BATTLE draw their fields with the same blocks and objects:
+checked in complete MIX. Not checked: on real hardware, test mode, 1st MIX's EXPERT course,
+3rd MIX's HIDDEN and BATTLE, complete MIX's "free zone" (no song tried had one; 14 tried). The other DJ Main beatmania games: 4th and 5th MIX the base and blocks of that kind but other tables;
+6th MIX on, complete MIX 2, core remix, DCT and THE FINAL draw their fields another way.
+
 ## beatmania IIDX's keysounds on Twinkle (`games/<id>/mods/quick-keysounds`)
 
 The Twinkle IIDX games read the keys at the start of a frame, but a press's keysound reaches the

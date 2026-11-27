@@ -870,6 +870,15 @@ public:
     // without a jump; the DLL counts the cabinet's ticks for the patches tied to the rate
     bool frame_repeated() const override { return repeating_; }
     bool mod_memory() const override { return false; }   // (mem(): the watched words only)
+    // The program the mods' patches are for (a mod's 'program' SHA-1, the log's name for it): the
+    // game's own, where machine.txt names it (not the loaders' games, whose code is in a DLL)
+    std::string mod_program_file(const std::string &root, const std::string &game) const override {
+        const std::string dumps = root + "/dumps/" + game;
+        auto m = hk::read_kv(dumps + "/machine.txt");
+        if (m.count("loader") || m["program"].empty() || m["exe"].empty()) return {};
+        const std::string p = m["program"];
+        return (p[0] == '/' || (p.size() > 1 && p[1] == ':') ? p : dumps + "/" + p) + "/" + m["exe"];
+    }
     bool set_vsync_rate(double hz) override {
         if (pc64_) return false;
         want_hz_ = hz > 0 ? hz : cab_hz();
@@ -1924,28 +1933,36 @@ private:
             const auto &p = patches_[i];
             char a[32];
             snprintf(a, sizeof a, "%08x %d ", p.address, p.once ? 1 : 0);
-            text += a + hex(p.original) + " " + hex(p.replace) +
-                    (i < plain                         ? ""
-                     : rated[i - plain].per_picture    ? " picture"   // (cabinet.c: the rate's share of the float)
-                     : rated[i - plain].between_ticks  ? " ticks"
-                                                       : " rate") +
-                    "\n";
+            // ... then the mod's group, if it goes in whole (mods.h MemoryPatch::group; "plain": none of the rate's)
+            const std::string kind = i < plain                        ? (p.group >= 0 ? " plain" : "")
+                                     : rated[i - plain].per_picture   ? " picture"   // (cabinet.c: the rate's share of the float)
+                                     : rated[i - plain].between_ticks ? " ticks"
+                                                                      : " rate";
+            text += a + hex(p.original) + " " + hex(p.replace) + kind + (p.group >= 0 ? " " + std::to_string(p.group) : "") + "\n";
         }
         std::ofstream(save_ + "/mods-patches.txt", std::ios::trunc) << text;
         set_env("HK_PC_PATCHES", text.empty() ? "" : win_path(save_ + "/mods-patches.txt"));
-        const int ct = hk::mods::chart_times();   // IIDX 9th style to GOLD: their chart files' times (cabinet.c)
-        set_env("HK_PC_CHART_TIMES", ct > 1 ? std::to_string(ct) : "");
+        int ct_group = -1;   // (its mod's group: started once the mod is whole)
+        const int ct = hk::mods::chart_times(&ct_group);   // IIDX 9th style to GOLD: their chart files' times (cabinet.c)
+        set_env("HK_PC_CHART_TIMES", ct > 1 ? std::to_string(ct) + (ct_group >= 0 ? " " + std::to_string(ct_group) : "") : "");
         return true;
     }
 
-    // A patch the game's process put in place: said once (as the other cores' mods::frame says it)
+    // A patch the game's process put in place: said once (as the other cores' mods::frame says it).
+    // patch_done: 1 in place, 2 its bytes seen there (a mod that goes in whole waits for all of its:
+    // mods::patch_fits)
     void patches_said() {
-        for (size_t i = 0; i < patches_.size(); i++)
-            if (link_->patch_done[i] && !patch_said_[i]) {
+        for (size_t i = 0; i < patches_.size(); i++) {
+            if (link_->patch_done[i] && !patch_fit_[i]) {
+                patch_fit_[i] = true;
+                hk::mods::patch_fits(patches_[i]);
+            }
+            if ((link_->patch_done[i] & 1) && !patch_said_[i]) {
                 patch_said_[i] = true;
                 fprintf(stderr, "mods: %s: patch at 0x%08x (%zu bytes) in place\n", patches_[i].mod.c_str(), patches_[i].address,
                         patches_[i].replace.size());
             }
+        }
     }
 
     const uint32_t *link_pixels() const { return (const uint32_t *)((const char *)link_ + HK_PC_PIXELS); }
@@ -2784,6 +2801,7 @@ private:
     bool fx_said_ = false;
     std::vector<hk::mods::MemoryPatch> patches_;   // the mods' (hand_mods)
     bool patch_said_[256] = {};
+    bool patch_fit_[256] = {};   // (told mods::patch_fits)
     bool ahead_ = false;   // --game-ahead
     bool window_ = false;  // HIRAKU's window shows the game (Options::window)
     bool sound_on_ = false;

@@ -344,7 +344,7 @@ void hk_press_patch_program(void) {
     const char *pt = getenv("HK_PC_PRESS_TIME"), *off = getenv("HK_PC_JUDGE_OFFSET");
     g_press_time = pt && *pt && *pt != '0';
     g_offset_us = off && *off ? (int32_t)(atof(off) * 1000) : 0;
-    if (!g_press_time && !g_offset_us && hk_chart_scale <= 1) return;
+    if (!g_press_time && !g_offset_us && hk_chart_scale <= 1 && hk_chart_asked <= 1) return;
     char *base = (char *)hk_program();
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
     IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);

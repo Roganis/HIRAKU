@@ -38,8 +38,17 @@ struct MemoryPatch {
     std::string module;   // a module of the program's ("popn.dll"): address is an offset in it
     std::vector<uint8_t> original, replace;   // original empty: written every frame (a cheat)
     bool once = false;
+    // a mod that changes the game's rate ([[rate]], patches tied to one) goes in whole or not at all:
+    // its number (0, 1...), the same for all its patches; -1 any other mod's. The game's process
+    // puts none of a group's patches in, and starts none of its chart_times, until each of its
+    // patches with an 'original' has been seen fitting (those bytes or its 'replace' there)
+    int group = -1;
 };
 std::vector<MemoryPatch> memory_patches();
+// Such a core tells each patch its game's process has seen fitting (or put in place): frame() then
+// lets that patch's mod's [[rate]] on once all of the mod's are (in the emulated cores frame() sees
+// them in the machine's memory itself)
+void patch_fits(const MemoryPatch &p);
 // ... and those tied to a [[rate]] (while_rate; between_ticks: only on the frames between the
 // cabinet's ticks), which the game's process puts in and takes out itself as the rate goes on and
 // off (no module: the program's own addresses)
@@ -53,8 +62,9 @@ std::vector<RatePatch> rate_patches();
 // reads them for frame() through core().mem(address, 4)
 std::vector<uint32_t> rate_words();
 // A [[rate]]'s chart_times: the game's chart files read with their times this many times as many
-// frames (beatmania IIDX 9th style to GOLD, whose charts are in frames: runtime/pc/cabinet.c); 1: none
-int chart_times();
+// frames (beatmania IIDX 9th style to GOLD, whose charts are in frames: runtime/pc/cabinet.c); 1: none.
+// group: its mod's (MemoryPatch::group): the game's process starts it only once that group is whole
+int chart_times(int *group = nullptr);
 std::vector<std::pair<std::string, std::string>> folder_files();
 // - the files a mod's folder (or a [[file]] at medium = "data") has that the folder medium "data"
 //   lacks: new files there, the path they'd have (the folder's case for the folders it has) -> the

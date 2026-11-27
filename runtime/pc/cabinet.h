@@ -15,8 +15,9 @@
 //   HK_PC_LOG     a file for the DLLs' log (default: standard error)
 //   HK_PC_FILES   mods: a file of "GAME'S PATH<tab>MOD'S FILE" lines, the game's files a mod's take
 //                 the place of (whole)
-//   HK_PC_PATCHES mods: a file of "ADDRESS ONCE ORIGINAL REPLACE" lines (hex; ORIGINAL "-": none),
-//                 memory patches put in place as docs/MODS.md says, before each picture
+//   HK_PC_PATCHES mods: a file of "ADDRESS ONCE ORIGINAL REPLACE [KIND [GROUP]]" lines (hex; ORIGINAL
+//                 "-": none), memory patches put in place as docs/MODS.md says, before each picture; a
+//                 GROUP's (a mod with a [[rate]]) only once all of them fit (mods.h MemoryPatch::group)
 //   HK_PC_THREADLOG for bringing a game up: each thread the game's modules start (its routine,
 //                 and where it was started from), to the log
 //   HK_PC_DUMP    for mods: "PICTURE,PICTURE...:DIR", the program's globals (its writable sections)
@@ -100,6 +101,7 @@ extern void (*hk_picture_more)(uint32_t *pixels, unsigned *w, unsigned *h);
 extern void (*hk_between)(void);
 // a mod's charts counted in frames this many times shorter (IIDX EMPRESS at a high frame rate), else 1
 extern int hk_chart_scale;
+extern int hk_chart_asked;   // (cabinet.c: hk_chart_scale as the mods ask it, before they are whole)
 // beatmania IIDX GOLD (later programs), DJ TROOPERS, EMPRESS: their start-up's monitor check. 1: found,
 // with the operator's output-mode byte (0 AUTO: measured, 1 VGA/DVI, 2 S-VIDEO) and the check's result
 // word (0 60.05 Hz, 1 59.94); -1: the measurement found but not those; 0: no such check

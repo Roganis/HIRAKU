@@ -588,6 +588,16 @@ run faster, which is why the rate is tied to a condition, and what `between_tick
 (The same condition, in a game's own game.toml as `[smooth]`, says when a song is played for smooth
 motion in songs only: docs/SMOOTH.md.)
 
+A mod with a `[[rate]]` (or patches tied to one) goes in whole or not at all. It is made for one
+program, and half of it is worse than none: a PC IIDX's charts read in half frames by a program its
+patches don't fit, left at its own rate, play at half speed. So none of its patches go in, its rate
+stays off and its `chart_times` isn't used until each of its patches with an `original` has been
+seen fitting (those bytes, or its `replace`, at its address) at least once - a packed program
+unpacks, a module loads, later. A mod whose bytes aren't all found once the game has shown a
+minute of pictures is said in the log, as made for another program (none fit) or as only partly
+found (some); it goes in if they come after all. Its files (`[[file]]`, files at the game's paths)
+are laid as usual. A mod without a rate is as before: each patch waits for its own bytes.
+
 A game that moves its animations on by a time each picture, a constant of one cabinet frame,
 gets its picture's own time with `per_picture` on that float's patch (`original` its 4 bytes, no
 `replace`): while the rate is on it holds the original times the cabinet's rate over the rate's

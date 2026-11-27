@@ -794,8 +794,17 @@ static void waits_report(void);
 // 3 a float of one cabinet frame's time made the rate's picture's (its replace made as the rate comes on)
 // line: the patch's place in hiraku-pc's list (its patch_done), whichever lines were read
 // mod_at: the address as the mod gave it (the program's own, at its preferred base: imagebase.h)
-static struct patch { uint8_t *at, *original, *replace; size_t n; int once, done, rate, line; uint32_t mod_at; } *g_patches;
+// group: its mod's, when that mod goes in whole (one that changes the game's rate: mods.h
+// MemoryPatch::group), else -1; fits: its original bytes (or its replace) seen at its place
+static struct patch { uint8_t *at, *original, *replace; size_t n; int once, done, rate, line; uint32_t mod_at; int group, fits; } *g_patches;
 static int g_npatches;
+// A group's patches go in only once each of those with original bytes has been seen fitting (a mod
+// made for another revision of the program: none of it, rather than its [[rate]]'s side alone)
+#define HK_GROUPS 64
+static uint8_t g_whole[HK_GROUPS];
+// A mod's chart_times (or a charts' frame shortened by its patch, chart_frame) waiting for its group
+// (g_chart_files: chart_times' - the chart files read with their times scaled - rather than a frame's)
+static int g_chart_wait = 1, g_chart_group = -1, g_chart_files;
 
 // The program (the last 32-bit PC pop'n's: its DLL) where Windows put it: the mods' addresses, the
 // [[rate]]s' words and the debug tools' addresses are its own at its preferred base, moved with it
@@ -838,13 +847,14 @@ static void read_patches(void) {
     program_image();
     for (char *line = t ? strtok(t, "\r\n") : NULL; line && line_no < 255; line = strtok(NULL, "\r\n")) {
         line_no++;
-        // "ADDRESS ONCE ORIGINAL REPLACE [rate|ticks]"
+        // "ADDRESS ONCE ORIGINAL REPLACE [rate|ticks|picture|plain [GROUP]]"
         char *at = line;
-        const char *addr = word(&at), *once = word(&at), *orig = word(&at), *repl = word(&at), *kind = word(&at);
+        const char *addr = word(&at), *once = word(&at), *orig = word(&at), *repl = word(&at), *kind = word(&at), *group = word(&at);
         if (!repl) { unread++; continue; }
         if (!kind) kind = "";
         struct patch p = {(uint8_t *)(uintptr_t)strtoul(addr, NULL, 16), NULL, NULL, 0, atoi(once), 0,
-                          !strcmp(kind, "rate") ? 1 : !strcmp(kind, "ticks") ? 2 : !strcmp(kind, "picture") ? 3 : 0, line_no, 0};
+                          !strcmp(kind, "rate") ? 1 : !strcmp(kind, "ticks") ? 2 : !strcmp(kind, "picture") ? 3 : 0, line_no, 0,
+                          group && atoi(group) >= 0 && atoi(group) < HK_GROUPS ? atoi(group) : -1, 0};
         const int n = unhex(repl, &p.replace);
         if (n <= 0 || (strcmp(orig, "-") && unhex(orig, &p.original) != n)) { unread++; continue; }
         if (p.rate && (!p.original || p.once)) continue;   // (mods.cpp refuses these)
@@ -920,9 +930,49 @@ static void rate_frame(void) {
     if (g_tick) owed -= 1;
 }
 
+// The groups whole now: each patch of a group not yet whole looked at (fits: told to hiraku-pc as
+// patch_done 2, which its frame() waits for before the rate), and a mod's chart_times started with
+// its group
+static void groups_check(void) {
+    static uint8_t seen[HK_GROUPS], open[HK_GROUPS];   // (groups there are; not whole yet)
+    static int first = 1;
+    if (first) {
+        first = 0;
+        for (int i = 0; i < g_npatches; i++)
+            if (g_patches[i].group >= 0) seen[g_patches[i].group] = 1;
+        for (int g = 0; g < HK_GROUPS; g++) open[g] = seen[g];
+    }
+    for (int g = 0; g < HK_GROUPS; g++) {
+        if (!open[g]) continue;
+        int all = 1;
+        for (int i = 0; i < g_npatches; i++) {
+            struct patch *p = &g_patches[i];
+            if (p->group != g || !p->original) continue;
+            if (!p->fits && present(p->at, p->n) && (!memcmp(p->at, p->original, p->n) || !memcmp(p->at, p->replace, p->n))) {
+                p->fits = 1;
+                hk_link()->patch_done[p->line] |= 2;
+            }
+            all &= p->fits;
+        }
+        if (!all) continue;
+        open[g] = 0, g_whole[g] = 1;
+        hk_log("hiraku-pc: mods: the patches of a mod that goes in whole all fit (its group %d, picture %u): in use", g,
+               (unsigned)hk_link()->frames);
+        if (g == g_chart_group && g_chart_wait > 1 && g_chart_files) {
+            hk_chart_scale = g_chart_times = g_chart_wait;
+            hk_log("hiraku-pc: mods: the charts' files read in frames %d times shorter (the mod's patches all found)", g_chart_times);
+        } else if (g == g_chart_group && g_chart_wait > 1) {
+            hk_chart_scale = g_chart_wait;
+            hk_log("hiraku-pc: mods: the charts counted in frames %d times shorter (the mod's patches all found)", hk_chart_scale);
+        }
+    }
+}
+
 static void apply_patches(void) {
+    groups_check();
     for (int i = 0; i < g_npatches; i++) {
         struct patch *p = &g_patches[i];
+        if (p->group >= 0 && !g_whole[p->group]) continue;   // its mod not whole (yet): none of it
         if (p->rate == 3 && g_rate_on) {   // a cabinet frame's time: the rate's picture's
             float f;
             memcpy(&f, p->original, 4);
@@ -939,12 +989,12 @@ static void apply_patches(void) {
         if (p->done || !present(p->at, p->n) || !memcmp(p->at, p->replace, p->n)) continue;   // gone, not there, in place
         if (p->original && memcmp(p->at, p->original, p->n)) continue;   // not loaded (yet): wait
         put(p->at, p->replace, p->n);
-        if (!hk_link()->patch_done[p->line] && (uintptr_t)p->at == p->mod_at)
+        if (!(hk_link()->patch_done[p->line] & 1) && (uintptr_t)p->at == p->mod_at)   // (2: its bytes seen, groups_check)
             hk_log("hiraku-pc: mods: patch at %p (%u bytes) in place", (void *)p->at, (unsigned)p->n);
-        else if (!hk_link()->patch_done[p->line])
+        else if (!(hk_link()->patch_done[p->line] & 1))
             hk_log("hiraku-pc: mods: patch at %08lx (the mod's; %p in this run, %u bytes) in place", (unsigned long)p->mod_at, (void *)p->at,
                    (unsigned)p->n);
-        hk_link()->patch_done[p->line] = 1;
+        hk_link()->patch_done[p->line] |= 1;
         if (p->once) p->done = 1;
     }
 }
@@ -1376,6 +1426,7 @@ static void dbg_watch(void) {
 static const volatile float *g_chart_frame;   // IIDX DJ TROOPERS, EMPRESS: their charts' frame (chart_frame)
 static volatile uint32_t *g_check_result;     // IIDX GOLD: its monitor check's result (chart_frame)
 int hk_chart_scale = 1;   // a mod's charts counted in frames this many times shorter (chart_frame)
+int hk_chart_asked = 1;   // ... as the mods ask, whole or not yet (press.c: the judging's way in made for it)
 
 // Each Present, Direct3D 9's or 8's (d3d8.c): the mods' patches and the debug watch first, before
 // the next frame runs
@@ -2215,6 +2266,26 @@ static void unlimit_frames(void) {
                 n++;
                 continue;
             }
+            // IIDX RED's first program (JAA): the same wait in floats - timeGetTime as a 64-bit integer,
+            // less the last picture's time, compared with a float limit (13 ms), and while below a
+            // Sleep(1) and the same again (`fild qword [esp+N]; fsub dword [last]; fcomp dword
+            // [limit]; fnstsw ax; test ah,1; je past`). The `je` made a `jmp`: never below
+            if (p[0] == 0xdf && p[1] == 0x6c && p[2] == 0x24 && p[4] == 0xd8 && p[5] == 0x25 && p[10] == 0xd8 && p[11] == 0x1d &&
+                p[16] == 0xdf && p[17] == 0xe0 && p[18] == 0xf6 && p[19] == 0xc4 && p[20] == 0x01 && p[21] == 0x74 &&
+                mentions(p - 16, 16, tgt) && sleep && mentions(p + 23, p[22] < 32 ? p[22] : 32, sleep)) {
+                const float *limit = (const float *)(uintptr_t)*(const uint32_t *)(p + 12);
+                const float ms = present((const uint8_t *)limit, 4) ? *limit : 0;
+                if (!(ms >= 5 && ms <= 20)) continue;   // (a frame's time in ms, or not this)
+                DWORD old;
+                VirtualProtect(p + 21, 1, PAGE_EXECUTE_READWRITE, &old);
+                p[21] = 0xeb;   // je -> jmp
+                VirtualProtect(p + 21, 1, old, &old);
+                FlushInstructionCache(GetCurrentProcess(), p + 21, 1);
+                hk_log("hiraku-pc: the game's own %g ms wait between pictures (a float, at %p) at %p: left to HIRAKU's pacing", (double)ms,
+                       (const void *)limit, (void *)(p + 21));
+                n++;
+                continue;
+            }
             // cmp eax, 12-15 ms (pop'n 15: 14; IIDX RED: 13); jae
             if (p[0] != 0x83 || p[1] != 0xf8 || p[2] < 0x0c || p[2] > 0x0f || p[3] != 0x73) continue;
             // before it: timeGetTime's slot loaded, a call through a register, a subtraction
@@ -2325,7 +2396,10 @@ static void chart_frame(void) {
                         float was, now;
                         memcpy(&was, a, 4), memcpy(&now, p->replace, 4);
                         const int k = now > 0.5f ? (int)(was / now + 0.5f) : 0;
-                        if (k >= 2 && k <= 8) {
+                        if (k >= 2 && k <= 8 && p->group >= 0) {   // (with its mod, whole: groups_check)
+                            g_chart_wait = k, g_chart_group = p->group;
+                            hk_log("hiraku-pc: mods: the charts to be counted in frames %d times shorter once the mod's patches are all found", k);
+                        } else if (k >= 2 && k <= 8) {
                             hk_chart_scale = k;
                             hk_log("hiraku-pc: mods: the charts counted in frames %d times shorter", k);
                         }
@@ -2401,11 +2475,21 @@ void hk_cabinet_start(void) {
     hk_link();
     if (host_shows()) unlimit_frames();
     chart_frame();
-    const char *ct = getenv("HK_PC_CHART_TIMES");   // (chart_times_file)
-    if (ct && atoi(ct) >= 2 && atoi(ct) <= 8 && hk_chart_scale <= 1) {
-        hk_chart_scale = g_chart_times = atoi(ct);
-        hk_log("hiraku-pc: mods: the charts' files read in frames %d times shorter", g_chart_times);
+    // (chart_times_file): "K [GROUP]", the mod's group: started with it whole (groups_check), the
+    // judging's way in (press.c) made for it all the same
+    const char *ct = getenv("HK_PC_CHART_TIMES");
+    const char *ct_group = ct ? strchr(ct, ' ') : NULL;
+    if (ct && atoi(ct) >= 2 && atoi(ct) <= 8 && hk_chart_scale <= 1 && g_chart_group < 0) {
+        if (ct_group && atoi(ct_group + 1) >= 0 && atoi(ct_group + 1) < HK_GROUPS) {
+            g_chart_wait = atoi(ct), g_chart_group = atoi(ct_group + 1), g_chart_files = 1;
+            hk_log("hiraku-pc: mods: the charts' files to be read in frames %d times shorter once the mod's patches are all found", g_chart_wait);
+        } else {
+            hk_chart_scale = g_chart_times = atoi(ct);
+            hk_log("hiraku-pc: mods: the charts' files read in frames %d times shorter", g_chart_times);
+        }
     }
+    hk_chart_asked = hk_chart_scale > 1 ? hk_chart_scale : g_chart_wait;
+    if (g_npatches) groups_check();   // (a program not packed: its mods whole at once)
     hk_vsock_patch_program();
     hk_press_patch_program();
     if (g_npatches) apply_patches();   // the program's own code and data, as it's loaded

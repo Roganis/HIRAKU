@@ -60,6 +60,7 @@ struct Patch {
     // a float that holds one cabinet frame's time (a step a picture: the PC pop'n's animation time):
     // while the rate is on, the original times the cabinet's rate over the rate's (`replace` made so)
     bool per_picture = false;
+    bool fits = false;   // its 'original' (or its 'replace') seen at its address: the program is the one it was made for
 };
 
 // [[text]]: a string of the game's, found where it is (MemoryPatches once found)
@@ -126,7 +127,40 @@ bool g_tick = true;
 struct Mod {
     std::string dir, name, version;
     std::vector<std::string> folders, chosen;   // its [[files]] folders (paths in it); those laid this run, in order
+    std::string says;   // the sentence of its description that names a program ("For the program JAD."), for the log
 };
+
+// A mod that changes the game's rate ([[rate]], patches tied to one) is made for one program, and
+// half of it is worse than none: a PC IIDX's charts read in half frames by a game its patches
+// didn't reach, left at its own rate, play at half speed. Such a mod goes in whole or not at all:
+// its patches, its [[rate]] and its chart_times wait until each of its patches with an 'original'
+// has been seen fitting (those bytes, or its 'replace', at its address) at least once - a packed
+// program unpacks, a module loads, later. Seen by frame() in the machine's memory, or told by the
+// core whose game runs as a program of its own (patch_fits; its DLL waits the same way, by group).
+// When they haven't all been seen once the game has shown kGateSeconds of pictures, the log says
+// so, once (and again if they come after all)
+struct Gate {
+    int group = 0;        // its number for the PC games' DLL (memory_patches)
+    bool whole = false;   // all its patches seen fitting: in use
+    bool said = false;    // the log told it wasn't
+};
+constexpr double kGateSeconds = 60;
+std::map<std::string, Gate> g_gates;   // by the mod's name
+uint64_t g_shown = 0;                  // frames with a picture of their own since load (frame_repeated: not)
+std::string g_root, g_game;            // load()'s (the program's name for the log: Core::mod_program_file)
+
+// The sentence of a mod's description that names a program ("... For the program JAD. ..."): what
+// the mod itself says it was made for, free text, quoted as it is; empty when none does
+std::string program_sentence(const std::string &d) {
+    std::string low = d;
+    std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    const size_t at = low.find("program");
+    if (at == std::string::npos) return {};
+    const size_t from = d.rfind(". ", at), to = d.find(". ", at);
+    std::string s = d.substr(from == std::string::npos ? 0 : from + 2, to == std::string::npos ? std::string::npos : to + 1 - (from == std::string::npos ? 0 : from + 2));
+    while (!s.empty() && std::isspace((unsigned char)s.back())) s.pop_back();
+    return s.size() > 160 ? s.substr(0, 157) + "..." : s;
+}
 
 std::vector<Patch> g_patches;
 std::vector<Text> g_texts;
@@ -582,6 +616,7 @@ void lay_files(const std::string &dir, const std::string &name, const std::set<s
 }  // namespace
 
 bool load(const std::vector<std::string> &dirs, const std::string &game, const std::string &root, std::string &err) {
+    g_root = root, g_game = game;
     try {
         const auto medium_paths = media(root, game);
         std::map<std::string, std::unique_ptr<pythondisk::Files>> python_disks;   // [[file]]s on Konami Python disks
@@ -599,7 +634,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
             const std::string text = read_file(file);
             // no mod.toml: a folder of files laid over the game's (below), named after the folder
             const std::vector<Table> tables = text.empty() ? std::vector<Table>(1) : parse(text, file);
-            Mod mod{dir, utf8(fs_path(dir).filename()), "", {}, {}};
+            Mod mod{dir, utf8(fs_path(dir).filename()), "", {}, {}, ""};
             const std::string folder = mod.name;
             std::set<std::string> named;   // the files its tables name (not laid over the game's)
             // the mod API's (docs/MODS.md, "Hooks, settings and actions"): what the mod says of
@@ -789,6 +824,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     known({"name", "version", "game", "author", "description", "api", "requires", "program", "script"});
                     mod.name = str("name", true);
                     mod.version = str("version", false);
+                    mod.says = program_sentence(str("description", false));
                     if (const std::string g = str("game", true); g != game) fail("this mod is for " + g + ", not " + game);
                     if (t.values.count("api")) {
                         api = (int)inum("api");
@@ -1155,6 +1191,15 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                             b.mod.c_str(), b.address, a.mod.c_str());
                 }
             }
+        // the mods that change the game's rate: each goes in whole or not at all (Gate)
+        auto gate = [](const std::string &name) {
+            if (g_gates.count(name)) return;
+            const int n = (int)g_gates.size();
+            g_gates[name].group = n;
+        };
+        for (const Rate &r : g_rates) gate(r.mod);
+        for (const Patch &p : g_patches)
+            if (p.while_rate) gate(p.mod);
         for (auto &d : python_disks) d.second->finish();
         // the hooks, in the list's order (its first mod's first): several at one instruction run so
         if (!mod_hooks.empty())
@@ -1181,12 +1226,91 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
 
 void display_rate(double hz) { g_display_hz = hz; }
 
+namespace {
+
+// A mod waiting to go in whole (Gate): nothing of it in place yet
+bool held(const std::string &mod) {
+    if (g_gates.empty()) return false;
+    const auto it = g_gates.find(mod);
+    return it != g_gates.end() && !it->second.whole;
+}
+
+// The program a mod's patches are looked for in, as the log names it: its folder and file
+// ("JAA/bm2dx.exe": a PC game's revision is its folder's name); empty when the core doesn't say
+std::string program_label() {
+    const std::string path = core().mod_program_file(g_root, g_game);
+    if (path.empty()) return {};
+    std::string p = path;
+    for (char &c : p)
+        if (c == '\\') c = '/';
+    const size_t last = p.find_last_of('/');
+    const size_t before = last == std::string::npos || last == 0 ? std::string::npos : p.find_last_of('/', last - 1);
+    return before == std::string::npos ? p : p.substr(before + 1);
+}
+
+// Each frame, before the rates and patches: the gated mods' patches seen fitting in the machine's
+// memory (a core whose memory mods can't reach tells them: patch_fits), each mod whole once all
+// are; and the log's line for a mod still not whole once the game has shown kGateSeconds of pictures
+void gates_frame() {
+    if (g_gates.empty()) return;
+    if (!core().frame_repeated()) g_shown++;
+    const bool look = core().mod_memory();
+    for (auto &[name, g] : g_gates) {
+        if (g.whole) continue;
+        size_t n = 0, fit = 0;
+        for (Patch &p : g_patches) {
+            if (p.mod != name || p.under || p.original.empty()) continue;
+            n++;
+            if (!p.fits && look && p.module.empty()) {
+                const size_t k = p.original.size();
+                const uint8_t *m = core().mem(p.address, (uint32_t)k);
+                p.fits = m && (memcmp(m, p.original.data(), k) == 0 || memcmp(m, p.replace.data(), k) == 0);
+            }
+            fit += p.fits;
+        }
+        if (fit == n) {
+            g.whole = true;
+            if (g.said)
+                fprintf(stderr, "mods: %s: all its patches' bytes found at last (frame %llu): in use from here on\n", name.c_str(),
+                        (unsigned long long)core().frame_count());
+            else
+                fprintf(stderr, "mods: %s: its %zu patches' bytes all found (frame %llu): in use\n", name.c_str(), n,
+                        (unsigned long long)core().frame_count());
+            continue;
+        }
+        if (g.said || (double)g_shown < kGateSeconds * core().native_rate()) continue;
+        g.said = true;
+        std::string says;
+        for (const Mod &m : g_mods)
+            if (m.name == name && !m.says.empty()) says = "the mod says \"" + m.says + "\"";
+        const std::string prog = program_label();
+        const std::string why = prog.empty() && says.empty() ? "" : " (" + prog + (prog.empty() || says.empty() ? "" : "; ") + says + ")";
+        if (!fit)
+            fprintf(stderr, "mods: %s: made for another program: its %zu patches' bytes not found in this one%s: left out, the game as it is\n",
+                    name.c_str(), n, why.c_str());
+        else
+            fprintf(stderr,
+                    "mods: %s: only %zu of its %zu patches' bytes found in this program%s, the rest not found in %.0f seconds: "
+                    "left out as a whole until they are (made for another program?)\n",
+                    name.c_str(), fit, n, why.c_str(), kGateSeconds);
+    }
+}
+
+}  // namespace
+
+void patch_fits(const MemoryPatch &mp) {
+    for (Patch &p : g_patches)
+        if (p.mod == mp.mod && p.address == mp.address && p.module == mp.module) p.fits = true;
+}
+
 void frame() {
+    gates_frame();
     for (Rate &r : g_rates) {
         if (r.refused || core().frame_repeated()) continue;
         bool known;
-        const bool want = r.when.step(r.on, [](uint32_t a) { return core().mem(a, 4); }, known);
+        bool want = r.when.step(r.on, [](uint32_t a) { return core().mem(a, 4); }, known);
         if (!known) continue;
+        if (held(r.mod)) want = false;   // (its mod not whole: Gate)
         // hz = "display": follow the display (a window moved to another one)
         const double asked = r.times ? r.times * core().native_rate() : r.hz > 0 ? r.hz : g_display_hz > 30 ? g_display_hz : kDisplayFallbackHz;
         // ... at a whole fraction of it while the game's pictures take longer than its refreshes
@@ -1258,6 +1382,7 @@ void frame() {
     }
     for (Patch &p : g_patches) {
         if (p.done || p.under || !p.module.empty()) continue;   // (a module's: the PC games' process puts it in)
+        if (held(p.mod)) continue;                              // its mod not whole yet (Gate): nothing of it
         if (p.per_picture && rate_on) {   // a cabinet frame's time: the rate's picture's
             float f;
             memcpy(&f, p.original.data(), 4);
@@ -1294,17 +1419,25 @@ void frame() {
     }
 }
 
+namespace {
+int gate_group(const std::string &mod) {
+    const auto it = g_gates.find(mod);
+    return it == g_gates.end() ? -1 : it->second.group;
+}
+}  // namespace
+
 std::vector<MemoryPatch> memory_patches() {
     std::vector<MemoryPatch> out;
     for (const Patch &p : g_patches)
-        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once});
+        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once, gate_group(p.mod)});
     return out;
 }
 
 std::vector<RatePatch> rate_patches() {
     std::vector<RatePatch> out;
     for (const Patch &p : g_patches)
-        if (p.while_rate && p.module.empty()) out.push_back({{p.mod, p.address, p.module, p.original, p.replace, false}, p.between_ticks, p.per_picture});
+        if (p.while_rate && p.module.empty())
+            out.push_back({{p.mod, p.address, p.module, p.original, p.replace, false, gate_group(p.mod)}, p.between_ticks, p.per_picture});
     return out;
 }
 
@@ -1317,9 +1450,14 @@ std::vector<uint32_t> rate_words() {
     return out;
 }
 
-int chart_times() {
+int chart_times(int *group) {
     int k = 1;
-    for (const Rate &r : g_rates) k = std::max(k, r.chart_times);
+    if (group) *group = -1;
+    for (const Rate &r : g_rates)
+        if (r.chart_times > k) {
+            k = r.chart_times;
+            if (group) *group = gate_group(r.mod);
+        }
     return k;
 }
 
@@ -1580,6 +1718,8 @@ void clear() {
     g_settings.clear();
     g_overrides.clear();
     g_hand_over.clear();
+    g_gates.clear();
+    g_shown = 0;
     modscript::clear();
     // (g_hooks: the core may still hold them; kept)
 }

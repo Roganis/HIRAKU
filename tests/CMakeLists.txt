@@ -646,6 +646,11 @@ add_test(NAME mods_script COMMAND test_mod_script ${CMAKE_CURRENT_BINARY_DIR}/mo
 add_executable(test_per_picture mods/test_per_picture.cpp)
 target_link_libraries(test_per_picture PRIVATE hiraku_shell)
 add_test(NAME mods_per_picture COMMAND test_per_picture)
+# ... and a mod that changes the game's rate goes in whole or not at all (made for another program:
+# none of its patches, no rate, no chart_times; a PC game's process tells the patches it saw fitting)
+add_executable(test_mod_whole mods/test_mod_whole.cpp)
+target_link_libraries(test_mod_whole PRIVATE hiraku_shell)
+add_test(NAME mods_whole COMMAND test_mod_whole)
 # ... and a [[rate]] stepped down to a whole fraction when the game's pictures take too long
 add_executable(test_ratestep host/test_ratestep.cpp)
 target_include_directories(test_ratestep PRIVATE ${CMAKE_SOURCE_DIR}/runtime)

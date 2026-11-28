@@ -92,6 +92,11 @@ bool window_frame(const uint32_t *rgb, int w, int h, double virtual_seconds);
 bool window_next(double virtual_seconds);
 void window_present(const uint32_t *rgb, int w, int h, double virtual_seconds);
 void window_close();
+// The picture handed over on the GPU (host/gpupicture.h, hiraku-pc --gpu-picture): whether this
+// window can take it at all (false, with why: no OpenGL, no DXGI swap chain, not Windows), and the
+// loader's textures (gpupic::g_textures) opened for it (false, with why: not usable)
+bool window_gpu_picture_possible(std::string &why);
+bool window_gpu_picture_open(std::string &why);
 // From a signal handler (Ctrl-C): the waits on the sound's queue end, so that the frame in hand
 // finishes and the game can leave at its end. Nothing else changes.
 void window_interrupt();

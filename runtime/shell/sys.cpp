@@ -86,6 +86,23 @@ void sleep_ns(int64_t ns) {
 #endif
 }
 
+bool wait_handle_ns(void *handle, int64_t ns) {
+#ifdef _WIN32
+    if (handle) {
+        if (ns <= 0) return WaitForSingleObject((HANDLE)handle, 0) == WAIT_OBJECT_0;
+        if (HANDLE t = fine_timer(ns)) {
+            const HANDLE both[2] = {(HANDLE)handle, t};
+            return WaitForMultipleObjects(2, both, FALSE, INFINITE) == WAIT_OBJECT_0;
+        }
+        return WaitForSingleObject((HANDLE)handle, (DWORD)std::min<int64_t>((ns + 999'999) / 1'000'000, 0x7fffffff)) == WAIT_OBJECT_0;
+    }
+#else
+    (void)handle;
+#endif
+    sleep_ns(ns);
+    return false;
+}
+
 // Wake. Linux: a word and the kernel's wait on it (0 nothing, 1 signalled, 2 a thread asleep on
 // it), so signal() is one exchange unless a thread is asleep. Windows: an event that resets itself,
 // waited for together with the thread's fine timer. Elsewhere: a lock and a condition.

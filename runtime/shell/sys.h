@@ -117,6 +117,9 @@ template <class Rep, class Period>
 void sleep_for(std::chrono::duration<Rep, Period> d) {
     sleep_ns(std::chrono::duration_cast<std::chrono::nanoseconds>(d).count());
 }
+// Windows: a wait for `handle` (an event: true when it was set), `ns` at most, ended by the same
+// fine timer as sleep_ns. Elsewhere (or no handle): sleep_ns, false
+bool wait_handle_ns(void *handle, int64_t ns);
 template <class Clock, class Duration>
 void sleep_until(std::chrono::time_point<Clock, Duration> t) {
     sleep_for(t - Clock::now());

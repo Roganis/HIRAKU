@@ -51,6 +51,7 @@
 #include "menuview.h"
 #include "modscript.h"
 #include "picture.h"
+#include "gpupicture.h"
 #include "record.h"
 #include "input.h"
 #include "../core/prof.h"
@@ -1469,11 +1470,85 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
 
 // before_work: the core hands its picture over at the end of vertical blank (its present hook), with
 // the frame's work and sound still to come; else at the frame's end (window_frame)
+// The picture handed over on the GPU (gpupicture.h): the frame's picture copied from the loader's
+// texture into the newest kept picture (picture::set_gpu_frame), the pixels given with it (the last
+// ones read back) not used. A frame that can't be (the mods' game layer drawn into a copy, split
+// windows: main.cpp and the core ask for the pixels while those are on) shows those pixels instead,
+// counted; a copy that fails stops it for the rest of the run (the core tells the loader)
+static bool gpu_copy_frame(unsigned dst, int w, int h) {
+#ifdef _WIN32
+    const uint64_t t0 = prof::now_ns();
+    std::string why;
+    if (!dxgi::gpu_copy(gpupic::g_index, dst, w, h, why)) {
+        gpupic::refuse("the copy from the loader's texture failed: " + why);
+        return false;
+    }
+    if (gpupic::g_copy_ms.size() < 2'000'000) gpupic::g_copy_ms.push_back((float)((double)(prof::now_ns() - t0) / 1e6));
+    return true;
+#else
+    (void)dst, (void)w, (void)h;
+    return false;
+#endif
+}
+static bool gpu_frame_begin(const uint32_t *given, const uint32_t *rgb, int w, int h) {
+    if (gpupic::g_index < 0) return false;
+#ifdef _WIN32
+    if (gpupic::g_w == w && gpupic::g_h == h && rgb == given && g_gl && !g_split && gpupic::g_refused.empty() && dxgi::on()) {
+        picture::set_gpu_frame(rgb, w, h, gpu_copy_frame);
+        gpupic::g_copied++;
+        return true;
+    }
+    if (g_gl && !dxgi::on()) gpupic::refuse("the DXGI swap chain stopped");
+#endif
+    (void)given, (void)rgb, (void)w, (void)h;
+    gpupic::g_missed++;
+    return false;
+}
+struct GpuFrameEnd {
+    bool on;
+    ~GpuFrameEnd() {
+        if (on) picture::set_gpu_frame(nullptr, 0, 0, nullptr);
+    }
+};
+
+bool window_gpu_picture_possible(std::string &why) {
+    if (!g_gl) {
+        why = "the window draws without OpenGL (the SDL renderer)";
+        return false;
+    }
+    if (g_split) {
+        why = "the monitors are in windows of their own";
+        return false;
+    }
+#ifdef _WIN32
+    if (!dxgi::on()) {
+        why = "the window doesn't present through a DXGI flip-model swap chain (its \"video:\" line says why)";
+        return false;
+    }
+    return true;
+#else
+    why = "Windows only (the window's DXGI swap chain opens the textures)";
+    return false;
+#endif
+}
+
+bool window_gpu_picture_open(std::string &why) {
+    if (!window_gpu_picture_possible(why)) return false;
+#ifdef _WIN32
+    const gpupic::Textures &t = gpupic::g_textures;
+    return dxgi::gpu_open(t.handle, gpupic::TEXTURES, t.w, t.h, gpupic::g_flip, why);
+#else
+    return false;
+#endif
+}
+
 static void present(const uint32_t *rgb, int w, int h, double vsec, bool before_work) {
+    const uint32_t *given = rgb;
     {   // mods' scripts' game layer, on the window's copy (host/modscript.h): the window's work
         DrawTime draw_time;
         rgb = modscript::compose_frame(rgb, w, h);
     }
+    const GpuFrameEnd gpu_end{gpu_frame_begin(given, rgb, w, h)};
     // the sound paces this frame and is still to come: the picture after it (g_kept)
     if (before_work && g_after_sound && g_frame_paced && !g_fast && g_audio && core().picture_after_sound()) {
         g_kept.rgb.assign(rgb, rgb + (size_t)w * h);

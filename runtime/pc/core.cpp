@@ -84,6 +84,7 @@ extern char **environ;
 #include "host/mods.h"
 #include "host/pacing.h"
 #include "host/window.h"
+#include "host/gpupicture.h"
 #include "host/popnio.h"
 #include "host/script.h"
 #include "pc/link.h"
@@ -293,6 +294,20 @@ public:
             ahead_ = true;
             return true;
         }
+        if (name == "--gpu-picture") {
+            gpu_picture_ = true;
+            return true;
+        }
+        if (name == "--gpu-picture-nowait") {   // (the loader's copy not waited for: HK_PC64_GPU_NOWAIT=1)
+            gpu_picture_ = true;
+            set_env("HK_PC64_GPU_NOWAIT", "1");
+            return true;
+        }
+        if (name == "--gpu-picture-flip") {   // (the window's copy the other way up: HK_GPU_PICTURE_FLIP=1)
+            gpu_picture_ = true;
+            hk::host::gpupic::g_flip = true;
+            return true;
+        }
         if (name == "--single-screen") {
             crt_ = true;
             return true;
@@ -338,6 +353,10 @@ public:
         return std::string("  --wine PROGRAM       Linux: the Wine that runs the game (default: wine, from the PATH)\n"
                            "  --game-ahead         the game draws its next picture while this one is shown: a frame\n"
                            "                       later from the controls to the screen, for a PC too slow otherwise\n"
+                           "  --gpu-picture        Windows, the 64-bit PC games: the game's picture handed to the window\n"
+                           "                       on the graphics card, not read back (HK_PC_GPU_PICTURE=1 too; a test);\n"
+                           "                       --gpu-picture-nowait: the card's copy not waited for, --gpu-picture-flip:\n"
+                           "                       the picture turned the other way up (tests)\n"
                            "  --single-screen      the 64-bit PC games on one 4:3 screen with nine buttons (an older\n"
                            "                       cabinet's): the main screen's middle at 640x480, no touch screen\n"
                            "  --market J|A|K|U     the 64-bit PC games: the cabinet's market (Japan, Asia, Korea, the\n"
@@ -643,6 +662,20 @@ public:
         }
         memset((void *)link_, 0, sizeof *link_);
         link_->host_shows = 1;
+#ifdef _WIN32
+        // The two events that end the waits for a picture and for a go early (link.h v19), unless
+        // HK_PC_PICTURE_EVENT=0 (the waits as before: a nap, then a look)
+        if (const char *e = getenv("HK_PC_PICTURE_EVENT"); !(e && *e == '0')) {
+            const std::string pid = std::to_string(GetCurrentProcessId());
+            const std::string pn = "Local\\hiraku-pc-picture-" + pid, gn = "Local\\hiraku-pc-go-" + pid;
+            if (!picture_event_) picture_event_ = CreateEventA(nullptr, FALSE, FALSE, pn.c_str());
+            if (!go_event_) go_event_ = CreateEventA(nullptr, FALSE, FALSE, gn.c_str());
+            if (picture_event_ && go_event_ && pn.size() < sizeof link_->picture_event && gn.size() < sizeof link_->go_event) {
+                memcpy((void *)link_->picture_event, pn.c_str(), pn.size() + 1);
+                memcpy((void *)link_->go_event, gn.c_str(), gn.size() + 1);
+            }
+        }
+#endif
         if (ea_.card[0].size() == 16)   // player 1's card, for a card key the game's DLL sees itself
             for (int i = 0; i < 8; i++) link_->card_uid[i] = (uint8_t)std::stoul(ea_.card[0].substr(2 * i, 2), nullptr, 16);
         if (ea_.card[1].size() == 16)   // and player 2's (-card1), for a second reader
@@ -1135,6 +1168,7 @@ public:
                    (unsigned long long)feeder_starts_, feeder_starts_ == 1 ? "" : "s", feeder_cpu_ms_ / 1000, feeder_wall_s_,
                    feeder_wall_s_ > 0 ? feeder_cpu_ms_ / 10 / feeder_wall_s_ : 0.0,
                    fed_lost_ ? (", " + std::to_string(fed_lost_) + " samples lost to the main thread's consumers (held up 6 s)").c_str() : "");
+        gpu_picture_report();
         if (between_drawn_ || between_late_)   // --smooth-motion (render_between)
             printf("hiraku-pc: smooth motion: %llu in-between pictures drawn by the game, %llu asked for and not answered\n",
                    (unsigned long long)between_drawn_, (unsigned long long)between_late_);
@@ -1155,6 +1189,15 @@ public:
                    "in the shell's hands %s\n",
                    ahead_ ? "drawn ahead" : "started with the shell's", stat(pad_read_).c_str(), stat(drawn_).c_str(),
                    stat(go_to_shell_).c_str());
+        if (noticed_[1] || noticed_[2])
+            printf("hiraku-pc: the pictures noticed: by the game's signal %llu, at the end of a 1 ms wait %llu, by looking %llu, "
+                   "after a nap %llu\n",
+                   (unsigned long long)noticed_[1], (unsigned long long)noticed_[2], (unsigned long long)noticed_[0],
+                   (unsigned long long)noticed_[3]);
+        else if (noticed_[0] || noticed_[3])
+            printf("hiraku-pc: the pictures noticed by looking %llu, after a nap %llu (no signal from the game%s)\n",
+                   (unsigned long long)noticed_[0], (unsigned long long)noticed_[3],
+                   picture_event_ ? "" : ": HK_PC_PICTURE_EVENT=0, or not Windows");
         // the 64-bit loader's: "drawn and read back" above in its parts, and its wait for the go
         if (!rb_get_.empty())
             printf("hiraku-pc: the 64-bit loader's frame (%zu pictures): from the go, the game's own drawing %s, then the read-back: "
@@ -1174,6 +1217,7 @@ public:
     [[noreturn]] void run() override {
         // smooth motion: the Direct3D 8 games' vertex buffers kept in copies from the start (d3d8.c)
         set_env("HK_PC_SMOOTH", hk::host::window_smooth_motion() ? "1" : "");
+        gpu_picture_start();
         if (!start_game()) fatal();
         // A new save folder: the game makes its backup files and asks to be switched off and on
         // (BACKUP ERROR 5-1502); that is done for it, once, when they've been there a few seconds
@@ -1222,6 +1266,8 @@ public:
                     stop_game();
                     link_->frame_seq = 0;
                     link_->frame_go = 0;
+                    link_->events_open = 0;   // (the loader that starts again opens them again)
+                    gpu_picture_restart();
                     link_->sound_on = 0;   // the game's sound starts again
                     link_->audio_frame_end = 0;
                     sound_on_ = false;
@@ -1235,6 +1281,8 @@ public:
             const auto now = std::chrono::steady_clock::now();
             if (seq != seen) {
                 std::atomic_thread_fence(std::memory_order_acquire);
+                noticed_[last_wait_]++;   // (how this picture was noticed, for the report)
+                last_wait_ = 0;
                 seen = seq;
                 shown_seq_ = seq;
                 picture_timed();
@@ -1276,21 +1324,30 @@ public:
                 pics_ = 0;
                 const int w = (int)link_->frame_w, h = (int)link_->frame_h;
                 const bool ok = w > 0 && h > 0 && (uint32_t)w <= HK_PC_MAX_W && (uint32_t)h <= HK_PC_MAX_H;
+                // (the picture handed over on the GPU: in one of the loader's textures, nothing read back;
+                // the pixels shown with it are the last read back, and only if the window can't take it)
+                const int gpu = ok ? gpu_picture_frame(w, h) : -1;
+                gpu_this_ = gpu;
                 // The 64-bit loader's picture shown where it is in the link, not copied first (8 MB a
                 // frame at 1920x1080), when the game can't write the link while it's in use: its next
                 // go comes after the show. What is shown again later (the game late) is copied then,
                 // if it's still there (keep_link_picture). HK_PC_COPY_PICTURE=1: copied as before
                 static const bool copy_always = getenv("HK_PC_COPY_PICTURE") && *getenv("HK_PC_COPY_PICTURE") == '1';
-                const bool direct = ok && pc64_ && !ahead_ && !owed.go_at_once && !copy_always;
-                if (ok && !direct) {
+                const bool direct = ok && gpu < 0 && pc64_ && !ahead_ && !owed.go_at_once && !copy_always;
+                if (ok && gpu < 0 && !direct) {
                     picture_.assign(link_pixels(), link_pixels() + (size_t)w * h);
                     from_link_ = false;
                     pictures_copied_++;
+                } else if (ok && gpu >= 0) {
+                    if (picture_.size() < (size_t)w * h) picture_.resize((size_t)w * h, 0);
+                    from_link_ = false;
                 }
                 timed(now);
                 // the next picture drawn while this one is shown, for the frame after (--game-ahead), or
                 // at once while frames are owed
                 if (ahead_ || owed.go_at_once) go(seq, true);
+                last_gpu_ = ok ? gpu : -1;
+                hk::host::gpupic::frame(last_gpu_, w, h);
                 if (direct) {
                     from_link_gen_ = link_->pixels_gen;   // (even: the game waits for its go)
                     from_link_ = true;
@@ -1299,6 +1356,8 @@ public:
                     show(link_pixels(), w, h);
                 } else if (ok) show(picture_.data(), w, h);
                 else show(nullptr, 0, 0);
+                hk::host::gpupic::frame(-1, 0, 0);
+                gpu_picture_shown();
                 // Without display sync the sound paces, as for the emulated machines; until the game's
                 // sound starts, and with no window at all, the game's own rate on a steady grid
                 if (!hk::host::pacing::active() && (!link_->audio_made || !window_)) {
@@ -1315,7 +1374,9 @@ public:
                 // no picture (starting, loading): the last again (kept out of the link first, if it
                 // was shown from there: else the game is writing its next, which comes in a moment)
                 repeating_ = true;
+                hk::host::gpupic::frame(last_rgb_ ? last_gpu_ : -1, last_w_, last_h_);   // (the same texture again)
                 show(last_rgb_ ? last_rgb_ : black_.data(), last_w_, last_h_);
+                hk::host::gpupic::frame(-1, 0, 0);
                 repeating_ = false;
                 repeats_++;
                 // once the game's sound has started: owed (above), as long as it's a moment's
@@ -1346,7 +1407,7 @@ public:
                     take_sound();
                 }
             } else if (feeder_on_ ? !drain_direct() : sound_by_frame() || !take_sound()) {
-                hk::sys::sleep_for(std::chrono::microseconds(100));
+                wait_for_picture();
             }
             if (!patches_.empty()) patches_said();
             if (getenv("HK_PC_RATE") && now - rate_from > std::chrono::seconds(10)) {   // how the game keeps up
@@ -2031,14 +2092,149 @@ private:
     // The game may draw its next frame (it waits in its Present for this), to be shown in the
     // shell's next frame (with --game-ahead, the one after): that frame's sound comes with it.
     // `before_show`: given before the frame being shown has gone (its frame the next one)
+    // --gpu-picture: on for the loader if this window can take it (else said, and the pixels as ever)
+    void gpu_picture_start() {
+        if (!gpu_picture_) {
+            const char *e = getenv("HK_PC_GPU_PICTURE");
+            gpu_picture_ = e && *e == '1';
+            if (!gpu_picture_) return;
+        }
+        std::string why;
+        if (!pc64_) why = "only the 64-bit PC games' loader hands its picture over so";
+        else if (crt_) why = "not with --single-screen (its picture is made smaller first)";
+        else if (!window_) why = "no window";
+        else hk::host::window_gpu_picture_possible(why);
+        if (!why.empty()) {
+            printf("hiraku-pc: the picture handed over on the GPU (--gpu-picture): not usable here: %s; the pixels as ever\n", why.c_str());
+            gpu_off_why_ = why;
+            return;
+        }
+        link_->gpu_pixels = hk::host::gpupic::g_need != 0;   // (from the first picture: before any go)
+        link_->gpu_on = 1;
+        printf("hiraku-pc: the picture handed over on the GPU (--gpu-picture): on, from the game's first picture%s\n",
+               hk::host::gpupic::g_need ? (std::string(" (but the pixels too while these need them: ") +
+                                           hk::host::gpupic::need_names(hk::host::gpupic::g_need) + ")").c_str()
+                                        : "");
+        fflush(stdout);
+    }
+    void gpu_picture_restart() {   // the game started again: its loader makes new textures
+        link_->gpu_ready = 0;
+        link_->gpu_frame = 0;
+        link_->gpu_shown = 0;
+        link_->gpu_failed = 0;
+        gpu_gen_seen_ = 0, gpu_open_ = false, last_gpu_ = -1;
+    }
+    void gpu_picture_off(const std::string &why) {
+        if (!gpu_said_off_) {
+            gpu_said_off_ = true;
+            gpu_off_why_ = why;
+            fprintf(stderr, "hiraku-pc: the picture handed over on the GPU: off, the pixels from now on: %s\n", why.c_str());
+        }
+        gpu_open_ = false;
+        link_->gpu_refused = 1;
+    }
+    // The texture this picture is in (-1: the pixels are it), the loader's textures opened when they come
+    int gpu_picture_frame(int w, int h) {
+        if (!link_->gpu_on) return -1;
+        if (const uint32_t f = link_->gpu_failed; f && !gpu_said_off_) {
+            static const char *what[] = {"", "it couldn't make the shared textures", "its copy (StretchRect) failed",
+                                         "its query for the copy's end failed", "the game's picture isn't one the textures take",
+                                         "this window said it can't use them"};
+            gpu_picture_off(std::string("the loader went back to reading the picture back: ") + (f < 6 ? what[f] : "?") + " (pc.log says more)");
+        }
+        if (!hk::host::gpupic::g_refused.empty() && !gpu_said_off_) gpu_picture_off("the window: " + hk::host::gpupic::g_refused);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (const uint32_t g = link_->gpu_ready; g && g != gpu_gen_seen_ && !gpu_said_off_) {
+            gpu_gen_seen_ = g;
+            hk::host::gpupic::Textures &t = hk::host::gpupic::g_textures;
+            for (int i = 0; i < hk::host::gpupic::TEXTURES; i++) t.handle[i] = (uint64_t)link_->gpu_handle_hi[i] << 32 | link_->gpu_handle_lo[i];
+            t.w = (int)link_->gpu_w, t.h = (int)link_->gpu_h, t.format = link_->gpu_format, t.generation = g;
+            std::string why;
+            gpu_open_ = hk::host::window_gpu_picture_open(why);
+            if (gpu_open_)
+                fprintf(stderr, "hiraku-pc: the picture handed over on the GPU: the loader's %d textures of %dx%d (format %u) opened\n",
+                        hk::host::gpupic::TEXTURES, t.w, t.h, (unsigned)t.format);
+            else gpu_picture_off("its textures can't be opened: " + why);
+        }
+        const uint32_t f = link_->gpu_frame;
+        if (!f) {
+            gpu_pixel_frames_++;
+            gpu_pixels_wanted_ += link_->gpu_pixels != 0;
+            return -1;
+        }
+        if (!gpu_open_ || f > (uint32_t)hk::host::gpupic::TEXTURES || (int)link_->gpu_w != w || (int)link_->gpu_h != h) {
+            gpu_pixel_frames_++;   // (shown with the last pixels: the loader is told, from the next)
+            if (!gpu_said_off_ && gpu_open_) gpu_picture_off("a picture not the textures' size");
+            return -1;
+        }
+        gpu_frames_++;
+        if (gpu_copy_ms_.size() < 2'000'000) {
+            gpu_copy_ms_.push_back(link_->gpu_copy_us / 1000.0f);
+            gpu_wait_ms_.push_back(link_->gpu_wait_us / 1000.0f);
+        }
+        return (int)f - 1;
+    }
+    // after show(): the texture the window took its picture from (the loader keeps off it), or none
+    void gpu_picture_shown() {
+        if (link_->gpu_on) link_->gpu_shown = last_gpu_ >= 0 ? (uint32_t)last_gpu_ + 1 : 0;
+    }
+    void gpu_picture_report() {
+        if (!gpu_picture_) return;
+        if (!link_->gpu_on) {
+            printf("hiraku-pc: the picture handed over on the GPU: not used (%s)\n", gpu_off_why_.c_str());
+            return;
+        }
+        auto stat = [](std::vector<float> v) {
+            if (v.empty()) return std::string("-");
+            std::sort(v.begin(), v.end());
+            double sum = 0;
+            for (float x : v) sum += x;
+            char b[64];
+            snprintf(b, sizeof b, "mean %.3f ms, p99 %.3f", sum / (double)v.size(), (double)v[v.size() * 99 / 100]);
+            return std::string(b);
+        };
+        namespace gp = hk::host::gpupic;
+        printf("hiraku-pc: the picture handed over on the GPU: %llu pictures by the textures, %llu by the pixels (%llu of them as "
+               "the pixels were asked for%s%s); %s\n",
+               (unsigned long long)gpu_frames_, (unsigned long long)gpu_pixel_frames_, (unsigned long long)gpu_pixels_wanted_,
+               gp::g_need ? ": " : "", gp::g_need ? gp::need_names(gp::g_need) : "",
+               gpu_said_off_ ? ("off since: " + gpu_off_why_).c_str() : "on to the end");
+        printf("hiraku-pc: the picture handed over on the GPU, times: the loader's copy and flush %s; its wait for the card %s "
+               "(%u waits given up after 50 ms); the window's lock, copy and unlock %s (%llu copies, %llu frames shown with the last "
+               "pixels instead)\n",
+               stat(gpu_copy_ms_).c_str(), stat(gpu_wait_ms_).c_str(), (unsigned)link_->gpu_wait_late, stat(gp::g_copy_ms).c_str(),
+               (unsigned long long)gp::g_copied, (unsigned long long)gp::g_missed);
+    }
+
+    // The main loop's wait while no picture has come: with the loader's events open (Windows, link.h
+    // v19), until the loader says it counted a picture, 1 ms at most; else a nap as before (Windows:
+    // to the timer's next half-millisecond tick)
+    void wait_for_picture() {
+#ifdef _WIN32
+        if (picture_event_ && link_->events_open) {
+            last_wait_ = hk::sys::wait_handle_ns(picture_event_, 1'000'000) ? 1 : 2;
+            return;
+        }
+#endif
+        hk::sys::sleep_for(std::chrono::microseconds(100));
+        last_wait_ = 3;
+    }
+
     void go(uint32_t seq, bool before_show = false) {
         link_->audio_frame_end = sound_on_ ? sound_for(tick_ + pics_ + 1 + (ahead_ || before_show ? per_frame_ : 0)) : 0;
         go_at_ = std::chrono::steady_clock::now();
         link_->go_host_us = host_us(go_at_);
         link_->not_shown = !ahead_ && pics_ + 1 < per_frame_;
         link_->game_hz_milli = link_hz_milli();
+        if (link_->gpu_on) {   // the picture handed over on the GPU: the pixels too while something needs them
+            hk::host::gpupic::need(hk::host::gpupic::CORE, lat_log());
+            link_->gpu_pixels = hk::host::gpupic::g_need != 0;
+        }
         std::atomic_thread_fence(std::memory_order_release);
         link_->frame_go = seq;
+#ifdef _WIN32
+        if (go_event_ && link_->events_open) SetEvent((HANDLE)go_event_);   // (the loader's wait for it ends now)
+#endif
         if (lat_log() && frame_ <= lat_until_)
             fprintf(stderr, "lat: go %u at frame %llu%s, host %u us\n", seq, (unsigned long long)frame_, before_show ? " (before show)" : "",
                     link_->go_host_us);
@@ -2100,12 +2296,15 @@ private:
         go_to_shell_.push_back(std::chrono::duration<float, std::milli>(now - go_at_).count());
         pad_read_.push_back(link_->pad_read_us / 1000.0f);
         drawn_.push_back(link_->drawn_us / 1000.0f);
-        if (pc64_) {   // the 64-bit loader's frame by part (link v17)
-            const uint32_t get = link_->rb_get_us, copy = link_->rb_copy_us, drawn = link_->drawn_us;
+        if (pc64_) {   // the 64-bit loader's frame by part (link v17; a picture handed over on the GPU: no read-back,
+                       // its copy on the card and the wait for it in place of the two parts)
+            const bool on_gpu = gpu_this_ >= 0;
+            const uint32_t get = on_gpu ? 0 : link_->rb_get_us, copy = on_gpu ? 0 : link_->rb_copy_us, drawn = link_->drawn_us;
+            const uint32_t gpu_part = on_gpu ? link_->gpu_copy_us + link_->gpu_wait_us : 0;
             rb_get_.push_back(get / 1000.0f);
             rb_copy_.push_back(copy / 1000.0f);
             go_wait_.push_back(link_->go_wait_us / 1000.0f);
-            own_draw_.push_back(drawn > get + copy ? (drawn - get - copy) / 1000.0f : 0.0f);
+            own_draw_.push_back(drawn > get + copy + gpu_part ? (drawn - get - copy - gpu_part) / 1000.0f : 0.0f);
         }
     }
 
@@ -2899,6 +3098,20 @@ private:
     bool patch_said_[256] = {};
     bool patch_fit_[256] = {};   // (told mods::patch_fits)
     bool ahead_ = false;   // --game-ahead
+    // --gpu-picture (host/gpupicture.h, link.h v17): asked for; the loader's textures opened (their
+    // set: the link's gpu_ready then); the texture of the last picture shown (-1: its pixels); what was
+    // said once; the frames shown each way; the loader's copy and wait for each texture's picture (ms)
+    bool gpu_picture_ = false, gpu_open_ = false, gpu_said_off_ = false;
+    uint32_t gpu_gen_seen_ = 0;
+    int last_gpu_ = -1, gpu_this_ = -1;
+    // link.h v19's events (Windows; null: none), and how each picture was noticed (noticed_[how]: 0 by
+    // looking with no wait before, 1 the picture event ended a wait, 2 a wait ran to its 1 ms, 3 a nap)
+    void *picture_event_ = nullptr, *go_event_ = nullptr;
+    int last_wait_ = 0;
+    uint64_t noticed_[4] = {};   // (gpu_this_: the picture being shown's, for timed())
+    uint64_t gpu_frames_ = 0, gpu_pixel_frames_ = 0, gpu_pixels_wanted_ = 0;
+    std::vector<float> gpu_copy_ms_, gpu_wait_ms_;
+    std::string gpu_off_why_;
     bool window_ = false;  // HIRAKU's window shows the game (Options::window)
     bool sound_on_ = false;
     uint32_t sound_base_ = 0;   // sound_for()

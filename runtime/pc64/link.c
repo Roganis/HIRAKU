@@ -15,6 +15,8 @@
 
 static struct hk_pc_link *g_link;
 static int g_looked;
+// hiraku-pc's two events (link.h v19): set when a picture is counted, waited on for the go
+static HANDLE g_picture_event, g_go_event;
 
 struct hk_pc_link *pc64_link(void) {
     if (g_looked) return g_link;
@@ -29,6 +31,20 @@ struct hk_pc_link *pc64_link(void) {
     if (l && l->magic == HK_PC_LINK_MAGIC && l->version == HK_PC_LINK_VERSION) {
         g_link = l;
         pc64_log("linked to hiraku-pc (%s)", f);
+        char pn[sizeof l->picture_event + 1] = {0}, gn[sizeof l->go_event + 1] = {0};
+        memcpy(pn, (const char *)l->picture_event, sizeof l->picture_event);
+        memcpy(gn, (const char *)l->go_event, sizeof l->go_event);
+        if (pn[0] && gn[0]) {
+            g_picture_event = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, pn);
+            g_go_event = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, gn);
+            if (g_picture_event && g_go_event) {
+                MemoryBarrier();
+                l->events_open = 1;
+                pc64_log("hiraku-pc's events opened: a picture is signalled as it is counted, the go waited for on its own");
+            } else {
+                pc64_log("hiraku-pc's events can't be opened (error %lu): the waits as before", (unsigned long)GetLastError());
+            }
+        }
     } else {
         pc64_log("HK_PC_LINK=%s: not hiraku-pc's link (version %u)", f, l ? l->version : 0);
     }
@@ -673,6 +689,7 @@ void pc64_link_picture(unsigned w, unsigned h) {
     if (lat_on() && l->go_count <= g_lat_until)
         pc64_log("lat: picture %u handed: go %u, thread %lu, host %u us", l->frame_seq + 1, l->go_count, GetCurrentThreadId(), pc64_lat_host_us());
     l->frame_seq = l->frame_seq + 1;
+    if (g_picture_event && l->events_open) SetEvent(g_picture_event);   // (hiraku-pc's wait for it ends now)
     l->frames++;
     if (g_von) meter_advance();   // one frame period of the link's rate, per picture handed
     // HK_PC64_SYNC_LOG=1 (a test switch): every 600 frames one line, for a song's sync against the
@@ -701,6 +718,7 @@ void pc64_link_picture(unsigned w, unsigned h) {
         if (GetTickCount() - t0g > 250) break;
         if (spins < 200) YieldProcessor();
         else if (spins < 400) SwitchToThread();
+        else if (g_go_event && l->events_open) WaitForSingleObject(g_go_event, 1);   // (ended by hiraku-pc's go)
         else pc64_nap();
     }
     l->go_count = l->go_count + 1;

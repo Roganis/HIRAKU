@@ -1281,6 +1281,11 @@ bool prepare(Mode m) {
     return true;
 }
 
+// set_gpu_frame's
+static const uint32_t *g_gpu_key = nullptr;
+static int g_gpu_w = 0, g_gpu_h = 0;
+static bool (*g_gpu_copy)(unsigned dst, int w, int h) = nullptr;
+
 Mode draw(const uint32_t *rgb, int w, int h, int x, int y, int vw, int vh, int win_w, int win_h, Mode m, int view,
           uint64_t frame, double beam_phase, double frames_per_hz) {
     if (!g_ok || w <= 0 || h <= 0 || vw <= 0 || vh <= 0) return Mode::off;
@@ -1312,7 +1317,8 @@ Mode draw(const uint32_t *rgb, int w, int h, int x, int y, int vw, int vh, int w
         img.w = w;
         img.h = h;
     }
-    if (picture) {
+    // (the picture handed over on the GPU: copied on the card into the same texture, else the pixels)
+    if (picture && !(g_gpu_key && rgb == g_gpu_key && w == g_gpu_w && h == g_gpu_h && g_gpu_copy(img.tex, w, h))) {
         gl.glBindTexture(GL_TEXTURE_2D, img.tex);
         gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, rgb);
@@ -1393,6 +1399,9 @@ Mode draw(const uint32_t *rgb, int w, int h, int x, int y, int vw, int vh, int w
 }
 
 void set_window_fbo(unsigned fbo) { g_window_fbo = fbo; }
+void set_gpu_frame(const uint32_t *key, int w, int h, bool (*copy)(unsigned dst, int w, int h)) {
+    g_gpu_key = copy ? key : nullptr, g_gpu_w = w, g_gpu_h = h, g_gpu_copy = copy;
+}
 
 // An overlay's texture's settings (each the same: a kept piece shows as the one texture did)
 static void overlay_texture(GLuint tex) {

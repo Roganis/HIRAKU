@@ -85,4 +85,13 @@ std::string describe();   // "" when off
 // copied into it, unlocked), prof::ticks, run-long: the window's account of a frame
 uint64_t handover_ticks();
 
+// The picture handed over on the GPU (gpupicture.h): the 64-bit PC loader's shared textures (Direct3D
+// 9Ex shared handles) opened on the swap chain's device and given to OpenGL to read (false, with why:
+// not usable; only while on()). gpu_copy: texture `index` copied into `dst`, an OpenGL texture of the
+// same w x h, row for row (the texture's first row, the picture's top, into dst's first row, as the
+// pixels go up with glTexSubImage2D); flip: the other way up. false (why): not done
+bool gpu_open(const uint64_t *handles, int n, int w, int h, bool flip, std::string &why);
+bool gpu_copy(int index, unsigned dst, int w, int h, std::string &why);
+void gpu_close();
+
 }  // namespace hk::host::dxgi

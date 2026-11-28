@@ -95,6 +95,10 @@ Mode draw(const uint32_t *rgb, int w, int h, int x, int y, int vw, int vh, int w
 // Where the window's picture is drawn: 0, the window's own framebuffer, or (Windows: swapchain.h) one
 // presented through a DXGI swap chain
 void set_window_fbo(unsigned fbo);
+// The picture handed over on the GPU (gpupicture.h): until called again with key nullptr, a draw()
+// of `key`'s pixels at w x h takes its picture with copy(dst) instead - dst the newest kept picture's
+// OpenGL texture, already w x h - and uploads the pixels only if copy says false
+void set_gpu_frame(const uint32_t *key, int w, int h, bool (*copy)(unsigned dst, int w, int h));
 // After draw: an ARGB picture (w x h, with its own alpha, times `alpha`) blended over the window,
 // drawn at (x, y, dw, dh) from the top left, its pixels sharp (host/notice.h's banner)
 void overlay(const uint32_t *argb, int w, int h, int x, int y, int dw, int dh, float alpha, int win_w, int win_h);

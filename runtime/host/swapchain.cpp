@@ -706,7 +706,130 @@ size_t seen(Shown *out, size_t max) {
     return n;
 }
 
+// The 64-bit PC loader's shared textures (gpu_open): each opened on the device and registered with
+// OpenGL as a texture to read; two framebuffers of OpenGL's for the copy. Its calls are looked up
+// here, not in start(), so that nothing else depends on them
+namespace {
+constexpr GLenum ACCESS_READ_ONLY = 0x0000;   // WGL_ACCESS_READ_ONLY_NV
+struct GpuIn {
+    ID3D11Texture2D *tex = nullptr;
+    HANDLE object = nullptr;
+    GLuint gl_tex = 0;
+};
+GpuIn g_gin[4];
+int g_gin_n = 0, g_gin_w = 0, g_gin_h = 0;
+GLuint g_gin_fbo[2] = {0, 0};
+using GetIntegervFn = void(APIENTRY *)(GLenum, GLint *);
+GetIntegervFn g_GetIntegerv = nullptr;
+int g_gin_flip = -1;
+}  // namespace
+
+void gpu_close() {
+    for (GpuIn &t : g_gin) {
+        if (t.object && g_interop) gl.DXUnregisterObject(g_interop, t.object);
+        if (t.gl_tex) gl.DeleteTextures(1, &t.gl_tex);
+        release(t.tex);
+        t.object = nullptr, t.gl_tex = 0;
+    }
+    g_gin_n = g_gin_w = g_gin_h = 0;
+}
+
+bool gpu_open(const uint64_t *handles, int n, int w, int h, bool flip, std::string &why) {
+    gpu_close();
+    if (!g_on || !g_dev || !g_interop) {
+        why = "the window doesn't present through a DXGI swap chain";
+        return false;
+    }
+    if (n <= 0 || n > 4 || w <= 0 || h <= 0) {
+        why = "no textures";
+        return false;
+    }
+    if (!g_GetIntegerv && !get(g_GetIntegerv, "glGetIntegerv")) {
+        why = "OpenGL lacks glGetIntegerv";
+        return false;
+    }
+    g_gin_flip = flip || (getenv("HK_GPU_PICTURE_FLIP") && *getenv("HK_GPU_PICTURE_FLIP") == '1');
+    if (!g_gin_fbo[0]) gl.GenFramebuffers(2, g_gin_fbo);
+    char b[200];
+    for (int i = 0; i < n; i++) {
+        GpuIn &t = g_gin[i];
+        HRESULT hr = g_dev->OpenSharedResource((HANDLE)(uintptr_t)handles[i], __uuidof(ID3D11Texture2D), (void **)&t.tex);
+        if (FAILED(hr) || !t.tex) {
+            snprintf(b, sizeof b, "Direct3D 11 can't open the loader's texture %d (OpenSharedResource 0x%08lx)", i, (unsigned long)hr);
+            why = b;
+            gpu_close();
+            return false;
+        }
+        D3D11_TEXTURE2D_DESC d{};
+        t.tex->GetDesc(&d);
+        if ((int)d.Width != w || (int)d.Height != h) {
+            snprintf(b, sizeof b, "the loader's texture %d is %ux%u, not %dx%d", i, d.Width, d.Height, w, h);
+            why = b;
+            gpu_close();
+            return false;
+        }
+        gl.GenTextures(1, &t.gl_tex);
+        t.object = gl.DXRegisterObject(g_interop, t.tex, t.gl_tex, GL_TEXTURE_2D, ACCESS_READ_ONLY);
+        if (!t.object) {
+            snprintf(b, sizeof b, "OpenGL can't take the loader's texture %d (DXGI format %u; wglDXRegisterObjectNV error 0x%08lx)", i,
+                     (unsigned)d.Format, (unsigned long)GetLastError());
+            why = b;
+            gpu_close();
+            return false;
+        }
+    }
+    g_gin_n = n, g_gin_w = w, g_gin_h = h;
+    // a first lock: OpenGL can read it as a framebuffer
+    GLint rf = 0;
+    g_GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rf);
+    const BOOL locked = gl.DXLockObjects(g_interop, 1, &g_gin[0].object);
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, g_gin_fbo[0]);
+    gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_gin[0].gl_tex, 0);
+    const GLenum status = gl.CheckFramebufferStatus(GL_READ_FRAMEBUFFER);
+    gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)rf);
+    if (locked) gl.DXUnlockObjects(g_interop, 1, &g_gin[0].object);
+    if (!locked || status != GL_FRAMEBUFFER_COMPLETE) {
+        snprintf(b, sizeof b, "OpenGL can't read the loader's texture (%s, framebuffer status 0x%04x)", locked ? "locked" : "not locked",
+                 (unsigned)status);
+        why = b;
+        gpu_close();
+        return false;
+    }
+    return true;
+}
+
+bool gpu_copy(int index, unsigned dst, int w, int h, std::string &why) {
+    if (index < 0 || index >= g_gin_n || w != g_gin_w || h != g_gin_h || !dst) {
+        why = "not one of the textures opened, or not their size";
+        return false;
+    }
+    GpuIn &t = g_gin[index];
+    GLint rf = 0, df = 0;
+    g_GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rf);
+    g_GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &df);
+    if (!gl.DXLockObjects(g_interop, 1, &t.object)) {
+        char b[96];
+        snprintf(b, sizeof b, "the texture wouldn't lock (wglDXLockObjectsNV error 0x%08lx)", (unsigned long)GetLastError());
+        why = b;
+        return false;
+    }
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, g_gin_fbo[0]);
+    gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.gl_tex, 0);
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, g_gin_fbo[1]);
+    gl.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, (GLuint)dst, 0);
+    if (g_gin_flip == 1) gl.BlitFramebuffer(0, 0, w, h, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    else gl.BlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    gl.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    gl.DXUnlockObjects(g_interop, 1, &t.object);
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)rf);
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)df);
+    return true;
+}
+
 void stop() {
+    gpu_close();
     stop_presenter();
     if (g_interop) release_buffers();
     if (g_tex) gl.DeleteTextures(1, &g_tex);

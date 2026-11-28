@@ -410,7 +410,11 @@ void scard_run() {
     while (g_running) {
         SCARDCONTEXT ctx;
         if (SCardEstablishContext(SCARD_SCOPE_SYSTEM, nullptr, nullptr, &ctx) != SCARD_S_SUCCESS) {
+#ifdef _WIN32   // (Windows stops its Smart Card service while no reader is plugged in)
+            if (!told) fprintf(stderr, "scard: Windows' Smart Card service isn't running (no USB card reader plugged in?); trying again every 5 s\n");
+#else
             if (!told) fprintf(stderr, "scard: PC/SC isn't running (systemctl enable --now pcscd.socket); trying again every 5 s\n");
+#endif
             told = true;
             sleep_ms(5000);
             continue;

@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define HK_PC_LINK_MAGIC 0x4b50484bu   // "HKPK"
-#define HK_PC_LINK_VERSION 17u
+#define HK_PC_LINK_VERSION 19u
 #define HK_PC_WATCHES 8u                           // [[rate]]'s words of the game's memory
 
 // The pad's bits, as Konami's ezusb.dll gives them to pop'n music (usbPadRead)
@@ -182,7 +182,42 @@ struct hk_pc_link {
     // is done (even): hiraku-pc shows the pixels where they are while the game waits for its go, and
     // so knows whether a picture it keeps showing is still there
     volatile uint32_t pixels_gen;
+    // (v18) The picture handed over on the GPU (hiraku-pc --gpu-picture, Windows): the 64-bit loader
+    // doesn't read the main screen's picture back into the pixels; it copies it on the graphics card
+    // into one of HK_PC_GPU_TEXTURES textures it shares, and hiraku-pc's window copies that into its
+    // own picture (runtime/host/gpupicture.h). hiraku-pc sets gpu_on (before the game starts). The
+    // loader then makes the textures (Direct3D 9Ex render targets with shared handles, which are
+    // system-wide: gpu_handle_lo/hi[i], the handle's low and high 32 bits), gpu_w x gpu_h, a
+    // D3DFORMAT gpu_format, and moves gpu_ready on (0: none yet; each new set of textures, another
+    // number). With each picture it copies the back buffer into one, waits until the card has done it,
+    // and sets gpu_frame to its index + 1 (0: this picture is in the pixels, as before), with the
+    // copy's time (the copy and the flush) and the wait's in gpu_copy_us and gpu_wait_us (gpu_wait_late
+    // counts the waits given up after 50 ms). It never copies into gpu_shown - 1 (the texture
+    // hiraku-pc took its last picture from: it may show it again) nor into the one it handed last.
+    // hiraku-pc sets gpu_pixels while it needs the pixels too (a recording, a screenshot, a test's):
+    // the loader reads the picture back as before then, and gpu_refused once its window can't use the
+    // textures. The loader sets gpu_failed when making or copying fails (HK_PC_GPU_FAILED_*); either
+    // way the pixels again for the rest of the run
+    volatile uint32_t gpu_on, gpu_ready, gpu_w, gpu_h, gpu_format;
+    volatile uint32_t gpu_handle_lo[3], gpu_handle_hi[3];
+    volatile uint32_t gpu_frame, gpu_shown, gpu_pixels, gpu_refused, gpu_failed;
+    volatile uint32_t gpu_copy_us, gpu_wait_us, gpu_wait_late;
+    // (v19) Windows: two events that end a wait early (the link's fields stay what counts; an event
+    // only says "look now"). hiraku-pc makes them, named for its run (empty: none, as on Linux, or
+    // HK_PC_PICTURE_EVENT=0), and the 64-bit loader opens them: picture_event, set by the loader as
+    // soon as it has counted a picture in frame_seq (hiraku-pc waits on it, 1 ms at most, in place
+    // of its nap), and go_event, set by hiraku-pc with each frame_go (the loader waits on it in place
+    // of its naps). The loader sets events_open once it has opened both: until then, and for the
+    // 32-bit games' DLLs, which don't, hiraku-pc waits as before
+    char picture_event[48], go_event[48];
+    volatile uint32_t events_open;
 };
+#define HK_PC_GPU_TEXTURES 3u
+#define HK_PC_GPU_FAILED_MAKE 1u      // the textures couldn't be made (CreateTexture, its surface, the query)
+#define HK_PC_GPU_FAILED_COPY 2u      // StretchRect failed
+#define HK_PC_GPU_FAILED_QUERY 3u     // the query that says the copy is done failed
+#define HK_PC_GPU_FAILED_FORMAT 4u    // the back buffer isn't a picture the textures can take (size, format)
+#define HK_PC_GPU_FAILED_REFUSED 5u   // hiraku-pc said it can't use them (gpu_refused)
 #define HK_PC_CHECK_DVI 0x100u
 
 // A quad the game drew (two triangles in screen space, one texture): the texture (its address, the

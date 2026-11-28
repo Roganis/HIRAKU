@@ -15,6 +15,7 @@
 #include "pc64.h"
 #include "wintitle.h"
 #include "winplace.h"
+#include "../pc/link.h"
 
 #include <d3d9.h>
 #include <stdlib.h>
@@ -444,6 +445,140 @@ static int to_link_crt(IDirect3DSurface9 *bb, const D3DSURFACE_DESC *d, uint32_t
     return 1;
 }
 
+// The picture handed over on the GPU (hiraku-pc --gpu-picture: link.h v17, the link's gpu_on). The
+// main screen's back buffer is copied on the card (StretchRect) into one of HK_PC_GPU_TEXTURES
+// render-target textures made with shared handles; an event query then says when the card has done
+// the copy, waited for (50 ms at most: then on all the same) so hiraku-pc never takes a half-drawn
+// picture; HK_PC64_GPU_NOWAIT=1: the copy flushed to the card, not waited for (to compare). The
+// texture is never one hiraku-pc may still show (gpu_shown) nor the one handed last, which it may
+// not have taken yet. Any failure, or hiraku-pc saying it can't use them, and it's the read-back
+// again for the rest of the run, said once in the log. The textures are A8R8G8B8 (what a Direct3D
+// 11 device and OpenGL's sharing take), whatever the back buffer's (StretchRect converts the
+// X8R8G8B8 one); HK_PC64_GPU_FORMAT=same: the back buffer's own format.
+static IDirect3DTexture9 *g_gtex[HK_PC_GPU_TEXTURES];
+static IDirect3DSurface9 *g_gsurf[HK_PC_GPU_TEXTURES];
+static IDirect3DQuery9 *g_gquery;
+static UINT g_gw, g_gh;
+static int g_gput = -1, g_goff;
+static uint32_t g_gready;
+
+static void gpu_release(void) {
+    for (unsigned i = 0; i < HK_PC_GPU_TEXTURES; i++) {
+        if (g_gsurf[i]) IDirect3DSurface9_Release(g_gsurf[i]);
+        if (g_gtex[i]) IDirect3DTexture9_Release(g_gtex[i]);
+        g_gsurf[i] = NULL, g_gtex[i] = NULL;
+    }
+    if (g_gquery) IDirect3DQuery9_Release(g_gquery);
+    g_gquery = NULL;
+    g_gw = g_gh = 0;
+}
+static void gpu_off(struct hk_pc_link *l, uint32_t why, const char *what, HRESULT hr) {
+    g_goff = 1;
+    l->gpu_frame = 0;
+    l->gpu_failed = why;
+    pc64_log("the picture handed over on the GPU: off, the read-back from now on (%s, 0x%08lx)", what, (unsigned long)hr);
+}
+static int64_t gpu_qpc(void) {
+    LARGE_INTEGER q;
+    return QueryPerformanceCounter(&q) ? q.QuadPart : 0;
+}
+static uint32_t gpu_us(int64_t from, int64_t to) {
+    static int64_t f;
+    LARGE_INTEGER q;
+    if (!f && QueryPerformanceFrequency(&q)) f = q.QuadPart;
+    return f ? (uint32_t)((to - from) * 1000000 / f) : 0;
+}
+// 1: this picture is in texture gpu_frame - 1, nothing read back; 0: read it back as before
+static int to_gpu(struct hk_pc_link *l, IDirect3DSurface9 *bb, const D3DSURFACE_DESC *d) {
+    if (g_goff || !l->gpu_on) return 0;
+    if (l->gpu_refused) {
+        gpu_off(l, HK_PC_GPU_FAILED_REFUSED, "hiraku-pc's window can't use the textures: its own log says why", S_OK);
+        return 0;
+    }
+    if (l->gpu_pixels) return 0;   // (hiraku-pc needs the pixels: a recording, a screenshot...)
+    if (!g_gtex[0] || g_gw != d->Width || g_gh != d->Height) {
+        if (d->Width > HK_PC_MAX_W || d->Height > HK_PC_MAX_H || (d->Format != D3DFMT_X8R8G8B8 && d->Format != D3DFMT_A8R8G8B8)) {
+            gpu_off(l, HK_PC_GPU_FAILED_FORMAT, "the main screen's back buffer isn't 32-bit RGB of 1920x1200 or less", (HRESULT)d->Format);
+            return 0;
+        }
+        gpu_release();
+        l->gpu_ready = 0;
+        MemoryBarrier();
+        const char *fe = getenv("HK_PC64_GPU_FORMAT");
+        const D3DFORMAT fmt = fe && !strcmp(fe, "same") ? d->Format : D3DFMT_A8R8G8B8;
+        HANDLE h[HK_PC_GPU_TEXTURES] = {0};
+        HRESULT hr = S_OK;
+        for (unsigned i = 0; i < HK_PC_GPU_TEXTURES; i++) {
+            if (FAILED(hr = rdev.CreateTexture(g_dev, d->Width, d->Height, 1, D3DUSAGE_RENDERTARGET, fmt, D3DPOOL_DEFAULT, &g_gtex[i], &h[i]))) {
+                gpu_release();
+                gpu_off(l, HK_PC_GPU_FAILED_MAKE, "no shared render-target texture (CreateTexture)", hr);
+                return 0;
+            }
+            if (!h[i] || FAILED(hr = IDirect3DTexture9_GetSurfaceLevel(g_gtex[i], 0, &g_gsurf[i]))) {
+                gpu_release();
+                gpu_off(l, HK_PC_GPU_FAILED_MAKE, h[i] ? "no surface of the shared texture" : "the texture came without a shared handle", hr);
+                return 0;
+            }
+        }
+        if (FAILED(hr = rdev.CreateQuery(g_dev, D3DQUERYTYPE_EVENT, &g_gquery))) {
+            gpu_release();
+            gpu_off(l, HK_PC_GPU_FAILED_QUERY, "no event query (CreateQuery)", hr);
+            return 0;
+        }
+        g_gw = d->Width, g_gh = d->Height, g_gput = -1;
+        for (unsigned i = 0; i < HK_PC_GPU_TEXTURES; i++) {
+            const uint64_t v = (uint64_t)(ULONG_PTR)h[i];
+            l->gpu_handle_lo[i] = (uint32_t)v, l->gpu_handle_hi[i] = (uint32_t)(v >> 32);
+        }
+        l->gpu_w = d->Width, l->gpu_h = d->Height, l->gpu_format = (uint32_t)fmt;
+        MemoryBarrier();
+        l->gpu_ready = ++g_gready;
+        pc64_log("the picture handed over on the GPU: %u shared textures of %ux%u (format %u, the back buffer's %u)%s", HK_PC_GPU_TEXTURES,
+                 d->Width, d->Height, (unsigned)fmt, (unsigned)d->Format,
+                 getenv("HK_PC64_GPU_NOWAIT") && *getenv("HK_PC64_GPU_NOWAIT") == '1' ? "; HK_PC64_GPU_NOWAIT=1: the copy not waited for" : "");
+    }
+    // the texture: not the one hiraku-pc took its last picture from, nor the one handed last
+    const int shown = (int)l->gpu_shown - 1;
+    int i = 0;
+    while (i == shown || i == g_gput) i++;
+    const int64_t t0 = gpu_qpc();
+    HRESULT hr = rdev.StretchRect(g_dev, bb, NULL, g_gsurf[i], NULL, D3DTEXF_NONE);
+    if (FAILED(hr)) {
+        gpu_off(l, HK_PC_GPU_FAILED_COPY, "StretchRect from the back buffer to the shared texture", hr);
+        return 0;
+    }
+    if (FAILED(hr = IDirect3DQuery9_Issue(g_gquery, D3DISSUE_END)) || FAILED(hr = IDirect3DQuery9_GetData(g_gquery, NULL, 0, D3DGETDATA_FLUSH))) {
+        gpu_off(l, HK_PC_GPU_FAILED_QUERY, "the event query after the copy", hr);
+        return 0;
+    }
+    const int64_t t1 = gpu_qpc();
+    static int nowait = -1;
+    if (nowait < 0) nowait = getenv("HK_PC64_GPU_NOWAIT") && *getenv("HK_PC64_GPU_NOWAIT") == '1';
+    if (!nowait && hr == S_FALSE) {   // the card still copying: until it says it's done, 50 ms at most
+        const DWORD start = GetTickCount();
+        for (int spins = 0;; spins++) {
+            hr = IDirect3DQuery9_GetData(g_gquery, NULL, 0, D3DGETDATA_FLUSH);
+            if (hr != S_FALSE) break;
+            if (GetTickCount() - start > 50) {
+                l->gpu_wait_late = l->gpu_wait_late + 1;
+                break;
+            }
+            if (spins < 100) YieldProcessor();
+            else SwitchToThread();
+        }
+        if (FAILED(hr)) {
+            gpu_off(l, HK_PC_GPU_FAILED_QUERY, "the event query while waiting for the copy", hr);
+            return 0;
+        }
+    }
+    const int64_t t2 = gpu_qpc();
+    l->gpu_copy_us = gpu_us(t0, t1);
+    l->gpu_wait_us = gpu_us(t1, t2);
+    l->gpu_frame = (uint32_t)i + 1;
+    g_gput = i;
+    return 1;
+}
+
 static int to_link(IDirect3DSwapChain9 *s) {
     static IDirect3DSurface9 *readback;
     static UINT rw, rh;
@@ -458,11 +593,21 @@ static int to_link(IDirect3DSwapChain9 *s) {
         return done;
     }
     int ok = 0;
-    if (readback && rw == d.Width && rh == d.Height && pc64_link_not_shown()) {   // counted, not read back
+    if (((readback && rw == d.Width && rh == d.Height) || (g_gtex[0] && !g_goff)) && pc64_link_not_shown()) {   // counted, not read back
         IDirect3DSurface9_Release(bb);
         pc64_link_readback(0, 0);
         pc64_link_picture(d.Width, d.Height);
         return 1;
+    }
+    struct hk_pc_link *l = pc64_link();
+    if (l->gpu_on && !g_goff) {
+        if (to_gpu(l, bb, &d)) {   // on the card: nothing read back
+            IDirect3DSurface9_Release(bb);
+            pc64_link_readback(0, 0);
+            pc64_link_picture(d.Width, d.Height);
+            return 1;
+        }
+        l->gpu_frame = 0;   // (this picture: the pixels)
     }
     if (d.Width <= 1920 && d.Height <= 1200 && (d.Format == D3DFMT_X8R8G8B8 || d.Format == D3DFMT_A8R8G8B8)) {
         if (!readback || rw != d.Width || rh != d.Height) {

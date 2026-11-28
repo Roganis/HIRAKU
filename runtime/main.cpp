@@ -58,6 +58,7 @@ extern char **environ;   // (the run's test switches, for its log: shell/switche
 #include "host/notice.h"
 #include "host/warp.h"
 #include "host/window.h"
+#include "host/gpupicture.h"
 #include "host/pacing.h"
 #include "host/statsview.h"
 #endif
@@ -839,10 +840,32 @@ int main(int argc, char **argv) {
     // run to the game's title screen, if nobody has touched a control by then; one try a run
     if (!menu_picture.empty() && menu_picture_at <= 0) menu_picture_at = manifest_seconds(opt.root + "/games/" + game + "/game.toml", "title_seconds");
     if (menu_picture_at <= 0) menu_picture.clear();
+    // The picture handed over on the GPU (host/gpupicture.h, hiraku-pc --gpu-picture): a frame whose
+    // picture came in the loader's texture has no pixels of its own (those given are the last read
+    // back), so what needs them waits: F5, F6 and F12 pressed then are kept for the next frame with its
+    // pixels, asked for at once (gpupic::ASKED), as the game menu's picture and a recording are
+    bool pend_f5 = false, pend_f6 = false, pend_f12 = false;
+#ifdef HK_WITH_SDL
+    auto asked_f5 = [&] {
+        const bool a = pend_f5 || host::window_screenshot_asked();
+        pend_f5 = false;
+        return a;
+    };
+    auto asked_f6 = [&] {
+        const bool a = pend_f6 || host::window_record_asked();
+        pend_f6 = false;
+        return a;
+    };
+    auto asked_f12 = [&] {
+        const bool a = pend_f12 || host::window_picture_asked();
+        pend_f12 = false;
+        return a;
+    };
+#endif
     auto title_picture = [&](const uint32_t *rgb, int w, int h) {
 #ifdef HK_WITH_SDL
         // F12 in the window: this screen is the game's picture, the player's own (--menu-picture-own)
-        if (host::window_picture_asked()) {
+        if (asked_f12()) {
             const bool kept = !menu_picture_own.empty() && host::menupic::save(menu_picture_own, rgb, w, h, machine.display_aspect(), true);
             if (kept) printf("game menu: this screen kept as the game's picture (F12), %.1f s in\n", machine.seconds());
             // (the boxes' texts: English here, as the log has them; shown in the player's language)
@@ -892,7 +915,7 @@ int main(int argc, char **argv) {
 #endif
     auto record_picture = [&](const uint32_t *rgb, int w, int h) {
 #ifdef HK_WITH_SDL
-        if (window_scale && host::window_record_asked()) {   // F6
+        if (window_scale && asked_f6()) {   // F6
             if (capture.on()) {
                 host::record::set_mark(false);
                 capture.stop_later([](const std::string &line, const std::string &path) {
@@ -931,7 +954,7 @@ int main(int argc, char **argv) {
         for (uint64_t &at : screenshot_frames)
             if (at == hook_frame) asked = true, at = UINT64_MAX;
 #ifdef HK_WITH_SDL
-        if (window_scale && host::window_screenshot_asked()) asked = true;
+        if (window_scale && asked_f5()) asked = true;
 #endif
         if (!asked) return;
         // the pixels' shape as a recording of this frame has it (record_setup: the screen's, and the
@@ -1067,14 +1090,26 @@ int main(int argc, char **argv) {
         }
 #endif
         if (debug_every && f % debug_every == 0) machine.debug_line(f);
+        // (the picture handed over on the GPU: this frame's pixels not here, what needs them waits)
+        const bool no_pixels = host::gpupic::g_index >= 0;
+#ifdef HK_WITH_SDL
+        if (no_pixels && window_scale) {
+            pend_f5 = pend_f5 || host::window_screenshot_asked();
+            pend_f6 = pend_f6 || host::window_record_asked();
+            pend_f12 = pend_f12 || host::window_picture_asked();
+        }
+#endif
+        host::gpupic::need(host::gpupic::ASKED, pend_f5 || pend_f6 || pend_f12);
+        host::gpupic::need(host::gpupic::RECORD, capture.on());
+        host::gpupic::need(host::gpupic::MENU_PICTURE, !menu_picture.empty() && machine.seconds() >= menu_picture_at - 1.0);
 #ifdef HK_WITH_SDL
         if (!present_at_vblank_end)
 #endif
-        {
-            title_picture(rgb, w, h);
-            record_picture(rgb, w, h);
-            screenshot_picture(rgb, w, h);
-        }
+            if (!no_pixels) {
+                title_picture(rgb, w, h);
+                record_picture(rgb, w, h);
+                screenshot_picture(rgb, w, h);
+            }
         if (between_at_frame) between_draw(w, h);
         if (prof::g_sample_frame) prof::g_sample_frame(f);   // HK_PROFILE_FRAMES
         if (lights_log) lights_log(f);
@@ -1137,5 +1172,13 @@ int main(int argc, char **argv) {
         }
     });
 
+    // What needs every frame's pixels on the CPU for the whole run: the picture handed over on the GPU
+    // (hiraku-pc --gpu-picture) brings them too then (host/gpupicture.h)
+    host::gpupic::need(host::gpupic::DIGEST, digest != nullptr);
+    host::gpupic::need(host::gpupic::SCRIPT, !script_path.empty());
+    host::gpupic::need(host::gpupic::SNAPS, snap_every != 0);
+    host::gpupic::need(host::gpupic::BENCH, between_bench != 0);
+    host::gpupic::need(host::gpupic::SHOTS, !screenshot_frames.empty());
+    host::gpupic::need(host::gpupic::MODS, modscript::any());
     machine.run();
 }

@@ -94,6 +94,14 @@ endif()
 # accounting of them, run as the window runs them against a pretend Direct3D device, swap chain,
 # display and OpenGL (under Wine here: no graphics card needed); and the old way, each picture
 # waited for on the game's thread
+# Windows: hk-gpucheck, the picture handed over on the GPU (runtime/host/gpupicture.h) tried step by
+# step on a real graphics card without a game (not a ctest: it needs a card; the cab-test package
+# carries it for a cabinet)
+if(WIN32)
+  add_executable(hk-gpucheck swapchain/gpucheck.cpp)
+  target_link_libraries(hk-gpucheck PRIVATE d3d9 d3d11 opengl32 gdi32)
+  set_target_properties(hk-gpucheck PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+endif()
 if(WIN32 AND TARGET hiraku_host)
   add_executable(test_swapchain swapchain/test_swapchain.cpp swapchain/fake_d3d.c
                  ${CMAKE_SOURCE_DIR}/runtime/host/swapchain.cpp ${CMAKE_SOURCE_DIR}/runtime/host/pacing.cpp)

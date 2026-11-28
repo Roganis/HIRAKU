@@ -171,12 +171,29 @@ std::string parts(const Frame &f) {
     return out;
 }
 
+}  // namespace
+
+std::string window_parts(const Frame &f) {
+    std::string out;
+    auto add = [&](const std::string &part) { out += (out.empty() ? "; of the window's work: " : ", ") + part; };
+    if (f.picture_ms >= 0.05f) add(fmt("the picture %.1f ms (%d drawn)", f.picture_ms, f.pictures));
+    if (f.compose_ms >= 0.05f || f.composed) add(fmt("mods' game layer %.1f ms (%d picture%s)", f.compose_ms, f.composed, f.composed == 1 ? "" : "s"));
+    if (f.mods_ms >= 0.05f || f.pieces) add(fmt("mods' window layer %.1f ms (%d pieces, %d sent)", f.mods_ms, f.pieces, f.sent));
+    if (f.own_ms >= 0.05f) add(fmt("HIRAKU's boxes %.1f ms", f.own_ms));
+    if (f.flush_ms >= 0.05f) add(fmt("the flush %.1f ms", f.flush_ms));
+    if (f.handover_ms >= 0.05f) add(fmt("handed to DXGI %.1f ms", f.handover_ms));
+    if (f.scripts_ms >= 0.05f) out += fmt("; of the machine's, mods' scripts %.1f ms", f.scripts_ms);
+    return out;
+}
+
+namespace {
+
 // The slow-frame line's clauses that tell a late frame's or a break's causes apart (host/breaks.h):
 // the swaps within the window's work, the waits by what for, how late the bursts started on display
 // sync's grid and what the window did before the next one, the sound queue at the break. Each
 // "; ..." (none when there's nothing to say)
 std::string diagnosis(const Frame &f) {
-    std::string out;
+    std::string out = window_parts(f);
     if (f.swap_ms >= 0.1f) out += fmt("; of the window's work, the swaps %.1f ms (the display taking the pictures)", f.swap_ms);
     float waiting = 0;
     std::string waits;

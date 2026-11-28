@@ -13,6 +13,7 @@
 // An error as the file first runs (at start) refuses the mod, as any mod.toml error does.
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,11 +49,15 @@ void frame(uint64_t f, int w, int h, bool draw);
 
 // ---- Drawing ----------------------------------------------------------------------------------
 // What the scripts drew, as pictures: argb (straight alpha) w x h, shown at x, y as dw x dh (a
-// filled rectangle is one pixel, stretched)
+// filled rectangle is one pixel, stretched). A text drawn again as it was (the same characters,
+// colour and scale) has the same pixels as the frame before, shared (px the same); `key` is the
+// same for the same pixels (0: none), for the window's textures kept from frame to frame
 struct Piece {
     int x = 0, y = 0, dw = 0, dh = 0;
     int w = 0, h = 0;
-    std::vector<uint32_t> argb;
+    std::shared_ptr<const std::vector<uint32_t>> px;
+    uint64_t key = 0;
+    const uint32_t *argb() const { return px->data(); }
 };
 // The game layer laid over a copy of the game's picture (rgb, w x h): the copy in `out`, or rgb
 // itself when nothing is drawn. The window's copy only: the frame hook's picture (digests,
@@ -76,7 +81,14 @@ void set_font(const uint8_t (*glyphs)[8]);
 void set_notice(std::function<void(const std::vector<std::string> &)> fn);
 void notice(const std::vector<std::string> &lines);   // a line on the window through it (the mods' own: host/mods.cpp)
 
-void report();   // a line each in the log (at exit): what each script took
+// For the window's account of a frame (host/window.cpp): the callbacks' time so far, all scripts
+// (prof::ticks), and the game layer's pictures composed and their time
+struct Stats {
+    uint64_t script_ticks = 0, compose_n = 0, compose_ticks = 0;
+};
+Stats stats();
+
+void report();   // lines in the log (at exit): what each script took, each callback's times
 std::vector<std::string> report_lines();   // ... those lines ("mod: script: ...")
 std::vector<std::string> stopped();   // "mod: why" for each script stopped (the tests)
 void clear();    // every script closed (host/mods.h clear(): the tests)

@@ -81,5 +81,8 @@ size_t seen(Shown *out, size_t max);
 
 void stop();
 std::string describe();   // "" when off
+// The time spent handing OpenGL's pictures to Direct3D (the shared texture locked, the picture
+// copied into it, unlocked), prof::ticks, run-long: the window's account of a frame
+uint64_t handover_ticks();
 
 }  // namespace hk::host::dxgi

@@ -22,6 +22,7 @@
 #include <sstream>
 #include <thread>
 #include <tuple>
+#include <unordered_map>
 
 namespace hk::host::picture {
 
@@ -1393,28 +1394,101 @@ Mode draw(const uint32_t *rgb, int w, int h, int x, int y, int vw, int vh, int w
 
 void set_window_fbo(unsigned fbo) { g_window_fbo = fbo; }
 
+// An overlay's texture's settings (each the same: a kept piece shows as the one texture did)
+static void overlay_texture(GLuint tex) {
+    gl.glBindTexture(GL_TEXTURE_2D, tex);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    // (a box drawn at the screen's size, host/uibox.h, may be shown smaller: smoothly)
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+}
+static GLint g_over_alpha = -1;   // its Alpha's place
+static bool overlay_ready() {
+    if (g_over) return true;
+    g_over = link(PLAIN_VS, OVERLAY_FS, "overlay");
+    if (!g_over) return false;
+    gl.glUseProgram(g_over);
+    gl.glUniform1i(gl.glGetUniformLocation(g_over, "Source"), 0);
+    g_over_alpha = gl.glGetUniformLocation(g_over, "Alpha");
+    gl.glGenTextures(1, &g_over_tex);
+    overlay_texture(g_over_tex);
+    return true;
+}
+static void overlay_draw(GLuint tex, int x, int y, int dw, int dh, float alpha, int win_w, int win_h);
+
 void overlay(const uint32_t *argb, int w, int h, int x, int y, int dw, int dh, float alpha, int win_w, int win_h) {
-    if (!g_ok || w <= 0 || h <= 0) return;
-    if (!g_over) {
-        g_over = link(PLAIN_VS, OVERLAY_FS, "overlay");
-        if (!g_over) return;
-        gl.glUseProgram(g_over);
-        gl.glUniform1i(gl.glGetUniformLocation(g_over, "Source"), 0);
-        gl.glGenTextures(1, &g_over_tex);
-        gl.glBindTexture(GL_TEXTURE_2D, g_over_tex);
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-        // (a box drawn at the screen's size, host/uibox.h, may be shown smaller: smoothly)
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    }
+    if (!g_ok || w <= 0 || h <= 0 || !overlay_ready()) return;
     gl.glActiveTexture(GL_TEXTURE0);
     gl.glBindTexture(GL_TEXTURE_2D, g_over_tex);
     gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, argb);
+    overlay_draw(g_over_tex, x, y, dw, dh, alpha, win_w, win_h);
+}
+
+// The mods' pieces' kept textures: by key, with the pixels they were made from (the same pixels
+// again, the same texture; checked whole, not by the key alone), let go two frames after their last use
+struct KeptPiece {
+    GLuint tex = 0;
+    std::shared_ptr<const std::vector<uint32_t>> px;
+    int w = 0, h = 0;
+    uint64_t used = 0;
+};
+static std::unordered_map<uint64_t, KeptPiece> g_pieces;
+static uint64_t g_piece_frame = 0;
+// HK_MOD_KEEP=0: every piece's pixels sent each time it's drawn, as before (to compare)
+static const bool g_keep_pieces = !getenv("HK_MOD_KEEP") || strcmp(getenv("HK_MOD_KEEP"), "0") != 0;
+constexpr size_t MOST_KEPT = 2048;   // textures kept at most; past them a piece is sent each time
+
+bool overlay_piece(uint64_t key, const std::shared_ptr<const std::vector<uint32_t>> &px, int w, int h, int x, int y, int dw, int dh,
+                   int win_w, int win_h) {
+    if (!g_ok || w <= 0 || h <= 0 || !px || px->size() != (size_t)w * h || !overlay_ready()) return false;
+    auto it = key && g_keep_pieces ? g_pieces.find(key) : g_pieces.end();
+    if (it == g_pieces.end() && key && g_keep_pieces && g_pieces.size() < MOST_KEPT) it = g_pieces.emplace(key, KeptPiece{}).first;
+    if (it == g_pieces.end()) {
+        overlay(px->data(), w, h, x, y, dw, dh, 1.0f, win_w, win_h);
+        return true;
+    }
+    KeptPiece &k = it->second;
+    k.used = g_piece_frame;
+    gl.glActiveTexture(GL_TEXTURE0);
+    bool sent = false;
+    if (!k.tex) {
+        gl.glGenTextures(1, &k.tex);
+        overlay_texture(k.tex);
+    } else {
+        gl.glBindTexture(GL_TEXTURE_2D, k.tex);
+    }
+    if (!piece_unchanged(k.px, k.w, k.h, px, w, h)) {   // (other pixels under the key: sent)
+        gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (k.px && k.w == w && k.h == h) gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px->data());
+        else gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px->data());
+        k.w = w, k.h = h;
+        sent = true;
+    }
+    k.px = px;
+    overlay_draw(k.tex, x, y, dw, dh, 1.0f, win_w, win_h);
+    return sent;
+}
+
+void pieces_frame() {
+    g_piece_frame++;
+    for (auto it = g_pieces.begin(); it != g_pieces.end();) {
+        if (it->second.used + 2 < g_piece_frame) {
+            if (it->second.tex) gl.glDeleteTextures(1, &it->second.tex);
+            it = g_pieces.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+size_t pieces_kept() { return g_pieces.size(); }
+
+static void overlay_draw(GLuint tex, int x, int y, int dw, int dh, float alpha, int win_w, int win_h) {
+    (void)tex;   // (bound by the caller)
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_window_fbo);
     gl.glDisable(GL_FRAMEBUFFER_SRGB);
     gl.glViewport(x, win_h - y - dh, dw, dh);
     gl.glUseProgram(g_over);
-    gl.glUniform1f(gl.glGetUniformLocation(g_over, "Alpha"), alpha);
+    gl.glUniform1f(g_over_alpha, alpha);
     gl.glBindSampler(0, 0);
     gl.glBindVertexArray(g_vao);
     gl.glEnable(GL_BLEND);
@@ -1466,6 +1540,9 @@ void shutdown() {
     if (g_plain) gl.glDeleteProgram(g_plain);
     if (g_over) gl.glDeleteProgram(g_over);
     if (g_over_tex) gl.glDeleteTextures(1, &g_over_tex);
+    for (auto &kv : g_pieces)
+        if (kv.second.tex) gl.glDeleteTextures(1, &kv.second.tex);
+    g_pieces.clear();
     for (Frame &f : g_frames) {
         for (Image &im : f.ring)
             if (im.tex) gl.glDeleteTextures(1, &im.tex);

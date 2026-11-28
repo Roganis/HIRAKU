@@ -7,6 +7,7 @@
 // twice giving the same memory and pictures. Made-up mods and addresses, no game.
 //
 //   test_mod_script <scratch folder> <tests/mods/sample-script>      exit 0 when all hold
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,8 +16,10 @@
 #include <string>
 #include <vector>
 
+#include "host/calltimes.h"
 #include "host/mods.h"
 #include "host/modscript.h"
+#include "host/picture.h"
 #include "shell/core.h"
 #include "shell/saves.h"
 
@@ -278,6 +281,11 @@ int main(int argc, char **argv) {
         const std::string l = lines.empty() ? "" : lines[0];
         check(e.empty() && has(l, "4 calls"), "the exit line counts the calls, the first run included (" + l + ")");
         check(has(l, "the most instructions in one under 1000"), "... and a small callback's instructions as under 1000, not 0");
+        std::string times;
+        for (const std::string &t : lines) times += t + "\n";
+        check(has(times, "script time: on_frame: 3 calls, ") && has(times, "p99 under ") && has(times, "longest "),
+              "the exit lines: on_frame's calls (the file's first run not among them) and their times");
+        check(has(times, "a frame over 3 frames"), "... and the script's time a frame");
     }
     e = load({mod("bigger", SCRIPT_TOML, "function on_frame() local n = 0 for i = 1, 5000 do n = n + i end hk.write32(8, n) end\n")});
     frames(1);
@@ -292,6 +300,57 @@ int main(int argc, char **argv) {
     e = load({mod("finalizer", SCRIPT_TOML, "keep = setmetatable({}, {__gc = function() hk.write8(5, 1) end})\n")});
     hk::mods::clear();
     check(e.empty() && g_machine.ram[5] == 0, "a __gc finalizer as the script closes: hk does nothing there");
+
+    // ---- the callbacks' times: a histogram's percentile, to within its step ------------------------
+    {
+        hk::CallTimes t;
+        for (int i = 0; i < 990; i++) t.add(2000);          // 2 us
+        for (int i = 0; i < 10; i++) t.add(5e6);            // 5 ms
+        const double p99 = t.percentile_ns(0.99), p999 = t.percentile_ns(0.999);
+        check(t.calls == 1000 && t.max_ns == 5e6 && std::abs(t.mean_ns() - (990 * 2000.0 + 10 * 5e6) / 1000) < 1e-6, "calls, longest, mean");
+        check(p99 >= 2000 && p99 < 2000 * 1.19 + 1, "p99: the 2 us bucket's end (" + std::to_string(p99) + " ns)");
+        check(p999 >= 5e6 * 0.84 && p999 <= 5e6, "p99.9: the 5 ms calls, never past the longest (" + std::to_string(p999) + " ns)");
+        hk::CallTimes z;
+        z.add(10);
+        check(z.percentile_ns(0.99) <= 1000 && hk::CallTimes::bucket(1e12) == hk::CallTimes::NB - 1, "under 1 us; past the last bucket");
+    }
+
+    // ---- a hook function's times by its name, two [[hook]]s calling it one line --------------------
+    e = load({mod("hook-times", "requires = [\"script\", \"hook\"]\nscript = \"mod.lua\"\n[[hook]]\nat = 0x1000\ncall = \"h\"\n"
+                                "[[hook]]\nat = 0x1040\ncall = \"h\"\n",
+                  "n = 0\nfunction h(regs) n = n + 1 end\n")});
+    {
+        uint32_t r[8] = {};
+        for (int i = 0; i < 5; i++) g_machine.reach(0x1000, r), g_machine.reach(0x1040, r);
+        std::string times;
+        for (const std::string &t : hk::modscript::report_lines()) times += t + "\n";
+        check(e.empty() && has(times, "script time: hook h (2 [[hook]]s): 10 calls"), "a hook function's times: one line for its two [[hook]]s");
+    }
+
+    // ---- a text drawn again as it was: the same pixels, shared; another text, another key ----------
+    e = load({mod("texts", "requires = [\"script\", \"draw\"]\nscript = \"mod.lua\"\n",
+                  "function draw_window(w) w:text(0, 0, 'SAME', 0xffffff) w:text(0, 8, 'N ' .. hk.frame(), 0xffffff) "
+                  "w:rect(0, 0, 4, 4, 0xff0000) end\n")});
+    {
+        hk::modscript::set_view(0, 0, 40, 20, 80, 20);
+        frames(1);
+        const std::vector<hk::modscript::Piece> a = hk::modscript::window_pieces();
+        frames(1);
+        const std::vector<hk::modscript::Piece> &b = hk::modscript::window_pieces();
+        check(e.empty() && a.size() == 3 && b.size() == 3, "three pieces a frame");
+        if (a.size() == 3 && b.size() == 3) {
+            check(a[0].px == b[0].px && a[0].key == b[0].key && a[0].key, "the same text the next frame: its pixels shared, its key the same");
+            check(a[1].key != b[1].key && a[1].px != b[1].px, "a text that changed: another key, its own pixels");
+            check(a[2].key == b[2].key && *a[2].px == *b[2].px, "a rectangle: the same key for the same colour");
+            check(hk::host::picture::piece_unchanged(a[0].px, a[0].w, a[0].h, b[0].px, b[0].w, b[0].h),
+                  "a kept texture: the same pixels shown as they are");
+            auto copy = std::make_shared<const std::vector<uint32_t>>(*a[0].px);
+            check(hk::host::picture::piece_unchanged(a[0].px, a[0].w, a[0].h, copy, a[0].w, a[0].h), "... equal pixels not shared too");
+            check(!hk::host::picture::piece_unchanged(a[1].px, a[1].w, a[1].h, b[1].px, b[1].w, b[1].h) || *a[1].px == *b[1].px,
+                  "... other pixels sent");
+            check(!hk::host::picture::piece_unchanged(nullptr, 0, 0, b[0].px, b[0].w, b[0].h), "... none yet: sent");
+        }
+    }
 
     // ---- the sample, twice ----------------------------------------------------------------------
     if (argc > 2) {

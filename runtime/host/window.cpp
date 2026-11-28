@@ -1162,10 +1162,35 @@ static void place_warp(const warp::Panel &p, int win_w, int win_h, int &x, int &
     place_middle(p.w, p.h, p.scale, win_w, win_h, x, y, dw, dh);
 }
 
+// The window's work by part (prof::ticks, run-long), for the slow-frame lines and the exit report:
+// what the CPU spent issuing it (OpenGL's own work may come later, in a flush or the swap: those are
+// timed where they are; no glFinish is added to time anything)
+struct WinParts {
+    uint64_t picture = 0;                       // picture::draw: the picture mode's drawing
+    uint64_t mods = 0, pieces = 0, sent = 0;    // the mods' window layer: its pieces drawn, of them their pixels sent
+    uint64_t own = 0;                           // HIRAKU's own boxes over the picture
+    uint64_t flush = 0;                         // glFlush before the wait for the commit time
+    uint64_t pictures = 0;                      // pictures drawn (the frame's, in-between ones, the beam's)
+};
+static WinParts g_wp;
+struct PartTime {   // a part's time, into one of g_wp's
+    uint64_t &into, t0 = prof::ticks();
+    explicit PartTime(uint64_t &v) : into(v) {}
+    ~PartTime() { into += prof::ticks() - t0; }
+};
+
 // The overlays over a picture in the GL window: the banner (host/notice.h) and the lights
 static void draw_overlays(int ww, int wh) {
-    // mods' scripts' window layer (host/modscript.h), under HIRAKU's own boxes
-    for (const modscript::Piece &p : modscript::window_pieces()) picture::overlay(p.argb.data(), p.w, p.h, p.x, p.y, p.dw, p.dh, 1.0f, ww, wh);
+    // mods' scripts' window layer (host/modscript.h), under HIRAKU's own boxes: each piece's texture
+    // kept while its pixels are the same (picture::overlay_piece)
+    {
+        PartTime t(g_wp.mods);
+        for (const modscript::Piece &p : modscript::window_pieces()) {
+            g_wp.pieces++;
+            g_wp.sent += picture::overlay_piece(p.key, p.px, p.w, p.h, p.x, p.y, p.dw, p.dh, ww, wh);
+        }
+    }
+    PartTime own(g_wp.own);
     if (warp::Panel p; warp::panel(p)) {   // the fast start-up's box (host/warp.h): in the middle
         int px, py, pw, ph;
         place_warp(p, ww, wh, px, py, pw, ph);
@@ -1321,7 +1346,18 @@ static struct StatsFrame {
     uint64_t burst_n = 0;                 // pacing::last_burst().n as the frame started
     float own_late_ms = -1;               // the frame's own burst, after its time (-1: not on the grid)
     breaks::Path own_path;                // ... and the picture path before it (the frame before's)
+    WinParts wp;                          // g_wp at the frame's start
+    modscript::Stats ms;                  // the scripts' at the frame's start
+    uint64_t handover = 0;                // Windows: dxgi::handover_ticks() at the frame's start
 } g_sf;
+// the run's handing over to DXGI (prof::ticks; 0 elsewhere)
+static uint64_t handover_ticks() {
+#ifdef _WIN32
+    return dxgi::handover_ticks();
+#else
+    return 0;
+#endif
+}
 breaks::Summary g_break_kinds;            // every break of the run, by class (the exit report)
 
 static void stats_frame() {
@@ -1371,6 +1407,17 @@ static void stats_frame() {
             f.swap_ms = (float)((double)g_sf.swap_ticks * ms);
             for (int k = 0; k < pacing::NWAIT; k++) f.wait_ms[k] = (float)((double)(pacing::waited_by()[k] - g_sf.wait_by[k]) * ms);
             f.own_late_ms = g_sf.own_late_ms, f.next_late_ms = next_late, f.path = path;
+            {   // the window's work by part, and the scripts'
+                const WinParts &a = g_sf.wp, &b = g_wp;
+                const modscript::Stats m = modscript::stats();
+                f.picture_ms = (float)((double)(b.picture - a.picture) * ms), f.pictures = (int)(b.pictures - a.pictures);
+                f.mods_ms = (float)((double)(b.mods - a.mods) * ms), f.pieces = (int)(b.pieces - a.pieces), f.sent = (int)(b.sent - a.sent);
+                f.own_ms = (float)((double)(b.own - a.own) * ms), f.flush_ms = (float)((double)(b.flush - a.flush) * ms);
+                f.compose_ms = (float)((double)(m.compose_ticks - g_sf.ms.compose_ticks) * ms);
+                f.composed = (int)(m.compose_n - g_sf.ms.compose_n);
+                f.scripts_ms = (float)((double)(m.script_ticks - g_sf.ms.script_ticks) * ms);
+                f.handover_ms = (float)((double)(handover_ticks() - g_sf.handover) * ms);
+            }
             const double frames_ms = 1000.0 / (g_rate * g_ratio);
             f.queue_low_ms = g_sf.low_frames >= 0 ? (float)(g_sf.low_frames * frames_ms) : -1.0f;
             f.target_ms = (float)(g_target_frames * 1000.0 / g_rate), f.device_ms = (float)(g_device_frames * 1000.0 / g_rate);
@@ -1403,9 +1450,11 @@ static void stats_frame() {
     g_sf.swap_ticks = 0, g_sf.low_frames = -1;
     std::copy(pacing::waited_by(), pacing::waited_by() + pacing::NWAIT, g_sf.wait_by);
     g_sf.own_late_ms = next_late, g_sf.own_path = path;
+    g_sf.wp = g_wp, g_sf.ms = modscript::stats(), g_sf.handover = handover_ticks();
 }
 
-static void swap_time(uint64_t ticks) { g_sf.swap_ticks += ticks; }
+static uint64_t g_swap_all = 0, g_frames_shown_parts = 0;   // the run's swaps (prof::ticks), and the frames shown (show_frame)
+static void swap_time(uint64_t ticks) { g_sf.swap_ticks += ticks, g_swap_all += ticks; }
 
 struct DrawTime {   // the window's own work, for the slow-frame lines (every way out of where it stands)
     uint64_t t0 = prof::ticks(), w0 = prof::g_wait_ticks;
@@ -1421,7 +1470,10 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
 // before_work: the core hands its picture over at the end of vertical blank (its present hook), with
 // the frame's work and sound still to come; else at the frame's end (window_frame)
 static void present(const uint32_t *rgb, int w, int h, double vsec, bool before_work) {
-    rgb = modscript::compose_frame(rgb, w, h);   // mods' scripts' game layer, on the window's copy (host/modscript.h)
+    {   // mods' scripts' game layer, on the window's copy (host/modscript.h): the window's work
+        DrawTime draw_time;
+        rgb = modscript::compose_frame(rgb, w, h);
+    }
     // the sound paces this frame and is still to come: the picture after it (g_kept)
     if (before_work && g_after_sound && g_frame_paced && !g_fast && g_audio && core().picture_after_sound()) {
         g_kept.rgb.assign(rgb, rgb + (size_t)w * h);
@@ -1602,8 +1654,15 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
         // the game's frame number: the shaders' FrameCount, and what makes the in-between pictures
         // below refreshes of this frame for them (picture.h)
         const uint64_t number = g_showing ? g_showing->number : core().frame_count();
-        picture::Mode shown = picture::draw(first, first == rgb ? w : fw, first == rgb ? h : fh, (ww - vw) / 2, (wh - vh) / 2,
-                                            vw, vh, ww, wh, g_mode, 0, number, beam ? pacing::phase(0) : -1, beam_fph);
+        picture::pieces_frame();   // (the mods' pieces' textures not drawn for two frames let go)
+        g_frames_shown_parts++;
+        picture::Mode shown;
+        {
+            PartTime t(g_wp.picture);
+            g_wp.pictures++;
+            shown = picture::draw(first, first == rgb ? w : fw, first == rgb ? h : fh, (ww - vw) / 2, (wh - vh) / 2, vw, vh, ww, wh,
+                                  g_mode, 0, number, beam ? pacing::phase(0) : -1, beam_fph);
+        }
         draw_overlays(ww, wh);
         picture::after_overlays(ww, wh, number);
         // (Windows: the picture handed to the swap chain's own thread for its commit time, where it
@@ -1611,13 +1670,19 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
         int64_t queued_for = 0;
         bool queued = false;
         if (sync) {
-            if (g_glFlush) g_glFlush();   // the GPU draws while we wait for the commit time
+            if (g_glFlush) {   // the GPU draws while we wait for the commit time
+                PartTime t(g_wp.flush);
+                g_glFlush();
+            }
             if (!(queued = pacing::commit_queued(&queued_for))) {
                 pacing::wait_commit();
                 pacing::commit();
             }
         } else if (g_frame_paced && !g_fast) {
-            if (g_glFlush) g_glFlush();
+            if (g_glFlush) {
+                PartTime t(g_wp.flush);
+                g_glFlush();
+            }
             g_frame_budget.hold(g_frame_start_ns);
         }
         if (!sync) pacing::observe();
@@ -1641,7 +1706,11 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
         if (sync) pacing::committed(!fill);
         for (int i = 1; fill && i < k; i++) {
             if (beam) {   // the same frame, the beam further down
-                picture::draw(rgb, w, h, (ww - vw) / 2, (wh - vh) / 2, vw, vh, ww, wh, g_mode, 0, number, pacing::phase(i), beam_fph);
+                {
+                    PartTime t(g_wp.picture);
+                    g_wp.pictures++;
+                    picture::draw(rgb, w, h, (ww - vw) / 2, (wh - vh) / 2, vw, vh, ww, wh, g_mode, 0, number, pacing::phase(i), beam_fph);
+                }
                 draw_overlays(ww, wh);
                 if (!pacing::commit_extra(i)) swap_window(true, true);
                 continue;
@@ -1649,7 +1718,11 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
             if (i > 1) bw = w, bh = h, between = between_picture(i, bw, bh);
             if (between) g_in_between++;
             else between = rgb, bw = w, bh = h;
-            picture::draw(between, bw, bh, (ww - vw) / 2, (wh - vh) / 2, vw, vh, ww, wh, g_mode, 0, number);
+            {
+                PartTime t(g_wp.picture);
+                g_wp.pictures++;
+                picture::draw(between, bw, bh, (ww - vw) / 2, (wh - vh) / 2, vw, vh, ww, wh, g_mode, 0, number);
+            }
             draw_overlays(ww, wh);
             if (!pacing::commit_extra(i)) swap_window(true, true);
         }
@@ -2382,6 +2455,27 @@ std::string audio_describe() {
 #ifdef _WIN32
     if (std::string cs = cpu_speed_describe(); !cs.empty()) out += "\n" + cs;
 #endif
+    if (g_wp.pictures) {   // the window's work by part (WinParts), a frame shown on average
+        const double n = (double)std::max<uint64_t>(1, g_frames_shown_parts), t = prof::ns_per_tick() / 1e6;
+        const modscript::Stats m = modscript::stats();
+        snprintf(b, sizeof b, "\nvideo: the window's work a frame shown, by part (the CPU's time issuing it, over %llu frames): the picture "
+                 "%.2f ms (%.2f pictures), HIRAKU's boxes %.2f ms, the flush %.2f ms, the swaps %.2f ms",
+                 (unsigned long long)g_frames_shown_parts, (double)g_wp.picture * t / n, (double)g_wp.pictures / n, (double)g_wp.own * t / n,
+                 (double)g_wp.flush * t / n, (double)g_swap_all * t / n);
+        out += b;
+        if (const uint64_t h = handover_ticks(); h) {
+            snprintf(b, sizeof b, ", handed to DXGI %.2f ms", (double)h * t / n);
+            out += b;
+        }
+        if (g_wp.pieces || m.compose_n) {
+            snprintf(b, sizeof b, "; mods' window layer %.2f ms (%.1f pieces, %.1f of them sent; %.1f us a piece), their game layer %.2f ms "
+                     "(%.2f pictures composed, %.2f ms each)",
+                     (double)g_wp.mods * t / n, (double)g_wp.pieces / n, (double)g_wp.sent / n,
+                     g_wp.pieces ? (double)g_wp.mods * t * 1000.0 / (double)g_wp.pieces : 0.0, (double)m.compose_ticks * t / n,
+                     (double)m.compose_n / n, m.compose_n ? (double)m.compose_ticks * t / (double)m.compose_n : 0.0);
+            out += b;
+        }
+    }
     if (g_smooth_motion && !g_beam) out += "\nvideo: smooth motion: " + std::to_string(g_in_between) + " in-between pictures shown";
     if (g_smooth_motion && !g_beam && smoothgate::state().has)
         out += "\nvideo: smooth motion in songs: asked for on " + std::to_string(g_smooth_open) + " of " + std::to_string(g_smooth_frames) +

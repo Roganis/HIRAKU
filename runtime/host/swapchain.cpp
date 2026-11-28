@@ -250,8 +250,16 @@ void name(Slot &s) {
     gl.GenFramebuffers(1, &s.fbo);
 }
 
-// OpenGL's picture (fbo(): its rows bottom up) into a shared texture top down, as Direct3D's are
+// OpenGL's picture (fbo(): its rows bottom up) into a shared texture top down, as Direct3D's are;
+// its time (the lock, the copy, the unlock that has OpenGL's drawing done before Direct3D reads it)
+// counted for the window's account (handover_ticks)
+uint64_t g_handover_ticks = 0, n_handovers = 0;
+struct HandoverTime {
+    uint64_t t0 = prof::ticks();
+    ~HandoverTime() { g_handover_ticks += prof::ticks() - t0, n_handovers++; }
+};
 void copy_out(Slot &s) {
+    HandoverTime timed;
     gl.DXLockObjects(g_interop, 1, &s.object);
     gl.BindFramebuffer(GL_READ_FRAMEBUFFER, g_fbo);
     gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, s.fbo);
@@ -645,6 +653,7 @@ bool present(bool in_turn, bool extra) {
 }
 
 bool queues() { return g_on && g_queues; }
+uint64_t handover_ticks() { return g_handover_ticks; }
 
 bool queue(int64_t at_ns, uint32_t ticket) {
     if (!queues()) return false;
@@ -732,6 +741,11 @@ std::string describe() {
                  "(the window covered or minimized), %llu as they spoke of a vblank before the latest or 4 were left out in a row; "
                  "%llu not taken (the window occluded)",
                  (unsigned long long)n_unseen, (unsigned long long)n_behind, (unsigned long long)n_occluded);
+        out += b;
+    }
+    if (n_handovers) {
+        snprintf(b, sizeof b, "; OpenGL's pictures handed over to Direct3D in %.3f ms each on average (%llu)",
+                 (double)g_handover_ticks * prof::ns_per_tick() / 1e6 / (double)n_handovers, (unsigned long long)n_handovers);
         out += b;
     }
     if (n_present_waits)   // (the frame's next start waits with it; not counted as its work)

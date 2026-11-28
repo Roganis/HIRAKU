@@ -23,6 +23,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,20 @@ void set_window_fbo(unsigned fbo);
 // After draw: an ARGB picture (w x h, with its own alpha, times `alpha`) blended over the window,
 // drawn at (x, y, dw, dh) from the top left, its pixels sharp (host/notice.h's banner)
 void overlay(const uint32_t *argb, int w, int h, int x, int y, int dw, int dh, float alpha, int win_w, int win_h);
+// ... a mod's piece (host/modscript.h Piece: its key, its pixels w x h), alpha 1: its texture kept
+// while the same pixels come again (the key, then the pixels themselves, compared), sent only when
+// they change (key 0: sent each time). true when its pixels were sent. pieces_frame() once a game
+// frame: textures not used in the last two let go. HK_MOD_KEEP=0: every piece sent each time
+// ... whether a kept texture made from `kept` (kw x kh; none yet: null) shows `px` (w x h) as it is:
+// the same pixels shared, or equal ones of the same size
+inline bool piece_unchanged(const std::shared_ptr<const std::vector<uint32_t>> &kept, int kw, int kh,
+                            const std::shared_ptr<const std::vector<uint32_t>> &px, int w, int h) {
+    return kept && px && kw == w && kh == h && (kept == px || *kept == *px);
+}
+bool overlay_piece(uint64_t key, const std::shared_ptr<const std::vector<uint32_t>> &px, int w, int h, int x, int y, int dw, int dh,
+                   int win_w, int win_h);
+void pieces_frame();
+size_t pieces_kept();
 void after_overlays(int win_w, int win_h, uint64_t frame);   // HK_WINDOW_SNAP, below
 void shutdown();
 

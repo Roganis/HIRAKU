@@ -654,9 +654,12 @@ int main(int argc, char **argv) {
                    between_bench, (unsigned long long)between_n,
                    (double)between_ticks * prof::ns_per_tick() / 1e6 / (double)between_n,
                    (double)between_max * prof::ns_per_tick() / 1e6, (unsigned long long)between_hash);
+        if (const modscript::Stats m = modscript::stats(); between_bench && m.compose_n)
+            printf("mods' game layer (HK_BETWEEN_BENCH): %llu pictures composed, mean %.3f ms each\n", (unsigned long long)m.compose_n,
+                   (double)m.compose_ticks * prof::ns_per_tick() / 1e6 / (double)m.compose_n);
         if (const hk::smoothgate::State &g = hk::smoothgate::state(); smooth_motion && g.has)
-            printf("smooth motion in songs: in-between pictures on %llu of %llu frames (the song's word changing)\n",
-                   (unsigned long long)g.open_frames, (unsigned long long)g.frames);
+            printf("smooth motion in songs: in-between pictures on %llu of %llu frames (the song's word changing); %s\n",
+                   (unsigned long long)g.open_frames, (unsigned long long)g.frames, hk::smoothgate::report().c_str());
         machine.report();
         mods::report();
         close_wav();
@@ -725,15 +728,18 @@ int main(int argc, char **argv) {
         std::string text = game_toml(), err;
         hk::smoothgate::State &g = hk::smoothgate::state();
         bool has = false;
-        if (!hk::smoothgate::parse(text, g.cond, has, err)) {
+        if (!hk::smoothgate::parse(text, g.cond, g.cond2, g.two, has, err)) {
             fprintf(stderr, "games/%s/%s\n", game.c_str(), err.c_str());
             return 2;
         }
         g.has = has && smooth_where == "songs";
         g.big_endian = machine.mod_big_endian();   // (while_equal's value in the machine's own order)
+        g.say = [](const char *line) { printf("%s\n", line); };   // (its openings and closings: the first 40)
+        char second[40] = "";   // (or_changing: the second word)
+        if (g.two) snprintf(second, sizeof second, " or the one at 0x%08x", g.cond2.address);
         if (g.has)
-            printf("smooth motion: in songs only (while the word at 0x%08x changes, games/%s/game.toml [smooth]); the "
-                   "other screens each frame held for its refreshes\n", g.cond.address, game.c_str());
+            printf("smooth motion: in songs only (while the word at 0x%08x%s changes, games/%s/game.toml [smooth]); the "
+                   "other screens each frame held for its refreshes\n", g.cond.address, second, game.c_str());
         else
             printf("smooth motion: everywhere (%s)\n", smooth_where == "songs" ? "this game has no song condition yet" : "asked for");
     }
@@ -974,11 +980,15 @@ int main(int argc, char **argv) {
             if (b) {
                 between_n++, between_ticks += dt, between_max = std::max(between_max, dt);
                 between_hash = hash_words(between_hash, b, (size_t)bw * bh);
+                if (modscript::any()) modscript::compose_between(b, bw, bh);   // (mods' game layer over it, as the window would: timed there)
             }
         }
     };
     const bool between_at_frame =
-        between_bench && !window_scale && !machine.set_present_hook([&](const uint32_t *, int w, int h) { between_draw(w, h); });
+        between_bench && !window_scale && !machine.set_present_hook([&](const uint32_t *px, int w, int h) {
+            if (modscript::any()) modscript::compose_frame(px, w, h);
+            between_draw(w, h);
+        });
 #ifdef HK_WITH_SDL
     // the frame hook's picture, when nothing below reads it (the window shows the present hook's):
     // the core needn't compose it
@@ -1019,7 +1029,7 @@ int main(int argc, char **argv) {
         if (window_scale) mods::display_rate(host::pacing::refresh_hz());
 #endif
         mods::frame();
-        if (smooth_motion) hk::smoothgate::frame([&](uint32_t a) { return machine.mem(a, 4); }, machine.frame_repeated());
+        if (smooth_motion) hk::smoothgate::frame([&](uint32_t a) { return machine.mem(a, 4); }, machine.frame_repeated(), f);
         macro::frame(f);
         if (!script_path.empty()) {
             bool keep = script::frame(f, [&]() {
@@ -1036,7 +1046,8 @@ int main(int argc, char **argv) {
             }
         }
         // mods' scripts (host/modscript.h): the controls given, on_frame, their drawing where there's a window
-        if (modscript::any()) modscript::frame(f, w, h, window_scale != 0);
+        // (HK_BETWEEN_BENCH: the game layer drawn and composed without a window, for its cost)
+        if (modscript::any()) modscript::frame(f, w, h, window_scale != 0 || between_bench);
         // the lamps the frame just emulated lit, out now: before the wait for the frame's time below
         // (most of a frame, on a PC that keeps up), not after it. The controls are read after it.
 #ifdef HK_WITH_SDL

@@ -489,7 +489,53 @@ mod nothing changes; with a script, its callbacks run on the machine's thread, b
 (and before its hooked instructions), so two runs with the same input script give the same digests.
 
 At exit the log has a line for each script: its calls, the most instructions one took, its memory
-at most, and why it stopped if it did.
+at most, and why it stopped if it did. Under it, a line for each kind of callback the script has
+(`on_frame`, `on_input`, `draw_game`, `draw_window`) and for each hook function (by its name: two
+`[[hook]]`s calling one function are one line), each with its calls, its time in all, the mean,
+the 99th percentile (to within a step of about a fifth: "p99 under 4.8 us") and the longest call,
+and the memory its Lua asked for; then the collector's line and the script's time a frame:
+
+```
+mods: Timing panel: script time: on_frame: 5203 calls, 10.8 ms in all (mean 2.1 us, p99 under 4.8 us, longest 24.3 us), 0 KB asked for
+mods: Timing panel: script time: draw_window: 5202 calls, 107.8 ms in all (mean 20.7 us, p99 under 90.5 us, longest 319.4 us), 2.8 MB asked for
+mods: Timing panel: script time: hook on_judge (2 [[hook]]s): 310260 calls, 117.0 ms in all (mean 0.4 us, p99 under 1.0 us, longest 49.0 us), 26 KB asked for
+mods: Timing panel: script time: the collector ran inside the callbacks as they asked for memory, its time in theirs (3.0 MB asked for in all; HK_MOD_GC=frame times it apart)
+mods: Timing panel: script time: 290.5 ms in all, 0.056 ms a frame over 5203 frames
+```
+
+A callback that takes 1 ms or more has a line as it happens ("mods: Timing panel: a slow callback:
+draw_window took 1.42 ms (frame 5123)"), the first 20 of them, then a count at exit. The times are
+the PC's, taken around each call (a few nanoseconds' cost); a script never sees them, and they
+change nothing it does.
+
+Lua's collector runs inside the callbacks, as they ask for memory, so its time is in theirs. With
+`HK_MOD_GC=frame` (a test switch) each script's collector is stopped and run instead as a step after
+each frame's callbacks, as much as their allocations owe, and its time is a line of its own
+("the collector (HK_MOD_GC=frame: a step after each frame's callbacks): 10703 steps, 142.3 ms in
+all ..."). That moves when finalizers (`__gc`) run (still at the same points every run); a script
+over 32 MB is still stopped (Lua's own full collection is tried first).
+
+The window's slow-frame lines say where its time went, and the mods' scripts' part of the machine's
+(below, "What a script costs").
+
+**What a script costs.** The callbacks themselves are cheap: a panel of 30 rows and a timing mod's
+hooks (some 280 calls a frame) measured 0.05-0.07 ms a frame. What costs is drawing in the window:
+each piece of the window layer (a rectangle, a box's side, a text) is a picture of its own on the
+graphics card. HIRAKU keeps each one's texture while its pixels stay the same (the same text, colour
+and scale as the frame before: its pixels aren't even made again), so a panel drawn the same frame
+after frame costs a draw a piece, and only the rows that changed are sent; a script needn't keep its
+own list for that. `HK_MOD_KEEP=0` (a test switch) sends every piece each time, as before. The
+game layer is laid over a copy of the game's picture on the CPU, once for the frame and once for
+each in-between picture (`--smooth-motion`): a few hundredths of a millisecond each for a few texts.
+
+The window's slow-frame lines name its parts when there's something to say: "; of the window's
+work: the picture 0.4 ms (1 drawn), mods' game layer 0.1 ms (2 pictures), mods' window layer 6.1 ms
+(74 pieces, 74 sent), HIRAKU's boxes 0.1 ms, the flush 0.2 ms, handed to DXGI 1.0 ms; of the
+machine's, mods' scripts 0.1 ms". At exit, "video: the window's work a frame shown, by part" gives
+the same parts as means, with the mods' window layer's time a piece. These are the CPU's time issuing
+the work: what the graphics card does later shows in the flush, the swaps, the hand-over to DXGI
+(Windows: OpenGL's picture copied to Direct3D's) and the GPU's own time ("picture: ...: GPU x ms per
+frame"); nothing is made to wait just to time it.
 
 Not there yet (later versions of the API): hooks on the other cores (DJ Main, System 573, Twinkle,
 the Konami Python and PC games), pictures and sounds from a mod's files, files chosen again while

@@ -73,7 +73,14 @@ struct Frame {
     float short_queued_ms = -1, short_wanted_ms = -1;   // a break: queued when the device found it short, and what it asked for
     float target_ms = 0, device_ms = 0;     // the queue's target then, the device's buffer
     int kind = -1, cause = -1;              // a break: its class (breaks::Class), and a late burst's cause (breaks::Cause)
+    // the window's work by part (host/window.cpp): the picture mode's drawing (pictures drawn), the
+    // mods' game layer composed (pictures), their window layer (pieces, of them sent), HIRAKU's own
+    // boxes, the flush, the picture handed to DXGI (Windows); and the mods' scripts' time (the machine's)
+    float picture_ms = 0, compose_ms = 0, mods_ms = 0, own_ms = 0, flush_ms = 0, handover_ms = 0, scripts_ms = 0;
+    int pictures = 0, composed = 0, pieces = 0, sent = 0;
 };
+// ... those parts as the slow-frame line says them ("; of the window's work: ..."), "" when none
+std::string window_parts(const Frame &f);
 void frame(const Frame &f);
 void gap();   // the frames aren't at the game's pace now (fast-forward): none counted, the next starts afresh
 

@@ -15,6 +15,8 @@
 #include <sstream>
 #include <unordered_map>
 
+#include "core/prof.h"
+#include "host/calltimes.h"
 #include "host/mods.h"
 #include "shell/core.h"
 
@@ -30,6 +32,19 @@ namespace {
 constexpr int kStep = 1000;              // the count hook's step (instructions)
 constexpr size_t kPieces = 4096;         // pieces a layer may have a frame
 constexpr size_t kPiecePixels = 1u << 22;   // a text's or a line's picture, at most
+constexpr double kSlowMs = 1.0;          // a callback this long has a line in the log ("a slow callback")
+constexpr int kSlowLines = 20;           // ... the first so many, then a count at exit
+
+// What a kind of callback took (on_frame, ..., a hook's function): its times, and the bytes its Lua
+// asked for (the collector's work follows them)
+struct Timed {
+    std::string name;   // "on_frame", or the hook's function's name
+    CallTimes t;
+    uint64_t bytes = 0;
+    uint32_t places = 0;   // a hook function's: the [[hook]]s that call it
+};
+enum Kind { ON_FRAME, ON_INPUT, DRAW_GAME, DRAW_WINDOW, NKIND };
+const char *const KIND_NAMES[NKIND] = {"on_frame", "on_input", "draw_game", "draw_window"};
 
 struct Script {
     std::string mod, folder, file, chunk;   // chunk: the file's name in messages (folder/mod.lua)
@@ -49,6 +64,14 @@ struct Script {
     uint64_t calls = 0;
     int64_t most = 0;                // the most instructions one callback took
     std::string stopped;             // why the script was stopped
+    // the callbacks' times (CallTimes: prof::ticks() around each call; never seen by the script)
+    Timed kinds[NKIND];
+    std::vector<Timed> hooks;                           // each hook function's, by its name
+    std::vector<std::pair<int, size_t>> hook_refs;      // a hook's reference: its place in hooks
+    uint64_t asked = 0;              // bytes its Lua asked for, run-long (alloc)
+    CallTimes gc;                    // HK_MOD_GC=frame: the collector's step after each frame's callbacks
+    uint64_t gc_asked = 0;           // ... asked at the last step
+    bool refused = false;            // HK_MOD_GC=frame: the cap refused the last allocation (Lua collects and asks again)
     bool closing = false;            // its state being closed: hk does nothing (finalizers, __gc)
 
     Script() = default;
@@ -63,6 +86,26 @@ std::function<void(const std::vector<std::string> &)> g_notice;
 std::vector<Piece> g_game, g_window;
 int g_view[6] = {0, 0, 0, 0, 0, 0};   // x, y, w, h, ww, wh
 std::vector<uint32_t> g_frame_copy, g_between_copy;
+uint64_t g_compose_n = 0, g_compose_ticks = 0;   // game-layer pictures composed, and their time (prof::ticks)
+
+// Texts drawn, kept as pictures while they are drawn again frame after frame (a panel's rows): the
+// same text, colour and scale is the same picture, made once (and the same pixels for the window's
+// kept textures, host/window.cpp). Those not drawn this frame or the last are let go
+uint64_t fnv(uint64_t h, const void *p, size_t n) {
+    const auto *b = static_cast<const uint8_t *>(p);
+    for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 0x100000001b3ull;
+    return h;
+}
+constexpr uint64_t kFnv = 0xcbf29ce484222325ull;
+struct KeptText {
+    std::string glyphs;
+    uint32_t colour = 0;
+    int scale = 0;
+    std::shared_ptr<const std::vector<uint32_t>> px;
+    uint64_t used = 0;   // the frame (g_gen) it was last drawn in
+};
+std::unordered_map<uint64_t, KeptText> g_texts;
+uint64_t g_gen = 0;
 
 // on_input: the controls given since the last frame, each an edge
 struct Event {
@@ -75,6 +118,26 @@ std::vector<Event> g_events;
 std::unordered_map<std::string, bool> g_down;   // each control's last state
 bool g_wants_input = false;                     // a script has on_input (set at load)
 uint64_t g_dropped = 0;
+
+// The callbacks' time, all scripts (the window's slow-frame lines: host/window.cpp), and the slow ones
+uint64_t g_ticks = 0;
+uint64_t g_slow_more = 0;
+int g_slow_said = 0;
+// HK_MOD_GC=frame: each script's collector stopped, and run a step after each frame's callbacks (timed,
+// on the work its allocations owe, as it would have run inside them): what the collector costs, said
+// apart from the callbacks' own time. Changes when finalizers (__gc) run (still at the same points every
+// run); otherwise the collector runs inside the callbacks as Lua has it, its time in theirs
+const bool g_gc_frame = [] {
+    const char *e = getenv("HK_MOD_GC");
+    return e && strcmp(e, "frame") == 0;
+}();
+// prof::ticks() to ns, measured again now and then (ns_per_tick reads the clock each time)
+double tick_ns() {
+    static double r = 0;
+    static unsigned n = 0;
+    if ((n++ & 4095) == 0) r = prof::ns_per_tick();
+    return r;
+}
 
 Script &of(lua_State *L) { return **static_cast<Script **>(lua_getextraspace(L)); }
 // ... for hk's functions: an error while the state is being closed (a __gc finalizer then: at exit
@@ -94,13 +157,18 @@ void *alloc(void *ud, void *ptr, size_t osize, size_t nsize) {
         return nullptr;
     }
     if (nsize > old && s.used - old + nsize > kMemory) {
-        s.over_memory = true;
+        // (HK_MOD_GC=frame: the collector stopped, so Lua's own full collection on a refusal, and its
+        // second asking, decide: over only when that's refused too)
+        if (!g_gc_frame || s.refused) s.over_memory = true;
+        s.refused = true;
         return nullptr;
     }
     void *p = realloc(ptr, nsize);
     if (p) {
         s.used = s.used - old + nsize;
         s.peak = std::max(s.peak, s.used);
+        if (nsize > old) s.asked += nsize - old;
+        s.refused = false;
     }
     return p;
 }
@@ -141,15 +209,32 @@ void stop(Script &s, const std::string &why) {
     close_state(s);
 }
 
+// A callback's time, into `t` (and a line when it is slow)
+void timed(Script &s, Timed &t, uint64_t ticks, uint64_t asked) {
+    g_ticks += ticks;
+    const double ns = (double)ticks * tick_ns();
+    t.t.add(ns);
+    t.bytes += asked;
+    if (ns >= kSlowMs * 1e6) {
+        if (g_slow_said < kSlowLines)
+            fprintf(stderr, "mods: %s: a slow callback: %s took %.2f ms (frame %llu)%s\n", s.mod.c_str(), t.name.c_str(), ns / 1e6,
+                    (unsigned long long)core().frame_count(), ++g_slow_said == kSlowLines ? "; no more of these lines, a count at exit" : "");
+        else g_slow_more++;
+    }
+}
+
 // The function on the stack with the nargs values above it, in a protected call with `budget`
-// instructions. false, with why: it failed (an error, over its budget or its memory)
-bool protected_call(Script &s, int nargs, const char *what, int64_t budget, std::string &why) {
+// instructions, its time into `t` (none: the file's first run). false, with why: it failed (an
+// error, over its budget or its memory)
+bool protected_call(Script &s, int nargs, const char *what, int64_t budget, std::string &why, Timed *t = nullptr) {
     lua_State *L = s.L;
     s.in = what;
     s.budget = s.left = budget;
     s.over_budget = s.over_memory = false;
     lua_sethook(L, count_hook, LUA_MASKCOUNT, kStep);
+    const uint64_t asked0 = s.asked, t0 = prof::ticks();
     const int status = lua_pcall(L, nargs, 0, 0);
+    if (t) timed(s, *t, prof::ticks() - t0, s.asked - asked0);
     s.calls++;
     s.most = std::max(s.most, budget - s.left);
     if (status == LUA_OK && !s.over_budget && !s.over_memory) return true;
@@ -160,9 +245,9 @@ bool protected_call(Script &s, int nargs, const char *what, int64_t budget, std:
     return false;
 }
 // ... a callback: the script stopped if it fails
-bool call(Script &s, int nargs, const char *what, int64_t budget) {
+bool call(Script &s, int nargs, const char *what, int64_t budget, Timed &t) {
     std::string why;
-    if (protected_call(s, nargs, what, budget, why)) return true;
+    if (protected_call(s, nargs, what, budget, why, &t)) return true;
     stop(s, why);
     return false;
 }
@@ -364,7 +449,8 @@ void rect_piece(std::vector<Piece> &out, int x, int y, int w, int h, uint32_t c)
     if (w <= 0 || h <= 0 || !(c >> 24)) return;
     Piece p;
     p.x = x, p.y = y, p.dw = w, p.dh = h, p.w = p.h = 1;
-    p.argb.assign(1, c);
+    p.px = std::make_shared<const std::vector<uint32_t>>(1, c);
+    p.key = fnv(fnv(kFnv, "rect", 4), &c, 4);
     out.push_back(std::move(p));
 }
 int d_rect(lua_State *L) {
@@ -404,16 +490,18 @@ int d_line(lua_State *L) {
     p.x = std::min(x0, x1), p.y = std::min(y0, y1);
     p.w = p.dw = std::abs(x1 - x0) + t, p.h = p.dh = std::abs(y1 - y0) + t;
     if ((size_t)p.w * (size_t)p.h > kPiecePixels) return luaL_error(L, "a line too long to draw");
-    p.argb.assign((size_t)p.w * p.h, 0);
+    auto px = std::make_shared<std::vector<uint32_t>>((size_t)p.w * p.h, 0);
     const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     for (int err = dx + dy;;) {   // Bresenham's, a t x t square at each point
         for (int j = 0; j < t; j++)
-            for (int i = 0; i < t; i++) p.argb[(size_t)(y0 - p.y + j) * p.w + (x0 - p.x + i)] = c;
+            for (int i = 0; i < t; i++) (*px)[(size_t)(y0 - p.y + j) * p.w + (x0 - p.x + i)] = c;
         if (x0 == x1 && y0 == y1) break;
         const int e2 = 2 * err;
         if (e2 >= dy) err += dy, x0 += sx;
         if (e2 <= dx) err += dx, y0 += sy;
     }
+    p.key = fnv(fnv(fnv(kFnv, "line", 4), &p.w, sizeof p.w), px->data(), px->size() * 4);
+    p.px = std::move(px);
     out.push_back(std::move(p));
     return 0;
 }
@@ -440,15 +528,26 @@ int d_text(lua_State *L) {
     if (g.empty() || !g_font || !(c >> 24)) return 1;
     Piece p;
     p.x = x, p.y = y, p.w = p.dw = (int)g.size() * 8 * k, p.h = p.dh = 8 * k;
-    p.argb.assign((size_t)p.w * p.h, 0);
+    p.key = fnv(fnv(fnv(fnv(kFnv, "text", 4), &c, 4), &k, sizeof k), g.data(), g.size());
+    KeptText &kept = g_texts[p.key];
+    if (kept.px && kept.glyphs == g && kept.colour == c && kept.scale == k) {   // (drawn before: the same picture)
+        kept.used = g_gen;
+        p.px = kept.px;
+        out.push_back(std::move(p));
+        return 1;
+    }
+    auto px = std::make_shared<std::vector<uint32_t>>((size_t)p.w * p.h, 0);
     for (size_t i = 0; i < g.size(); i++) {
         const uint8_t *rows = g_font[(unsigned char)g[i] - 32];
         for (int gy = 0; gy < 8; gy++)
             for (int gx = 0; gx < 8; gx++)
                 if (rows[gy] >> gx & 1)
                     for (int j = 0; j < k; j++)
-                        for (int q = 0; q < k; q++) p.argb[(size_t)(gy * k + j) * p.w + (int)i * 8 * k + gx * k + q] = c;
+                        for (int q = 0; q < k; q++) (*px)[(size_t)(gy * k + j) * p.w + (int)i * 8 * k + gx * k + q] = c;
     }
+    p.px = px;
+    if (!kept.px) kept = {g, c, k, px, g_gen};   // (another text with the same key, rarer than rare: not kept)
+    else p.key = 0;
     out.push_back(std::move(p));
     return 1;
 }
@@ -594,6 +693,7 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
     }
     auto has = [&](const char *c) { return std::find(needs.begin(), needs.end(), c) != needs.end(); };
     s.memory = has("memory");
+    for (int k = 0; k < NKIND; k++) s.kinds[k].name = KIND_NAMES[k];
     s.big = core().mod_big_endian();
     const std::vector<std::string> regs = core().mod_registers();
     for (size_t i = 0; i < regs.size(); i++) s.regs[regs[i]] = (int)i;
@@ -627,6 +727,7 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
         return -1;
     }
     if (s.on_input) g_wants_input = true;
+    if (g_gc_frame) lua_gc(L, LUA_GCSTOP), s.gc_asked = s.asked;
     std::string has_fns;
     for (auto [ref, fn] : {std::pair{s.on_frame, "on_frame"}, {s.on_input, "on_input"}, {s.draw_game, "draw_game"}, {s.draw_window, "draw_window"}})
         if (ref) has_fns += (has_fns.empty() ? "" : ", ") + std::string(fn);
@@ -637,18 +738,33 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
 
 int function_ref(int id, const std::string &name) {
     if (id < 0 || (size_t)id >= g_scripts.size() || !g_scripts[(size_t)id].L) return 0;
-    return global_function(g_scripts[(size_t)id].L, name.c_str());
+    Script &s = g_scripts[(size_t)id];
+    const int ref = global_function(s.L, name.c_str());
+    if (!ref) return 0;
+    // its times kept by the function's name (two [[hook]]s calling one function: one line)
+    size_t i = 0;
+    while (i < s.hooks.size() && s.hooks[i].name != name) i++;
+    if (i == s.hooks.size()) s.hooks.emplace_back().name = name;
+    s.hooks[i].places++;
+    s.hook_refs.emplace_back(ref, i);
+    return ref;
 }
 
 void call_hook(int id, int ref, uint32_t *regs, uint32_t at) {
     Script &s = g_scripts[(size_t)id];
     if (!s.alive) return;
     lua_State *L = s.L;
+    size_t i = 0;   // (a few hooks: a look along them)
+    while (i < s.hook_refs.size() && s.hook_refs[i].first != ref) i++;
+    if (i == s.hook_refs.size()) {   // (a reference function_ref didn't give: timed under a name of its own)
+        s.hooks.emplace_back().name = "a hook's function";
+        s.hook_refs.emplace_back(ref, s.hooks.size() - 1);
+    }
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
     lua_rawgeti(L, LUA_REGISTRYINDEX, s.regs_ref);
     lua_pushinteger(L, (lua_Integer)at);
     s.hook_regs = regs;
-    call(s, 2, "a hook's call", kHookBudget);
+    call(s, 2, "a hook's call", kHookBudget, s.hooks[s.hook_refs[i].second]);
     s.hook_regs = nullptr;
 }
 
@@ -668,6 +784,8 @@ void input(const std::string &name, int value) {
 
 bool any() { return !g_scripts.empty(); }
 
+void draw_layers(int w, int h);   // (below: draw_game and draw_window)
+
 void frame(uint64_t, int w, int h, bool draw) {
     if (g_scripts.empty()) return;
     std::vector<Event> events;
@@ -682,16 +800,39 @@ void frame(uint64_t, int w, int h, bool draw) {
             lua_pushstring(s.L, e.name.c_str());
             lua_pushboolean(s.L, e.down);
             lua_pushnumber(s.L, e.time);
-            call(s, 3, "on_input", kBudget);
+            call(s, 3, "on_input", kBudget, s.kinds[ON_INPUT]);
         }
         if (s.alive && s.on_frame) {
             lua_rawgeti(s.L, LUA_REGISTRYINDEX, s.on_frame);
-            call(s, 0, "on_frame", kBudget);
+            call(s, 0, "on_frame", kBudget, s.kinds[ON_FRAME]);
         }
     }
     g_game.clear();
     g_window.clear();
-    if (!draw) return;
+    g_gen++;
+    if (draw) draw_layers(w, h);
+    // the texts not drawn this frame or the last let go
+    for (auto it = g_texts.begin(); it != g_texts.end();) it = it->second.used + 1 < g_gen ? g_texts.erase(it) : std::next(it);
+    // HK_MOD_GC=frame: the collector's step, on what the frame's callbacks (and hooks since) asked for
+    if (g_gc_frame)
+        for (Script &s : g_scripts) {
+            if (!s.alive) continue;
+            // (whole KB of it: a step for less would be a step of its own size, more than the collector does)
+            const uint64_t owed = (s.asked - s.gc_asked) & ~(uint64_t)1023;
+            if (!owed) continue;
+            s.gc_asked += owed;
+            s.in = "the collector";   // (finalizers run in it: a budget of their own)
+            s.budget = s.left = kBudget;
+            lua_sethook(s.L, count_hook, LUA_MASKCOUNT, kStep);
+            const uint64_t t0 = prof::ticks();
+            lua_gc(s.L, LUA_GCSTEP, (int)std::min<uint64_t>(owed >> 10, 1u << 20));
+            const uint64_t dt = prof::ticks() - t0;
+            g_ticks += dt;
+            s.gc.add((double)dt * tick_ns());
+        }
+}
+
+void draw_layers(int w, int h) {
     for (Script &s : g_scripts) {
         s.drawing = true;
         if (s.alive && s.draw_game && w > 0 && h > 0) {
@@ -699,7 +840,7 @@ void frame(uint64_t, int w, int h, bool draw) {
             lua_rawgeti(s.L, LUA_REGISTRYINDEX, s.game_ref);
             set_int(s.L, "width", w);
             set_int(s.L, "height", h);
-            call(s, 1, "draw_game", kBudget);
+            call(s, 1, "draw_game", kBudget, s.kinds[DRAW_GAME]);
         }
         if (s.alive && s.draw_window && g_view[4] > 0 && g_view[5] > 0) {
             lua_rawgeti(s.L, LUA_REGISTRYINDEX, s.draw_window);
@@ -711,7 +852,7 @@ void frame(uint64_t, int w, int h, bool draw) {
             set_int(s.L, "picture_w", g_view[2]);
             set_int(s.L, "picture_h", g_view[3]);
             set_int(s.L, "unit", std::max(1, g_view[5] / 360));
-            call(s, 1, "draw_window", kBudget);
+            call(s, 1, "draw_window", kBudget, s.kinds[DRAW_WINDOW]);
         }
         s.drawing = false;
     }
@@ -720,28 +861,32 @@ void frame(uint64_t, int w, int h, bool draw) {
 void paint(const std::vector<Piece> &pieces, uint32_t *px, int cw, int ch) {
     for (const Piece &p : pieces) {
         const int x0 = std::max(0, p.x), y0 = std::max(0, p.y), x1 = std::min(cw, p.x + p.dw), y1 = std::min(ch, p.y + p.dh);
+        const uint32_t *argb = p.argb();
         if (p.w == 1 && p.h == 1) {
             for (int y = y0; y < y1; y++)
-                for (int x = x0; x < x1; x++) blend(px[(size_t)y * cw + x], p.argb[0]);
+                for (int x = x0; x < x1; x++) blend(px[(size_t)y * cw + x], argb[0]);
             continue;
         }
         for (int y = y0; y < y1; y++) {
             const int sy = (int)((int64_t)(y - p.y) * p.h / p.dh);
-            for (int x = x0; x < x1; x++) blend(px[(size_t)y * cw + x], p.argb[(size_t)sy * p.w + (size_t)((int64_t)(x - p.x) * p.w / p.dw)]);
+            for (int x = x0; x < x1; x++) blend(px[(size_t)y * cw + x], argb[(size_t)sy * p.w + (size_t)((int64_t)(x - p.x) * p.w / p.dw)]);
         }
     }
 }
 
 const uint32_t *compose(const uint32_t *rgb, int w, int h, std::vector<uint32_t> &out) {
     if (!rgb || g_game.empty() || w <= 0 || h <= 0) return rgb;
+    const uint64_t t0 = prof::ticks();
     out.assign(rgb, rgb + (size_t)w * h);
     paint(g_game, out.data(), w, h);
+    g_compose_n++, g_compose_ticks += prof::ticks() - t0;
     return out.data();
 }
 const uint32_t *compose_frame(const uint32_t *rgb, int w, int h) { return compose(rgb, w, h, g_frame_copy); }
 const uint32_t *compose_between(const uint32_t *rgb, int w, int h) { return compose(rgb, w, h, g_between_copy); }
 
 const std::vector<Piece> &window_pieces() { return g_window; }
+Stats stats() { return {g_ticks, g_compose_n, g_compose_ticks}; }
 const std::vector<Piece> &game_pieces() { return g_game; }
 
 void set_view(int x, int y, int w, int h, int ww, int wh) {
@@ -753,6 +898,61 @@ void set_notice(std::function<void(const std::vector<std::string> &)> fn) { g_no
 void notice(const std::vector<std::string> &lines) {
     if (g_notice) g_notice(lines);
 }
+
+namespace {
+std::string ms_or_us(double ns) {
+    char b[32];
+    if (ns >= 1e6) snprintf(b, sizeof b, "%.2f ms", ns / 1e6);
+    else snprintf(b, sizeof b, "%.1f us", ns / 1e3);
+    return b;
+}
+std::string bytes_said(uint64_t n) {
+    char b[32];
+    if (n >= 10u << 20) snprintf(b, sizeof b, "%.0f MB", (double)n / (1 << 20));
+    else if (n >= 1u << 20) snprintf(b, sizeof b, "%.1f MB", (double)n / (1 << 20));
+    else snprintf(b, sizeof b, "%llu KB", (unsigned long long)(n >> 10));
+    return b;
+}
+// "on_frame: 5040 calls, 31.2 ms in all (mean 6.2 us, p99 under 14.0 us, longest 0.31 ms), 2.1 MB asked for"
+std::string time_line(const Timed &t) {
+    const CallTimes &c = t.t;
+    char b[320];
+    snprintf(b, sizeof b, "%llu calls, %.1f ms in all (mean %s, p99 under %s, longest %s), %s asked for", (unsigned long long)c.calls,
+             c.total_ns / 1e6, ms_or_us(c.mean_ns()).c_str(), ms_or_us(c.percentile_ns(0.99)).c_str(), ms_or_us(c.max_ns).c_str(),
+             bytes_said(t.bytes).c_str());
+    return b;
+}
+
+// A script's lines of times: each callback kind's and hook function's, the collector's, the sum
+std::vector<std::string> time_lines(const Script &s) {
+    std::vector<std::string> out;
+    double all = 0;
+    for (const Timed &t : s.kinds)
+        if (t.t.calls) out.push_back("script time: " + t.name + ": " + time_line(t)), all += t.t.total_ns;
+    for (const Timed &t : s.hooks)
+        if (t.t.calls)
+            out.push_back("script time: hook " + t.name + (t.places > 1 ? " (" + std::to_string(t.places) + " [[hook]]s)" : std::string()) +
+                          ": " + time_line(t)),
+                all += t.t.total_ns;
+    if (out.empty()) return out;
+    char b[400];
+    if (g_gc_frame && s.gc.calls) {
+        snprintf(b, sizeof b, "script time: the collector (HK_MOD_GC=frame: a step after each frame's callbacks): %llu steps, %.1f ms in all "
+                 "(mean %s, p99 under %s, longest %s)", (unsigned long long)s.gc.calls, s.gc.total_ns / 1e6, ms_or_us(s.gc.mean_ns()).c_str(),
+                 ms_or_us(s.gc.percentile_ns(0.99)).c_str(), ms_or_us(s.gc.max_ns).c_str());
+        all += s.gc.total_ns;
+    } else {
+        snprintf(b, sizeof b, "script time: the collector ran inside the callbacks as they asked for memory, its time in theirs "
+                 "(%s asked for in all; HK_MOD_GC=frame times it apart)", bytes_said(s.asked).c_str());
+    }
+    out.push_back(b);
+    const uint64_t frames = s.kinds[ON_FRAME].t.calls ? s.kinds[ON_FRAME].t.calls : core().frame_count();
+    snprintf(b, sizeof b, "script time: %.1f ms in all, %.3f ms a frame over %llu frames", all / 1e6, frames ? all / 1e6 / (double)frames : 0.0,
+             (unsigned long long)frames);
+    out.push_back(b);
+    return out;
+}
+}  // namespace
 
 std::vector<std::string> report_lines() {
     std::vector<std::string> out;
@@ -766,6 +966,7 @@ std::vector<std::string> report_lines() {
         snprintf(b, sizeof b, "script: %llu calls, the most instructions in one %s, memory at most %zu KB", (unsigned long long)s.calls, most,
                  s.peak >> 10);
         out.push_back(s.mod + ": " + b + (s.alive ? "" : "; stopped: " + s.stopped));
+        for (const std::string &l : time_lines(s)) out.push_back(s.mod + ": " + l);
     }
     return out;
 }
@@ -773,6 +974,7 @@ std::vector<std::string> report_lines() {
 void report() {
     for (const std::string &l : report_lines()) fprintf(stderr, "mods: %s\n", l.c_str());
     if (g_dropped) fprintf(stderr, "mods: %llu controls not given to on_input (over 1024 in a frame)\n", (unsigned long long)g_dropped);
+    if (g_slow_more) fprintf(stderr, "mods: %llu more slow callbacks (1 ms or more) after the first %d said\n", (unsigned long long)g_slow_more, kSlowLines);
 }
 
 std::vector<std::string> stopped() {
@@ -786,6 +988,10 @@ void clear() {
     g_scripts.clear();   // (each closes its state)
     g_game.clear();
     g_window.clear();
+    g_texts.clear();
+    g_ticks = g_slow_more = 0;
+    g_slow_said = 0;
+    g_compose_n = g_compose_ticks = 0;
     std::lock_guard<std::mutex> lock(g_input_lock);
     g_events.clear();
     g_down.clear();

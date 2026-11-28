@@ -100,14 +100,18 @@ is being played, and smooth motion is only on then:
 ```toml
 [smooth]                       # in games/<game>/game.toml
 while_changing = 0x80107f30    # the word that changes every frame while a song plays
+# or_changing = 0x...          # (optional) or while this word changes: a stage the first doesn't follow
 # while_equal = 0x...          # and (optional) while this word holds `value`
 # value = 4
 ```
 
 The condition is a mod's `[[rate]]`'s (docs/MODS.md; `runtime/shell/wordcond.h`, shared): on once
 the word has changed on two frames in a row, off after two still ones, and with `while_equal` only
-while that word holds `value`. It's read from game.toml, not a mod, so the saves' folder stays the
-game's own. Outside a song (`runtime/shell/smoothgate.h`, once a frame where the mods' patches go
+while that word holds `value`. With `or_changing`, the second word is on and off by the same rule by
+itself, and the gate is open while either is (`while_equal` gating both): a stage the first word
+doesn't follow (a practice stage, say) is still a song. A `[[rate]]` has one word. It's read from
+game.toml, not a mod, so the saves' folder stays the game's own. Outside a song
+(`runtime/shell/smoothgate.h`, once a frame where the mods' patches go
 in):
 - no in-between pictures are asked for, and each frame is held for its refreshes. How display
   pacing runs then depends on how far the game's rate is from the display's: locking the game to a
@@ -136,6 +140,20 @@ which (`smooth motion: in songs only (while the word at ... changes ...)` or `sm
 everywhere (...)`), and the exit report how many frames had it: headless `smooth motion in songs:
 in-between pictures on N of M frames`, in a window `video: smooth motion in songs: asked for on N
 of M frames shown`.
+
+The log says each time the gate opens or closes, the first 40 (an opening names the word that
+opened it, so a log tells which word a mode follows; a closing gives both), once if a word can't be
+read, and the exit line adds the openings, the closings and the frames each word changed on:
+
+```
+smooth motion in songs: opens at frame 4700 (by the word at 0x8010e9c0 = 2)
+smooth motion in songs: closes at frame 15458 (the words at 0x80107f30 = 0, 0x8010e9c0 = 125)
+smooth motion in songs: opens at frame 4455 (by the word at 0x80107f30 = 2)
+smooth motion in songs: in-between pictures on 6392 of 10704 frames (the song's word changing); opened 1 time, closed 1; the word at 0x80107f30 changed on 6382 of 10704 frames looked at (last 6382); the word at 0x8010e9c0 changed on 6140 (last 41)
+```
+
+A run where a song was played and no word changed was a stage the words don't follow, or a mod that
+holds or moves them.
 
 | Game | Word | What it is | Open in the attract's How to Play |
 |---|---|---|---|

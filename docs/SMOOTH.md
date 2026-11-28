@@ -157,7 +157,7 @@ holds or moves them.
 
 | Game | Word | What it is | Open in the attract's How to Play |
 |---|---|---|---|
-| beatmania III THE FINAL (`bm3final`) | 0x80107f30 | the stage's frame counter: 0 on the sound select, +1 a frame from the stage's title to its end, held after | yes |
+| beatmania III THE FINAL (`bm3final`) | 0x80107f30, or 0x8010e9c0 | the stage's frame counter: 0 on the sound select, +1 a frame from the stage's title to its end, held after; it stays 0 through the practice song (kobako's practice stage, or chosen as a song with a mod that lets it be), so `or_changing` adds the frame within the bar (+1 a frame through a song, the stage's play loops at 0x8003c48c and 0x8003e298 stepping it, back to 1 at each bar), which opens a few seconds later at a song's start (65 to 245 frames) and closes with the first | yes |
 | beatmania III (`bm3`) | 0x801062a8 | the frame within the bar, +1 a frame through a song, back to 1 at each bar | yes |
 | beatmania III APPEND CORE REMIX (`bm3core`) | 0x801079f0 | the same (a frame now and then without its step: one still frame, which the rule rides over) | yes |
 | beatmania III APPEND 6th MIX (`bm36th`) | 0x80108bc8 | the same (as CORE REMIX) | yes |
@@ -195,6 +195,17 @@ rankings and the title; open in the attract's How to Play, which plays a song as
 looked right in one credit and weren't: CORE REMIX's and 6th MIX's stage frame counters ran in the
 first credit's stage and not the second's, and one of beatmania III's opened for a few frames on
 the menus.
+
+THE FINAL's second word (2026-11-28): found from RAM dumps of the practice stage and a normal one (a
+word +1 a frame in both, still on the attract and the sound select), its writers read in the program
+(0x800a6774 sets it to 0, 0x800a6d74 adds 1, called once a frame by the play loops; back to 1 at each
+bar, as the RAM shows), then checked with both words through: the attract loop (20,000 frames: open only in its play
+demo, as the first word), the mode and sound selects (the preview playing), kobako (the practice
+stage: now open from 4,700, where it was shut), shikomi's four stages and their results, two credits
+with the floppy drive (results, CONTINUE, name entry, the disk's screens), a credit's end, and the
+test mode's screens (I/O, RAM check, game settings, colour check, FDD cleaning): no opening outside a
+stage or the play demo. Tsunagi wasn't reached by an input script (the mode select's cursor stops at
+shikomi in a new machine's settings) and is unchecked.
 
 The others (2026-11-21) the same way: a run through two credits with the buttons mashed (no
 fail-safe needed: pop'n music 4, 5 and the DJ Main games end the credit at the first failed stage,

@@ -28,3 +28,8 @@ extra_entries = [0x800bddc8, 0x800bd5bc]
 # smooth motion in songs only (docs/SMOOTH.md): the stage's frame counter, 0 on the sound select,
 # +1 a frame from the stage's title to its end, held after it
 while_changing = 0x80107f30
+# ... or while this one changes: the frame within the bar, +1 a frame through a song (the stage's play
+# loops at 0x8003c48c and 0x8003e298 step it), back to 1 at each bar, held after; it opens a few seconds
+# after the word above, but the practice song (as the practice stage, or chosen as a song where a mod lets it be)
+# steps it and not the word above
+or_changing = 0x8010e9c0

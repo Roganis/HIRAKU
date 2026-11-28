@@ -644,6 +644,19 @@ void frame_log_exit(void) {
 }
 void pc64_frame_log_exit(void) { if (frame_log_on()) frame_log_exit(); }
 
+void pc64_link_readback(uint32_t get_us, uint32_t copy_us) {   // display.c: the picture's read-back, by part
+    struct hk_pc_link *l = pc64_link();
+    if (!l) return;
+    l->rb_get_us = get_us, l->rb_copy_us = copy_us;
+}
+void pc64_link_pixels_writing(int begin) {   // display.c: around each write of the pixels (pixels_gen)
+    struct hk_pc_link *l = pc64_link();
+    if (!l) return;
+    if (!begin) MemoryBarrier();   // (the pixels written before it goes even)
+    l->pixels_gen = l->pixels_gen + 1;
+    if (begin) MemoryBarrier();   // (odd before the first pixel is written)
+}
+
 void pc64_link_picture(unsigned w, unsigned h) {
     pc64_patches_apply();   // (the mods' patches: each frame, as the 32-bit games' DLL)
     struct hk_pc_link *l = pc64_link();
@@ -681,6 +694,8 @@ void pc64_link_picture(unsigned w, unsigned h) {
                  HK_PC_AUDIO_RATE ? (unsigned long long)sp * 1000ull / HK_PC_AUDIO_RATE : 0ull);
     }
     const uint32_t seq = l->frame_seq;
+    LARGE_INTEGER qw;   // the wait for the go, timed for every picture (go_wait_us)
+    const int64_t tw = (fl_fhz() && QueryPerformanceCounter(&qw)) ? qw.QuadPart : 0;
     const DWORD t0g = GetTickCount();
     for (int spins = 0; l->frame_go != seq; spins++) {
         if (GetTickCount() - t0g > 250) break;
@@ -694,13 +709,17 @@ void pc64_link_picture(unsigned w, unsigned h) {
         LARGE_INTEGER q;
         if (fl_fhz() && QueryPerformanceCounter(&q)) {
             l->go_qpc = (uint32_t)q.QuadPart;   // the go seen now
+            if (tw) l->go_wait_us = (uint32_t)((q.QuadPart - tw) * 1000000 / fl_fhz());
             g_lat_go_host = l->go_host_us;
             if (pc64_game_is_iidx() && (pace_120_on() || (g_span && mon_mode() == 2))) {
                 pace_frame_120();   // the rig switch, or the span's grid in the =real mode only
             }
             if (g_span) span_tick();
         }
-    } else late = 1;
+    } else {
+        late = 1;
+        if (tw) l->go_wait_us = fl_us_since(tw);   // (gone on without it, after a quarter of a second)
+    }
     if (frame_log_on()) {
         const uint32_t wait_us = t0 ? fl_us_since(t0) : 0;
         fl_s_draw += l->drawn_us, fl_s_wait += wait_us;

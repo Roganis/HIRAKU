@@ -86,6 +86,8 @@ unsigned pc64_link_keypad(void);       // player 1's 10-key held (link.h: bits 0
 extern volatile unsigned pc64_keys_held;   // ... and HK_SCRIPT's
 uint32_t *pc64_link_pixels(void);      // where the main screen's picture goes (0x00RRGGBB)
 void pc64_link_picture(unsigned w, unsigned h);   // it's there: counted, then wait for the next frame
+void pc64_link_readback(uint32_t get_us, uint32_t copy_us);   // its read-back's two parts, before pc64_link_picture
+void pc64_link_pixels_writing(int begin);   // around a write of the pixels: pixels_gen moved on (odd while writing)
 void pc64_link_pad_read(void);   // the game read its pad: set the link's pad_read_us (first read in a frame)
 void pc64_lat_poll(unsigned pad);   // HK_PC64_LAT_LOG: the polls that see a key change (link.c)
 uint32_t pc64_lat_host_us(void);   // hiraku-pc's clock (link.c, as the go was seen)

@@ -391,6 +391,18 @@ static void put_panel(uint32_t *out) {
     if (pc64_crt_mark(at)) mark(out, at[0], at[1], at[2], at[3]);
 }
 
+// The read-back's parts, timed for every picture (hiraku-pc's exit report: pc64_link_readback)
+static int64_t rb_qpc(void) {
+    LARGE_INTEGER q;
+    return QueryPerformanceCounter(&q) ? q.QuadPart : 0;
+}
+static uint32_t rb_span_us(int64_t from, int64_t to) {
+    static int64_t fhz;
+    LARGE_INTEGER f;
+    if (!fhz && QueryPerformanceFrequency(&f)) fhz = f.QuadPart;
+    return fhz > 0 && from && to > from ? (uint32_t)((to - from) * 1000000 / fhz) : 0;
+}
+
 static int to_link_crt(IDirect3DSurface9 *bb, const D3DSURFACE_DESC *d, uint32_t *out) {
     enum { W = 640, H = 480 };
     static IDirect3DSurface9 *half, *small, *readback;
@@ -404,17 +416,21 @@ static int to_link_crt(IDirect3DSurface9 *bb, const D3DSURFACE_DESC *d, uint32_t
         pc64_log("the single-screen mode: the main screen's middle 4:3 at %ux%u to HIRAKU's window", W, H);
     }
     if (pc64_link_not_shown()) {   // counted, not read back
+        pc64_link_readback(0, 0);
         pc64_link_picture(W, H);
         return 1;
     }
     const UINT cw = d->Height * 4 / 3;
     const RECT crop = {(LONG)(d->Width - cw) / 2, 0, (LONG)(d->Width + cw) / 2, (LONG)d->Height};
     D3DLOCKED_RECT lr;
+    const int64_t q0 = rb_qpc();
     if (FAILED(rdev.StretchRect(g_dev, bb, &crop, half, NULL, D3DTEXF_LINEAR)) ||
         FAILED(rdev.StretchRect(g_dev, half, NULL, small, NULL, D3DTEXF_LINEAR)) ||
         FAILED(IDirect3DDevice9_GetRenderTargetData((IDirect3DDevice9 *)g_dev, small, readback)) ||
         FAILED(IDirect3DSurface9_LockRect(readback, &lr, NULL, D3DLOCK_READONLY)))
         return 0;
+    const int64_t q1 = rb_qpc();
+    pc64_link_pixels_writing(1);
     for (UINT y = 0; y < H; y++) {
         const uint32_t *p = (const uint32_t *)((const uint8_t *)lr.pBits + (size_t)y * lr.Pitch);
         uint32_t *o = out + (size_t)y * W;
@@ -422,6 +438,8 @@ static int to_link_crt(IDirect3DSurface9 *bb, const D3DSURFACE_DESC *d, uint32_t
     }
     IDirect3DSurface9_UnlockRect(readback);
     put_panel(out);
+    pc64_link_pixels_writing(0);
+    pc64_link_readback(rb_span_us(q0, q1), rb_span_us(q1, rb_qpc()));
     pc64_link_picture(W, H);
     return 1;
 }
@@ -442,6 +460,7 @@ static int to_link(IDirect3DSwapChain9 *s) {
     int ok = 0;
     if (readback && rw == d.Width && rh == d.Height && pc64_link_not_shown()) {   // counted, not read back
         IDirect3DSurface9_Release(bb);
+        pc64_link_readback(0, 0);
         pc64_link_picture(d.Width, d.Height);
         return 1;
     }
@@ -457,14 +476,19 @@ static int to_link(IDirect3DSwapChain9 *s) {
         LARGE_INTEGER rb0;   // HK_PC64_FRAME_LOG: the read-back (GPU surface to system memory, then
         int64_t rb_us = 0;   // the per-pixel copy into the link) takes this long
         if (getenv("HK_PC64_FRAME_LOG") && QueryPerformanceCounter(&rb0)) {} else rb0.QuadPart = 0;
+        const int64_t q0 = rb_qpc();
         if (readback && SUCCEEDED(IDirect3DDevice9_GetRenderTargetData((IDirect3DDevice9 *)g_dev, bb, readback)) &&
             SUCCEEDED(IDirect3DSurface9_LockRect(readback, &lr, NULL, D3DLOCK_READONLY))) {
+            const int64_t q1 = rb_qpc();
+            pc64_link_pixels_writing(1);
             for (UINT y = 0; y < d.Height; y++) {
                 const uint32_t *p = (const uint32_t *)((const uint8_t *)lr.pBits + (size_t)y * lr.Pitch);
                 uint32_t *o = out + (size_t)y * d.Width;
                 for (UINT x = 0; x < d.Width; x++) o[x] = p[x] & 0xffffff;
             }
+            pc64_link_pixels_writing(0);
             IDirect3DSurface9_UnlockRect(readback);
+            pc64_link_readback(rb_span_us(q0, q1), rb_span_us(q1, rb_qpc()));
             ok = 1;
         }
         if (rb0.QuadPart) {

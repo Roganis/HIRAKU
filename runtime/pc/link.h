@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define HK_PC_LINK_MAGIC 0x4b50484bu   // "HKPK"
-#define HK_PC_LINK_VERSION 16u
+#define HK_PC_LINK_VERSION 17u
 #define HK_PC_WATCHES 8u                           // [[rate]]'s words of the game's memory
 
 // The pad's bits, as Konami's ezusb.dll gives them to pop'n music (usbPadRead)
@@ -171,6 +171,17 @@ struct hk_pc_link {
     // S-VIDEO (59.94 Hz), 4 AUTO kept (HK_PC_MONITOR_CHECK=1: the game measures); + HK_PC_CHECK_DVI
     // when the game names its digital mode DVI (GOLD) rather than VGA
     volatile uint32_t monitor_check;
+    // (v17) The 64-bit loader's frame, timed for each picture it reads back (microseconds; hiraku-pc's
+    // exit report): the read-back in two parts, GetRenderTargetData and LockRect (the wait for the
+    // GPU to finish the picture and its transfer to system memory), then the copy into the pixels
+    // (both 0 for a picture not read back); and its wait for the go of this picture's frame (from
+    // the picture before handed to that go seen). drawn_us holds the read-back too: the game's own
+    // drawing is drawn_us less the two parts
+    volatile uint32_t rb_get_us, rb_copy_us, go_wait_us;
+    // (v17) The 64-bit loader moves this on as it starts writing the pixels (odd) and again when it
+    // is done (even): hiraku-pc shows the pixels where they are while the game waits for its go, and
+    // so knows whether a picture it keeps showing is still there
+    volatile uint32_t pixels_gen;
 };
 #define HK_PC_CHECK_DVI 0x100u
 

@@ -1155,6 +1155,14 @@ public:
                    "in the shell's hands %s\n",
                    ahead_ ? "drawn ahead" : "started with the shell's", stat(pad_read_).c_str(), stat(drawn_).c_str(),
                    stat(go_to_shell_).c_str());
+        // the 64-bit loader's: "drawn and read back" above in its parts, and its wait for the go
+        if (!rb_get_.empty())
+            printf("hiraku-pc: the 64-bit loader's frame (%zu pictures): from the go, the game's own drawing %s, then the read-back: "
+                   "the GPU's picture to system memory (GetRenderTargetData + LockRect: the wait for the GPU and the transfer) %s, "
+                   "its copy into the link %s; the game's wait for its next go %s; pictures shown straight from the link %llu, "
+                   "copied first %llu, copied later to be shown again %llu\n",
+                   rb_get_.size(), stat(own_draw_).c_str(), stat(rb_get_).c_str(), stat(rb_copy_).c_str(), stat(go_wait_).c_str(),
+                   (unsigned long long)pictures_direct_, (unsigned long long)pictures_copied_, (unsigned long long)pictures_kept_);
         if (!key_to_sound_.empty() && getenv("HK_PC_KEYLOG"))   // rough: the next sound the game starts after a press
             printf("hiraku-pc: a button down to its sound handed to the sound output (%zu presses): %s\n", key_to_sound_.size(),
                    stat(key_to_sound_).c_str());
@@ -1209,6 +1217,7 @@ public:
                     printf("hiraku-pc: the game has set up its backup: starting it again, as it asks\n");
                     fflush(stdout);
                     first_boot = false;
+                    keep_link_picture(now, true);
                     stop_feeder();
                     stop_game();
                     link_->frame_seq = 0;
@@ -1247,6 +1256,7 @@ public:
                     owed_--;
                     made_up_++;
                     slow_run_ = 0;
+                    keep_before_go();
                     go(seq);
                     next_slot(std::chrono::steady_clock::now(), false);
                     continue;
@@ -1258,6 +1268,7 @@ public:
                     fflush(stdout);
                 }
                 if (++pics_ < per_frame_) {   // a picture between two shown (a 120 Hz game, a slower display): the next at once
+                    keep_before_go();
                     go(seq);
                     next_slot(std::chrono::steady_clock::now(), false);
                     continue;
@@ -1265,12 +1276,28 @@ public:
                 pics_ = 0;
                 const int w = (int)link_->frame_w, h = (int)link_->frame_h;
                 const bool ok = w > 0 && h > 0 && (uint32_t)w <= HK_PC_MAX_W && (uint32_t)h <= HK_PC_MAX_H;
-                if (ok) picture_.assign(link_pixels(), link_pixels() + (size_t)w * h);
+                // The 64-bit loader's picture shown where it is in the link, not copied first (8 MB a
+                // frame at 1920x1080), when the game can't write the link while it's in use: its next
+                // go comes after the show. What is shown again later (the game late) is copied then,
+                // if it's still there (keep_link_picture). HK_PC_COPY_PICTURE=1: copied as before
+                static const bool copy_always = getenv("HK_PC_COPY_PICTURE") && *getenv("HK_PC_COPY_PICTURE") == '1';
+                const bool direct = ok && pc64_ && !ahead_ && !owed.go_at_once && !copy_always;
+                if (ok && !direct) {
+                    picture_.assign(link_pixels(), link_pixels() + (size_t)w * h);
+                    from_link_ = false;
+                    pictures_copied_++;
+                }
                 timed(now);
                 // the next picture drawn while this one is shown, for the frame after (--game-ahead), or
                 // at once while frames are owed
                 if (ahead_ || owed.go_at_once) go(seq, true);
-                if (ok) show(picture_.data(), w, h);
+                if (direct) {
+                    from_link_gen_ = link_->pixels_gen;   // (even: the game waits for its go)
+                    from_link_ = true;
+                    keep_wait_from_ = {};
+                    pictures_direct_++;
+                    show(link_pixels(), w, h);
+                } else if (ok) show(picture_.data(), w, h);
                 else show(nullptr, 0, 0);
                 // Without display sync the sound paces, as for the emulated machines; until the game's
                 // sound starts, and with no window at all, the game's own rate on a steady grid
@@ -1284,8 +1311,9 @@ public:
                 // the shell's next frame starts: the game's too (it reads its controls, draws)
                 if (!ahead_ && !owed.go_at_once) go(seq);
                 next_slot(std::chrono::steady_clock::now(), true);
-            } else if (now - last > std::chrono::microseconds((long long)(1e6 * per_frame_ / ghz()))) {
-                // no picture (starting, loading): the last again
+            } else if (now - last > std::chrono::microseconds((long long)(1e6 * per_frame_ / ghz())) && keep_link_picture(now)) {
+                // no picture (starting, loading): the last again (kept out of the link first, if it
+                // was shown from there: else the game is writing its next, which comes in a moment)
                 repeating_ = true;
                 show(last_rgb_ ? last_rgb_ : black_.data(), last_w_, last_h_);
                 repeating_ = false;
@@ -1967,6 +1995,39 @@ private:
 
     const uint32_t *link_pixels() const { return (const uint32_t *)((const char *)link_ + HK_PC_PIXELS); }
 
+    // The picture last shown straight from the link (from_link_), into picture_ for showing again:
+    // true once it's there (or wasn't from the link). False while the 64-bit loader is writing its next
+    // picture over it (pixels_gen moved on): that picture comes in a moment and is shown instead.
+    // After a quarter of a second of that (a game stopped in the middle of its copy), or `force`d,
+    // copied as it is
+    bool keep_link_picture(std::chrono::steady_clock::time_point now, bool force = false) {
+        if (!from_link_) return true;
+        const uint32_t g = __atomic_load_n(&link_->pixels_gen, __ATOMIC_ACQUIRE);
+        const bool stuck = keep_wait_from_ != std::chrono::steady_clock::time_point{} && now - keep_wait_from_ > std::chrono::milliseconds(250);
+        if (g != from_link_gen_ && !force && !stuck) {
+            if (keep_wait_from_ == std::chrono::steady_clock::time_point{}) keep_wait_from_ = now;
+            return false;
+        }
+        picture_.assign(link_pixels(), link_pixels() + (size_t)last_w_ * last_h_);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (__atomic_load_n(&link_->pixels_gen, __ATOMIC_ACQUIRE) != g && !force && !stuck) {   // written over while copied
+            if (keep_wait_from_ == std::chrono::steady_clock::time_point{}) keep_wait_from_ = now;
+            return false;
+        }
+        last_rgb_ = picture_.data();
+        from_link_ = false;
+        keep_wait_from_ = {};
+        pictures_kept_++;
+        return true;
+    }
+    // before a go given without a show of its own: the picture shown from the link kept first, when
+    // the game will write its next picture there (not one it is told won't be shown: not read back).
+    // The game waits for that go, so the link holds a whole picture: the one shown, or after a picture
+    // given up (owed, not shown) that newer one, which is then the one shown again if the game is late
+    void keep_before_go() {
+        if (from_link_ && (ahead_ || pics_ + 1 >= per_frame_)) keep_link_picture(std::chrono::steady_clock::now(), true);
+    }
+
     // The game may draw its next frame (it waits in its Present for this), to be shown in the
     // shell's next frame (with --game-ahead, the one after): that frame's sound comes with it.
     // `before_show`: given before the frame being shown has gone (its frame the next one)
@@ -2039,6 +2100,13 @@ private:
         go_to_shell_.push_back(std::chrono::duration<float, std::milli>(now - go_at_).count());
         pad_read_.push_back(link_->pad_read_us / 1000.0f);
         drawn_.push_back(link_->drawn_us / 1000.0f);
+        if (pc64_) {   // the 64-bit loader's frame by part (link v17)
+            const uint32_t get = link_->rb_get_us, copy = link_->rb_copy_us, drawn = link_->drawn_us;
+            rb_get_.push_back(get / 1000.0f);
+            rb_copy_.push_back(copy / 1000.0f);
+            go_wait_.push_back(link_->go_wait_us / 1000.0f);
+            own_draw_.push_back(drawn > get + copy ? (drawn - get - copy) / 1000.0f : 0.0f);
+        }
     }
 
     // A line for the log; from feeder_run's thread (direct) kept for drain_direct to write: that thread
@@ -2836,6 +2904,7 @@ private:
     uint32_t sound_base_ = 0;   // sound_for()
     std::chrono::steady_clock::time_point go_at_{};
     std::vector<float> go_to_shell_, pad_read_, drawn_;   // ms, per picture (report)
+    std::vector<float> rb_get_, rb_copy_, go_wait_, own_draw_;   // ... the 64-bit loader's parts of it
     std::vector<float> rate_pics_;                          // ... the last 120 at the rate set (picture_ms)
     size_t rate_at_ = 0;
     std::atomic<std::chrono::steady_clock::time_point> pressed_at_{};   // a button went down (set_input; take_sound reads it, maybe on feeder_run's thread)
@@ -2899,6 +2968,12 @@ private:
     std::vector<float> silence_;
     std::chrono::steady_clock::time_point due_{};
     const uint32_t *last_rgb_ = nullptr;
+    // last_rgb_ is the link's own pixels (the 64-bit loader's picture shown where it was), as they
+    // were at pixels_gen from_link_gen_; the pictures shown so, copied first, and kept after showing
+    bool from_link_ = false;
+    uint32_t from_link_gen_ = 0;
+    std::chrono::steady_clock::time_point keep_wait_from_{};
+    uint64_t pictures_direct_ = 0, pictures_copied_ = 0, pictures_kept_ = 0;
     int last_w_ = 640, last_h_ = 480;
     mutable std::vector<uint8_t> lamps_;
     mutable uint32_t last_lamps_ = 0;

@@ -375,11 +375,18 @@ std::string Server::answer_iidx_red(const Game &row, const Call &call, const Req
     // a song from "0123456789:;", a-z, A-Z (6 bits each, the first highest): the song (bits 19-29),
     // the DJ level (16-18), the clear (13-15: 0 NO PLAY, 2 EASY CLEAR, 5 FULL COMBO as music select
     // shows them), the EX score (0-12); RED JAD 0x479720, 1200 at most. 10th style (JAE 0x46ac50) the
-    // same, but its clear is 2 bits (14-15) and its EX score 14 (0-13)
+    // same, but its clear is 2 bits (14-15) and its EX score 14 (0-13).
+    // HAPPY SKY's two differ (ECO JAD, its music table at 0x4fdc18): music reg names the song before
+    // the chart (`reg ID song chart pgreat great djlevel cleared PREFECTURE`, the stage's ghost as the
+    // element's text, not kept), and music getrank's answer is the later games' (GOLD's, below): a
+    // child per version, v="song / 100", its text 5 letters a chart: the song in the version << 23 |
+    // chart << 19 | EX << 6 | then two fields of 3 bits (0x47dc30 reads v, 0x47dc60 the text, 1200
+    // entries at most), taken here as GOLD's DJ level << 3 | clear
+    const bool happy_sky = game == "ECO";
     std::vector<Record> scores = from_lines(store_->get(tables::iidx_scores, {game}));
     if (method == "music" && cmd == "reg") {
         const std::string id = arg(1);
-        const long cl = std::strtol(arg(2).c_str(), nullptr, 10), mid = std::strtol(arg(3).c_str(), nullptr, 10);
+        const long cl = std::strtol(arg(happy_sky ? 3 : 2).c_str(), nullptr, 10), mid = std::strtol(arg(happy_sky ? 2 : 3).c_str(), nullptr, 10);
         const long pg = std::strtol(arg(4).c_str(), nullptr, 10), gr = std::strtol(arg(5).c_str(), nullptr, 10);
         const long lv = std::strtol(arg(6).c_str(), nullptr, 10), clear = std::strtol(arg(7).c_str(), nullptr, 10);
         if (!safe_name(id) || mid <= 0 || mid > 2047 || cl < 0 || cl > 5) return ok(a("mid", mid) + a("clid", cl));
@@ -404,6 +411,21 @@ std::string Server::answer_iidx_red(const Game &row, const Call &call, const Req
         static const char letters[] = "0123456789:;abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
         std::string children;
         int n = 0;
+        if (happy_sky) {   // by version (200 entries an element at most, as for GOLD)
+            std::map<long, std::string> by_version;
+            for (const Record &x : scores) {
+                if (get(x, "id") != arg(1) || n >= 1200) continue;
+                const long mid = field(x, "mid");
+                const uint32_t v = (uint32_t)(mid % 100 & 0x7f) << 23 | (uint32_t)(field(x, "cl") & 15) << 19 |
+                                   (uint32_t)std::min(ex(x), 0x1fffL) << 6 | (uint32_t)(field(x, "lv") & 7) << 3 | (uint32_t)(field(x, "clear") & 7);
+                std::string &t = by_version[mid / 100];
+                for (int k = 4; k >= 0; k--) t += letters[v >> (6 * k) & 63];
+                n++;
+            }
+            for (const auto &[ver, t] : by_version)
+                for (size_t at = 0; at < t.size(); at += 5 * 200) children += "<r" + a("v", std::to_string(ver)) + ">" + t.substr(at, 5 * 200) + "</r>";
+            return ok("", children);
+        }
         for (long cl = 0; cl < 6; cl++) {
             std::string text;
             for (const Record &x : scores) {

@@ -137,6 +137,19 @@ model ECO:J:A:A
 < 200 <response><ECO status="SOK" method="pcreg" id="10000001"></ECO></response>
 > <ECO method="pc" command="get 2003010000000010 0"/>
 < 200 <response><ECO status="SOK" method="pcget"><pc id="10000001" idstr="1000-0001" name="ALICE" pass="1234" cpass="" spnum="0" dpnum="0" sach="0.000000" dach="0.000000" pid="13"/></ECO></response>
+# HAPPY SKY's scores: the song before the chart, the ghost as text; a second, lower result keeps the best
+> <ECO method="music" command="reg 10000001 1214 1 555 139 1 5 13">9B1C0008</ECO>
+< 200 <response><ECO status="SOK" method="musicreg" mid="1214" clid="1"></ECO></response>
+> <ECO method="music" command="reg 10000001 1214 1 100 50 4 1 13">00</ECO>
+< 200 <response><ECO status="SOK" method="musicreg" mid="1214" clid="1"></ECO></response>
+> <ECO method="music" command="reg 10000001 1114 0 445 209 2 4 13"/>
+< 200 <response><ECO status="SOK" method="musicreg" mid="1114" clid="0"></ECO></response>
+> <ECO method="music" command="reg 10000001 1214 4 20 10 5 0 13"/>
+< 200 <response><ECO status="SOK" method="musicreg" mid="1214" clid="4"></ECO></response>
+> <ECO method="music" command="reg 10000001 1214 9 1 1 1 1 13"/>
+< 200 <response><ECO status="SOK" method="musicreg" mid="1214" clid="9"></ECO></response>
+> <ECO method="music" command="getrank 10000001 0"/>
+< 200 <response><ECO status="SOK" method="musicgetrank"><r v="11">70f;i</r><r v="12">72hvb780MC</r></ECO></response>
 = 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3 2 beat-E11
 = 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
 = 6c8ffdae5f04acd5c931f9ac7507d5a9e24562a0ac996d5b16fdf41d291c6a9d 72 iidx-D01-players
@@ -144,6 +157,7 @@ model ECO:J:A:A
 = 47ae305bd6c0c5f3d38a68f871d8d6aabbd4b15ee2a02bfb32147d422cdfb58f 267 iidx-E11-players
 = fc1e6a5556093b0e68ed4b4dc9dd90137e4495cb529d56e24918cb4789af612c 116 iidx-E11-scores
 = 6c8ffdae5f04acd5c931f9ac7507d5a9e24562a0ac996d5b16fdf41d291c6a9d 72 iidx-ECO-players
+= 6411c733d2775bb288e311e92333d739fc7cac5d3ab2ded9e193c164bbd271f4 181 iidx-ECO-scores
 = c9f91ffdc13d70627d5c3773d975062cd0aa9c48a956b2e215dbd31e6e5f1cbe 14 iidx9-courses
 = 55cc788844f15e990f056be22fa1d6c3cf9479ef985137c5712c3c190404b7dc 400 iidx9-ranking
 = 755efb7bd1c376078cf76e1935f448affd003fe01ae97ee42d7c197323af0f7e 205 iidx9-scores

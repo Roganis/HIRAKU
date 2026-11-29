@@ -1366,6 +1366,14 @@ element depth. Attribute readers: 0x476230 a number, 0x476370 the status, 0x4765
   PLAY, 2 EASY CLEAR, 5 FULL COMBO.
 - **grade raised** `ID ... SHOP PREFECTURE` after a dan course.
 
+HAPPY SKY's scores differ from RED's in two ways (ECO JAD, its music table at 0x4fdc18): **music reg**
+names the song before the chart, `ID song chart pgreat great djlevel clear PREFECTURE`, with the
+stage's ghost as the element's text (not kept); and **music getrank**'s answer is the later games'
+shape (GOLD's, below): a child per version, `v="song / 100"`, its text 5 letters a chart: song in
+the version << 23 | chart << 19 | EX << 6 | DJ level << 3 | clear (0x47dc30 reads `v`, 0x47dc60 the
+text; 1200 entries at most). The order of the last two fields is taken from GOLD's, not yet seen on
+HAPPY SKY's music select.
+
 10th style the same, with these differences (JAE's tables from 0x4cc374): its calls are by card
 number, not IIDX ID (`music reg CARD chart song pgreat great djlevel clear`, `music getrank CARD 120`);
 `pc reg CARD NAME PIN x y z SP-POINTS DP-POINTS`; no `pc save` (pc has get, reg, takeover, inquiry,

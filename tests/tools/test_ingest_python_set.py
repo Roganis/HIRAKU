@@ -126,6 +126,36 @@ try:
     err = errors(log)
     check(rc == 1 and len(err) == 1 and "(popn9) is a Konami Python game" in err[0] and ".py1" in err[0] and "Firebeat" not in log,
           f"(e) Python 1 set alone: exit {rc}, {err}", log)
+
+    # (f) a descriptor that can't be read: said by its lines, never as an exception's name
+    g = os.path.join(T, "g")
+    os.makedirs(g)
+
+    def bad(name, data):
+        path = os.path.join(g, name)
+        open(path, "wb").write(data)
+        rc, log = ingest(out, path)
+        return rc, log, errors(log)
+
+    rc, log, err = bad("lines.py2", b"[Game]\nName=Made up\nHddImagePath=disk.img\nput the files here\nNvRamPath\n")
+    check(rc == 1 and "ParsingError" not in log and "Traceback" not in log and len(err) == 3
+          and "line 4 is not \"Key=value\": 'put the files here'" in err[0] and "line 5 is not \"Key=value\": 'NvRamPath'" in err[1]
+          and "a .py2 is a small text file" in err[2], f"(f) lines that aren't Key=value: each named (exit {rc})", log)
+    rc, log, err = bad("nohead.py2", b"HddImagePath=x.chd\n[Game]\n")
+    check(rc == 1 and "Error" not in log.replace("ERROR", "") and "line 1 comes before any \"[Game]\" line" in err[0],
+          f"(f) a line before [Game]: said (exit {rc})", log)
+    rc, log, err = bad("other.py2", b"[Other]\nA=1\n")
+    check(rc == 1 and 'no "[Game]" line' in err[0], f"(f) no [Game]: said (exit {rc})", log)
+    rc, log, err = bad("binary.py2", bytes(range(256)) * 2)
+    check(rc == 1 and "not a text file" in err[0] and "Traceback" not in log, f"(f) not text: said (exit {rc})", log)
+    rc, log, err = bad("lines.py1", b"[Game]\nName=Made up\nloose words\n")
+    check(rc == 1 and "line 3 is not \"Key=value\"" in err[0] and "a .py1 is a small text file" in err[-1], f"(f) a .py1 the same (exit {rc})", log)
+    # ... as an editor may save it: a UTF-8 mark with CRLF lines, UTF-16 with its mark: read as any other
+    for name, data in (("mark.py2", b"\xef\xbb\xbf[Game]\r\nHddImagePath=nodisk.chd\r\n"),
+                       ("wide.py2", "[Game]\r\nHddImagePath=nodisk.chd\r\n".encode("utf-16"))):
+        rc, log, err = bad(name, data)
+        check(rc == 1 and len(err) == 1 and "HddImagePath = nodisk.chd: no such file (looked for " in err[0]
+              and os.path.join(g, "nodisk.chd") in err[0], f"(f) {name}: read, its missing file said with where it was looked for", log)
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

@@ -673,20 +673,69 @@ def apa_partitions(img) -> list[str]:
     return names
 
 
+def read_descriptor(path: str) -> dict | None:
+    """A Konami Python descriptor's [Game] section (.py1, .py2: PCSX2 Reliquary's format, a small text
+    file of "Key=value" lines under a "[Game]" line). None, with what is wrong with it said as ERROR
+    lines (the launcher shows those): which line can't be read, and what the file should look like."""
+    import configparser
+    import locale
+    ext = os.path.splitext(path)[1].lower() or ".py2"
+    looks = (f'a {ext} is a small text file: a line "[Game]", then lines like "HddImagePath=folder/disk.chd" '
+             f'(docs/PLAY.md, "Konami Python"); the files it names are looked for from its own folder')
+    try:
+        raw = open(path, "rb").read()
+    except OSError as e:
+        print(f"ERROR    {path}: {e.strerror or e}")
+        return None
+    # as a text editor may have saved it: UTF-8 (with a mark or not), UTF-16 with its mark, or the system's own
+    text = None
+    for enc in (("utf-16",) if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", locale.getpreferredencoding(False))):
+        try:
+            text = raw.decode(enc)
+            break
+        except (UnicodeDecodeError, LookupError):
+            pass
+    if text is None or "\0" in text:
+        print(f"ERROR    {path}: not a text file")
+        print(f"ERROR    {looks}")
+        return None
+    ini = configparser.ConfigParser(interpolation=None, strict=False, comment_prefixes=(";", "#"))
+    ini.optionxform = str
+    try:
+        ini.read_string(text, source=path)
+    except configparser.MissingSectionHeaderError as e:
+        print(f'ERROR    {path}: line {e.lineno} comes before any "[Game]" line: {e.line.strip()[:60]!r}')
+        print(f"ERROR    {looks}")
+        return None
+    except configparser.ParsingError as e:
+        for n, line in e.errors[:5]:   # (each as repr(line): the text as it is)
+            shown = line[1:-1] if len(line) > 1 and line[0] == line[-1] and line[0] in "'\"" else line
+            shown = shown.removesuffix("\\n").removesuffix("\\r").strip()
+            print(f'ERROR    {path}: line {n} is not "Key=value": {shown[:60]!r}')
+        if len(e.errors) > 5:
+            print(f"ERROR    ... and {len(e.errors) - 5} more lines like these")
+        print(f"ERROR    {looks}")
+        return None
+    except configparser.Error as e:
+        print(f"ERROR    {path}: {str(e).splitlines()[0]}")
+        print(f"ERROR    {looks}")
+        return None
+    if "Game" not in ini:
+        print(f'ERROR    {path}: no "[Game]" line')
+        print(f"ERROR    {looks}")
+        return None
+    return dict(ini["Game"])
+
+
 def ingest_python2(args, py2: str) -> int:
     """A Konami Python 2 game, from its .py2 descriptor (PCSX2 Reliquary's format). The disk is
     an ordinary PS2 hard disk; the game is its last Konami game partition (PC.KNAC_<...>.<code>,
     not DOWNLOAD: an update keeps the older game's), matched to games/*/game.toml's partition."""
-    import configparser
     import pythonfs
     PY_TRIED.add(os.path.abspath(py2))
-    ini = configparser.ConfigParser(interpolation=None, strict=False, comment_prefixes=(";", "#"))
-    ini.optionxform = str
-    ini.read(py2, encoding="utf-8")
-    if "Game" not in ini:
-        print(f"ERROR    {py2}: no [Game] section")
+    g = read_descriptor(py2)
+    if g is None:
         return 1
-    g = ini["Game"]
     base = os.path.dirname(os.path.abspath(py2))
     files = {}
     for key, name in PY2_FILES:
@@ -694,7 +743,7 @@ def ingest_python2(args, py2: str) -> int:
         if v:
             files[name] = os.path.normpath(v if os.path.isabs(v) else os.path.join(base, v))
             if not os.path.exists(files[name]):
-                print(f"ERROR    {key} = {v}: no such file")
+                print(f"ERROR    {key} = {v}: no such file (looked for {files[name]}: a name in a .py2 is from the .py2's own folder)")
                 return 1
     if "hdd" not in files or "hdd_id" not in files:
         print("ERROR    the .py2 names no disk or no HDD ID (HddImagePath, HddIdPath)")
@@ -739,15 +788,11 @@ def ingest_python2(args, py2: str) -> int:
 
 def ingest_python(args, py1: str) -> int:
     """A Konami Python 1 game, from its .py1 descriptor (PCSX2 Reliquary's format)."""
-    import configparser
     PY_TRIED.add(os.path.abspath(py1))
-    ini = configparser.ConfigParser(interpolation=None, strict=False, comment_prefixes=(";", "#"))
-    ini.optionxform = str
-    ini.read(py1, encoding="utf-8")
-    if "Game" not in ini:
-        print(f"ERROR    {py1}: no [Game] section")
+    g = read_descriptor(py1)
+    if g is None:
         return 1
-    return ingest_python1(args, dict(ini["Game"]), os.path.dirname(os.path.abspath(py1)))
+    return ingest_python1(args, g, os.path.dirname(os.path.abspath(py1)))
 
 
 # A Konami Python 1 set's files by name (MAME's and Reliquary's collection's), for a set's

@@ -33,7 +33,7 @@ model I00:J:A:A:2009072200
 > <shop method="getname"/>
 < 200 <response><shop status="0" method="shopgetname" opname="HIRAKU" pid="13" cls_opt="0" hr="0" mi="0"></shop></response>
 > <pc method="common"/>
-< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/></pc></response>
+< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/><ir beat="3"/></pc></response>
 # a pass the server doesn't know, its PIN, the player's name; read again
 > <cardmng method="inquire" cardtype="1" cardid="E004010000000A01" update="0"/>
 < 200 <response><cardmng status="112"></cardmng></response>

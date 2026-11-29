@@ -1430,11 +1430,26 @@ unless said):
   pmode lid` and GOLD's `now_g all_g use_g`. `achi` (the DJ points) and `pnum` (the plays) are the side's
   the credit was played on (cltype 0 SP, 1 DP): kept as `sach`/`spnum` or `dach`/`dpnum`, which pc
   get gives back.
-- **grade raised** after a dan course: `iidxid gtype gid cflg achi` (SP 0 or DP 1, the grade, the
-  stages cleared, the percentage). Each grade's best is kept; the highest with all four stages
-  cleared is `sgid`/`dgid`, which opens the grades above. EMPRESS's pc get also lists them in
-  `<grade>`: a `<g __type="u8" __count="4">GTYPE GID STAGES ACHI</g>` each (I00 0x4b2da7). Taking
-  four stages as cleared follows later IIDX servers; not seen on a dan cleared in EMPRESS yet.
+- **grade raised** after a dan course: `iidxid gtype gid cflg achi` (EMPRESS adds `opname oppid
+  pside`): SP 0 or DP 1; the course (SP: 0 7th kyu ... 7 1st dan ... 14 8th dan, 15 9th, 16 10th,
+  17 KAIDEN; DP the same less 2, its list starting at 5th kyu); the stages cleared (a counter the
+  game adds one to per stage); the percentage averaged over the course's stages. An SP course is
+  four stages, a DP course three: after the answer the game itself takes cflg 4 (SP) or 3 (DP) as
+  passed and raises its grade in memory (EMPRESS 0x457870, `0x432310` for the stage counts; the
+  same in DistorteD 0x44c9c0, GOLD 0x44a730, DJ TROOPERS 0x451590, read in their code). Each
+  grade's best is kept (`grT_G = STAGES,ACHI`); the highest passed is `sgid`/`dgid`, worked out from
+  the kept bests too when pc get is answered (records kept before DP passes counted three stages).
+  sgid/dgid only place the dan select's cursor. EMPRESS's pc get also lists the bests in `<grade>`:
+  a `<g __type="u8" __count="4">GTYPE GID STAGES ACHI</g>` each (I00 0x4b2da7); the select marks a
+  course passed or played from them (0x40e1a0). DistorteD, GOLD and DJ TROOPERS read such rows as
+  text (3 letters a row, six bits each), not sent yet.
+- **Which dan courses the select lists** doesn't follow the player's grade: it follows the
+  release's phase, `pc common`'s `<ir beat>` (EMPRESS 0x4b4790, read at the title 0x47c3f0, 0 to 3;
+  the menu shows "BEAT #1"-"#3", 3 "BEAT FREE"; DJ TROOPERS 0x4a3833, 0 to 2): 0 up to 8TH DAN, from
+  1 up to 10TH DAN, from 2 KAIDEN too once the player's 10th dan is passed (I00 0x42fdb0, 0x430280).
+  EMPRESS's beat 0 also keeps its new songs' level-12 ANOTHER charts shut (0x479be0). HIRAKU answers
+  beat 3 to EMPRESS and DJ TROOPERS (without it, no 9TH DAN ever). DistorteD and GOLD fix the phase
+  in code (2 and 3) and ignore beat.
 - **ranking entry** after an EXPERT course: `iidxid coid clid pgnum gnum opt opt2 opname oppid clr
   cstage pside` (answer `anum jun`, the entries and the place); **ranking getranker** `coid clid`:
   `<ranker gnum pgnum name opname pid udate/>` elements, read in that order by each of DistorteD (JAG

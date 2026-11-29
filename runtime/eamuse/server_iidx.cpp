@@ -49,6 +49,9 @@ std::vector<std::string> words(const std::string &s) {
 }
 
 long field(const Record &r, const char *k) { return num(r, k); }
+// A dan course passed: all its stages cleared, grade raised's cflg 4 on SP (gtype 0), 3 on DP (DistorteD
+// to EMPRESS: a DP course is three stages; the game averages achi over them, EMPRESS 0x432310)
+bool grade_passed(long gtype, long stages) { return stages >= (gtype ? 3 : 4); }
 std::string get(const Record &r, const char *k) {
     const auto it = r.find(k);
     return it == r.end() ? "" : it->second;
@@ -496,19 +499,25 @@ std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Reques
         for (const char *k : {"spnum", "dpnum", "sach", "dach", "sflg0", "sflg1", "sflg2", "gno", "sdhd", "sp_opt",
                               "dp_opt", "dp_opt2", "mcomb", "ncomb", "mode"})
             attrs += a(fdd && std::string(k) == "sdhd" ? "hdsd" : k, field(*p, k));   // (pc save sends it as sdhd)
-        const std::string sgid = get(*p, "sgid"), dgid = get(*p, "dgid");
+        // The player's grade (sgid SP, dgid DP: -1 none) only places the dan select's cursor; the
+        // highest passed course kept (grT_G = STAGES,ACHI, a pass all the course's stages: grade_passed)
+        // counts too, so a record kept before grade raised set dgid on a DP pass comes right by itself
+        long sg = get(*p, "sgid").empty() ? -1 : field(*p, "sgid"), dg = get(*p, "dgid").empty() ? -1 : field(*p, "dgid");
         // EMPRESS's grade also lists each dan course played (I00 0x4b2da7: a g element, 4 u8: SP 0 or
-        // DP 1, the grade, the stages cleared, the percentage), the best of each
+        // DP 1, the grade, the stages cleared, the percentage), the best of each: the dan select marks
+        // a row passed when its stages are all the course's (0x40e1a0), and KAIDEN opens on the 10th's
         std::string gs;
-        if (game == "I00")
-            for (const auto &[k, v] : *p)
-                if (k.size() > 2 && k[0] == 'g' && k[1] == 'r') {   // grT_G = STAGES,ACHI
-                    long t = 0, g = 0, st = 0, ach = 0;
-                    if (sscanf(k.c_str(), "gr%ld_%ld", &t, &g) == 2 && sscanf(v.c_str(), "%ld,%ld", &st, &ach) == 2)
-                        gs += "<g __type=\"u8\" __count=\"4\">" + std::to_string(t) + " " + std::to_string(g) + " " +
-                              std::to_string(st) + " " + std::to_string(ach) + "</g>";
-                }
-        const std::string rest = "<grade" + a("sgid", sgid.empty() ? "-1" : sgid) + a("dgid", dgid.empty() ? "-1" : dgid) +
+        for (const auto &[k, v] : *p)
+            if (k.size() > 2 && k[0] == 'g' && k[1] == 'r') {   // grT_G = STAGES,ACHI
+                long t = 0, g = 0, st = 0, ach = 0;
+                if (sscanf(k.c_str(), "gr%ld_%ld", &t, &g) != 2 || sscanf(v.c_str(), "%ld,%ld", &st, &ach) != 2) continue;
+                if (grade_passed(t, st)) (t ? dg : sg) = std::max(t ? dg : sg, g);
+                if (game == "I00")
+                    gs += "<g __type=\"u8\" __count=\"4\">" + std::to_string(t) + " " + std::to_string(g) + " " +
+                          std::to_string(st) + " " + std::to_string(ach) + "</g>";
+            }
+        const std::string sgid = std::to_string(sg), dgid = std::to_string(dg);
+        const std::string rest = "<grade" + a("sgid", sgid) + a("dgid", dgid) +
                                  (gs.empty() ? "/>" : ">" + gs + "</grade>") + "<ex></ex>" + (game == "I00" ? "" : "<skin></skin>") +
                                  "<rlist></rlist>";   // (EMPRESS: skin, if given, 12 u16)
         if (fdd) {
@@ -543,8 +552,9 @@ std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Reques
         return ok();
     }
     // A dan course's end (grade raised iidxid gtype gid cflg achi: SP 0 or DP 1, the grade, the stages
-    // cleared, the percentage): each grade's best kept, and the highest cleared (all four stages) is the
-    // player's grade (pc get's sgid, dgid), which opens the next ones
+    // cleared, the percentage averaged over the course's stages): each grade's best kept, and the
+    // highest passed is the player's grade (pc get's sgid, dgid). A pass is all the course's stages:
+    // 4 on SP, 3 on DP (DistorteD to EMPRESS: the game's own test after the answer, EMPRESS 0x457870)
     if (mod == "grade" && method == "raised") {
         if (Record *p = player("id", attr(r.attrs, "iidxid"))) {
             const long t = std::atol(attr(r.attrs, "gtype").c_str()) == 1 ? 1 : 0, g = std::atol(attr(r.attrs, "gid").c_str());
@@ -555,7 +565,7 @@ std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Reques
                 sscanf(get(*p, k.c_str()).c_str(), "%ld,%ld", &st0, &ach0);
                 if (st > st0 || (st == st0 && ach > ach0)) (*p)[k] = std::to_string(st) + "," + std::to_string(ach);
                 const char *top = t ? "dgid" : "sgid";
-                if (st >= 4 && (get(*p, top).empty() || g > field(*p, top))) (*p)[top] = std::to_string(g);
+                if (grade_passed(t, st) && (get(*p, top).empty() || g > field(*p, top))) (*p)[top] = std::to_string(g);
                 save_players();
             }
         }
@@ -675,8 +685,13 @@ std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Reques
             for (size_t at = 0; at < t.size(); at += 5 * 200) children += "<r" + a("v", std::to_string(ver)) + ">" + t.substr(at, 5 * 200) + "</r>";
         return ok("", children);
     }
-    if (mod == "pc" && method == "common")   // the shop's VIP grade (gshop needed), nothing else
-        return ok("", "<gshop vipg=\"0\"/>");
+    // The shop's VIP grade (gshop needed). DJ TROOPERS and EMPRESS also take the release's phase from
+    // <ir beat> (I00 0x4b4790 into 0x5fef0c, read at the title, 0x47c3f0; HDD 0x4a3833, kept 0 to 2):
+    // the dan select lists up to 8TH DAN at 0, to 10TH DAN from 1, and KAIDEN from 2 once the 10th is
+    // passed (I00 0x430280, 0x42fdb0); EMPRESS's new songs' level-12 ANOTHER charts open from 1
+    // (0x479be0), and 3 is its last, BEAT FREE (the menu's line, 0x470fa0). Without it, 0: no 9TH DAN
+    if (mod == "pc" && method == "common")
+        return ok("", std::string("<gshop vipg=\"0\"/>") + (game == "I00" || game == "HDD" ? "<ir beat=\"3\"/>" : ""));
     if (mod == "pc" && method == "takeover") return ok(a("id", attr(r.attrs, "iidxid")));
     if (mod == "pc" && method == "visit")   // DJ TROOPERS: the shop's visit counts and their bonuses, none
         return ok(a("anum", "0") + a("snum", "0") + a("pnum", "0") + a("aflg", "0") + a("sflg", "0") + a("pflg", "0"));

@@ -55,6 +55,14 @@ try:
     check('grade list', sorted(re.findall(r'<g __type="u8" __count="4">([^<]*)</g>', g)), ['0 10 2 40', '0 9 4 88', '1 8 4 70'])
     g = call('<pc method="get" rid="48524B00000000A2"/>')
     check('no grade', (attr(g, 'grade', 'sgid'), attr(g, 'grade', 'dgid'), '<g ' in g), ('-1', '-1', False))
+    # a DP course is three stages: cflg 3 passes it (DistorteD to EMPRESS), 2 doesn't; SP needs 4
+    call(f'<grade method="raised" iidxid="{b}" gtype="1" gid="7" cflg="3" achi="90"/>')
+    call(f'<grade method="raised" iidxid="{b}" gtype="1" gid="9" cflg="2" achi="50"/>')
+    call(f'<grade method="raised" iidxid="{b}" gtype="0" gid="12" cflg="3" achi="75"/>')
+    g = call('<pc method="get" rid="48524B00000000A2"/>')
+    check('DP pass at 3 stages', (attr(g, 'grade', 'sgid'), attr(g, 'grade', 'dgid')), ('-1', '7'))
+    # the release's phase for the dan select (DJ TROOPERS, EMPRESS): BEAT FREE; not GOLD's
+    check('EMPRESS beat', attr(call('<pc method="common"/>'), 'ir', 'beat'), '3')
     # an EXPERT course: two players, a better and a worse run again
     e = call(f'<ranking method="entry" iidxid="{a}" coid="5" clid="2" pgnum="300" gnum="100" clr="1" cstage="4" opt="0"/>')
     check('entry alone', (attr(e, 'ranking', 'anum'), attr(e, 'ranking', 'jun')), ('1', '1'))
@@ -74,6 +82,23 @@ try:
         check(M[:3] + ' entry second, below', (attr(e, el, 'anum'), attr(e, el, 'jun')), ('2', '2'))
         r = call('<ranking method="getranker" coid="3" clid="1"/>')
         check(M[:3] + ' rankers', re.findall(r'<ranker gnum="(\d+)" pgnum="(\d+)" name="(\w+)"', r), [('10', '200', 'CHARLIE'), ('5', '100', 'DELTA')])
+    # a record kept before DP passes set dgid (only the course's best, gr1_G = STAGES,ACHI): pc get
+    # works the grade out from it
+    srv.terminate(); srv.wait()
+    f = os.path.join(D, 'iidx-I00-players')
+    lines = open(f).read().split('\n')
+    open(f, 'w').write('\n'.join('\t'.join(w for w in l.split('\t') if not w.startswith(('dgid=', 'sgid='))) for l in lines))
+    srv = subprocess.Popen([SERVER, '--port', str(port), '--data', D, '--quiet', '--no-relay'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(300):
+        try:
+            socket.create_connection(('127.0.0.1', port)).close(); break
+        except OSError:
+            time.sleep(0.1)
+    M = 'I00:J:A:A:2009072200'
+    g = call('<pc method="get" rid="48524B00000000A2"/>')
+    check('old record: grade from the passes kept', (attr(g, 'grade', 'sgid'), attr(g, 'grade', 'dgid')), ('-1', '7'))
+    g = call('<pc method="get" rid="48524B00000000A1"/>')
+    check('old record: SP and DP', (attr(g, 'grade', 'sgid'), attr(g, 'grade', 'dgid')), ('9', '8'))
 finally:
     srv.terminate(); srv.wait()
     shutil.rmtree(D, ignore_errors=True)

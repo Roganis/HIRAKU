@@ -764,6 +764,8 @@ if(Qt6_FOUND AND TARGET hiraku_hidout)
     launcher/picturedialog.cpp
     launcher/unlocksdialog.cpp
     launcher/updater.cpp
+    launcher/webpages.cpp
+    launcher/webpagesui.cpp
     launcher/report.cpp
     launcher/cleaner.cpp
     launcher/nvidia.cpp

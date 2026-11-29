@@ -1963,6 +1963,16 @@ msgstr ""
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
+msgid "Open the e-AMUSEMENT pages"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "The server inside HIRAKU's settings, the cards and their PINs, the players and their scores, in your browser on this PC (also in Settings, e-AMUSEMENT)"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
 msgid "Open the HIRAKU folder"
 msgstr ""
 
@@ -4305,6 +4315,21 @@ msgstr ""
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
+msgid "e-AMUSEMENT pages"
+msgstr ""
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "Open the e-AMUSEMENT pages"
+msgstr ""
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "In your browser, on this PC only (hiraku-server local, docs/SERVER.md)"
+msgstr ""
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
 msgid "Cards"
 msgstr ""
 
@@ -4987,6 +5012,72 @@ msgstr ""
 #: launcher/updater.cpp
 msgctxt "UpdateDialog"
 msgid "Downloading…"
+msgstr ""
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "hiraku-server didn't give the pages' address in time"
+msgstr ""
+
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server could not be started: %1"
+msgstr ""
+
+#. %1 is what the program said last (in English), or nothing
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server stopped before it gave the pages' address. %1"
+msgstr ""
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages were closed before they opened"
+msgstr ""
+
+#. what is missing beside the launcher: the folder of the web pages' files
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "the web pages' folder (web, with its index.html)"
+msgstr ""
+
+#. %1 is the file or folder not found (a path, or the words above)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages need hiraku-server and its web pages beside the launcher, and this copy of HIRAKU doesn't have them: %1 not found."
+msgstr ""
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "This PC's own e-AMUSEMENT data in your browser: the server's settings, the cards and their PINs, the players and their scores. Only this PC can open them."
+msgstr ""
+
+#. %1 is the server's address as Settings has it (EA Service URL)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The games use the server at %1 now, not the one inside HIRAKU: its own pages are that server's. These show what the server inside HIRAKU keeps on this PC."
+msgstr ""
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "With a save folder of your own (General), each game keeps its own e-AMUSEMENT data in its save folder: these pages show the shared folder only."
+msgstr ""
+
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages couldn't be opened: %1"
+msgstr ""
+
+#. %1 is the pages' address (http://127.0.0.1:PORT/...), to paste in a browser
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "No browser opened. Open this address in one (it works once, for five minutes): %1"
 msgstr ""
 
 #: runtime/main.cpp

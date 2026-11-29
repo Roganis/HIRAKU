@@ -12,7 +12,8 @@
 #                                   Debian 12 container (docker) that has only what the package's
 #                                   README asks of a system
 #
-# Checked: every program in bin answers --help (the shell, each core, the server, the tools); the
+# Checked: every program in bin answers --help (the shell, each core, the servers, the tools); the
+# e-AMUSEMENT pages' hiraku-server local gives its address;
 # game menu runs a list by a script to its choice (the shell's whole loop, no window, no data), and
 # finds the package's language catalogues (lang/: HK_LANG=fr);
 # the package's Python runs each tool's --help; and on Linux the launcher draws its main window
@@ -70,9 +71,19 @@ for f in "$root"/bin/hiraku-*"$ext"; do
   else bad "$name --help: ended with $st$([ -n "$out" ] && echo ", saying: $(echo "$out" | tail -2 | tr '\n' ' ')" || echo " and said nothing")"; fi
 done
 [ "$n" -ge 8 ] && ok "$n programs answer --help" || bad "only $n programs answered --help (a package has ten or more)"
-# hiraku-server is a package of its own (tools/package-server.sh): it needs the system's SQLite
-if [ -e "$root/bin/hiraku-server$ext" ]; then bad "bin/hiraku-server$ext is in the package (it has its own: tools/package-server.sh)"
-else ok "no hiraku-server in the package (its own: tools/package-server.sh)"; fi
+# hiraku-server for the launcher's e-AMUSEMENT pages (hiraku-server local, docs/SERVER.md): there, its
+# pages beside it, and started over a data folder of its own it prints the pages' address (its SQLite
+# found: the package's on Linux, built in on Windows) and stops when its stdin ends, as the launcher has it
+if [ -f "$root/bin/hiraku-server$ext" ] && [ -f "$root/bin/web/index.html" ]; then
+  ea=$tmp/eamuse
+  [ "$how" = wine ] && ea=$(winepath -w "$ea")
+  out=$(run "$root/bin/hiraku-server$ext" local --data "$ea" --parent 2>&1 </dev/null)
+  st=$?
+  if [ "$st" = 0 ] && echo "$out" | grep -q 'http://127\.0\.0\.1:[0-9]*/signin?t=[0-9a-f]\{64\}'; then ok "hiraku-server local gave the pages' address and stopped"
+  else bad "hiraku-server local: ended with $st, saying: $(echo "$out" | tail -2 | tr '\n' ' ')"; fi
+else
+  bad "no bin/hiraku-server$ext with bin/web/index.html beside it (the launcher's e-AMUSEMENT pages)"
+fi
 # the 64-bit PC games' loader: the stand-in DLL a game hard-imports beside it, or that game won't start
 if [ -e "$root/bin/pc/hiraku-pc64.exe" ]; then
   [ -f "$root/bin/pc/nvEncodeAPI64.dll" ] && ok "bin/pc: the 64-bit loader with its stand-in DLL" ||

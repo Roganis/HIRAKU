@@ -108,6 +108,7 @@ static QString dataBase() {
 }
 
 QString logsDir() { return dataBase() + "/logs"; }
+QString eamuseDir() { return dataBase() + "/eamuse"; }
 QString menuPicturesDir() { return dataBase() + "/menu-pictures"; }
 QString recordingsDir() { return dataBase() + "/recordings"; }
 QString screenshotsDir() { return dataBase() + "/screenshots"; }

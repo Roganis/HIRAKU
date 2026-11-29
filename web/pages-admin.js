@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // An admin's pages: users, sign-up and invitations, cards, the server's settings, the audit log.
 import {del, enc, get, post, put} from './api.js';
-import {showServerName, state} from './app.js';
+import {isLocal, refreshMe, showServerName, state} from './app.js';
 import {settingsForm} from './settings.js';
 import {
   append, ask, button, card, cardNumber, chip, clear, confirm, count, empty, keepFocus, errorNote, field, form, h, loading, note, pageHead, secret, table, toast,
@@ -124,8 +124,10 @@ export async function signUp(view, {still}) {
 
 // --- Cards
 
-export async function cards(view) {
-  view.append(pageHead('Cards', 'A card locked by wrong PINs, a card linked to the wrong account, a forgotten PIN.'));
+export async function cards(view, {query}) {
+  const local = isLocal();   // (a PC's own pages: a card's PIN only; no accounts, nothing to link or lock)
+  view.append(local ? pageHead('A card’s PIN', 'A forgotten PIN: a new one for the card, in every game on this PC that keeps one.')
+    : pageHead('Cards', 'A card locked by wrong PINs, a card linked to the wrong account, a forgotten PIN.'));
   const out = h('div');
   const byUser = form([field('User', 'name', {required: true, maxlength: 32, help: 'Their account’s name: their linked cards.'})], 'Find', async (f) => {
     const j = await get('/users/' + enc(value(f, 'name')) + '/cards');
@@ -136,7 +138,14 @@ export async function cards(view) {
   const byNumber = form([field('Card number', 'card', {required: true, maxlength: 24, help: 'The 16 letters and digits the games show. Spaces are fine.'})], 'Open', async (f) => {
     clear(out, card('A card', h('ul', {class: 'cards'}, cardRow(value(f, 'card').replace(/[\s-]/g, '')))));
   }, {class: 'form-row'});
-  view.append(h('div', {class: 'grid-2'}, card('Find by user', byUser), card('Find by number', byNumber)), out);
+  if (local) {
+    try { await refreshMe(); } catch { /* (as it was) */ }   // (whether a game runs now)
+    if (state.me.game_running) view.append(note('warn', 'A game is running: a PIN can be changed once it has stopped (the game may write its player back).'));
+    view.append(card('Find by number', byNumber), out);
+    if (query.get('card')) clear(out, card('A card', h('ul', {class: 'cards'}, cardRow(query.get('card').replace(/[\s-]/g, '')))));
+  } else {
+    view.append(h('div', {class: 'grid-2'}, card('Find by user', byUser), card('Find by number', byNumber)), out);
+  }
 
   // A card: what the server knows of it first (GET /cards/CARD), then what may be done to it
   function cardRow(number) {
@@ -154,14 +163,16 @@ export async function cards(view) {
       try { c = await get('/cards/' + enc(number)); } catch (err) { clear(facts, errorNote(err)); return; }
       const wrong = c.wrong_pins || 0;
       clear(facts,
-        h('p', {class: 'chips'},
-          chip(c.known ? 'played on this server' : 'not known to this server', c.known ? 'ok' : 'warn'),
-          c.locked ? chip('locked for linking', 'bad') : chip(`${count(c.tries_left, 'wrong PIN')} before the lock`, wrong ? 'warn' : null)),
-        c.user ? h('p', {class: 'muted small'}, `Linked to ${c.user} `, when(c.linked)) : h('p', {class: 'muted small', text: 'Linked to no account.'}),
-        wrong ? h('p', {class: 'muted small', text: `Wrong PINs so far: ${wrong}.`}) : null,
+        local ? h('p', {class: 'chips'}, chip(c.known ? 'played on this PC' : 'not known on this PC', c.known ? 'ok' : 'warn'))
+          : h('p', {class: 'chips'},
+            chip(c.known ? 'played on this server' : 'not known to this server', c.known ? 'ok' : 'warn'),
+            c.locked ? chip('locked for linking', 'bad') : chip(`${count(c.tries_left, 'wrong PIN')} before the lock`, wrong ? 'warn' : null)),
+        local ? null : c.user ? h('p', {class: 'muted small'}, `Linked to ${c.user} `, when(c.linked)) : h('p', {class: 'muted small', text: 'Linked to no account.'}),
+        !local && wrong ? h('p', {class: 'muted small', text: `Wrong PINs so far: ${wrong}.`}) : null,
         c.games.length ? h('p', {class: 'chips', 'aria-label': 'Games with a player on this card'},
           c.games.map((g) => h('span', {class: 'chip chip-game'}, `${g.title}: `, playerName(g) || '(no name)')))
           : h('p', {class: 'muted small', text: 'No game has a player on this card.'}));
+      if (local) return;   // (no lock for linking, no link: nothing more to offer than the PIN)
       // (the unlock call forgets the wrong PINs too: offered as that when the card isn't locked)
       clear(lock, c.locked ? button('Unlock', 'small', () => act(async () => {
         await post('/cards/' + enc(number) + '/unlock');
@@ -184,7 +195,7 @@ export async function cards(view) {
           unlink,
           button('Reset PIN', 'small', () => act(async () => {
             const pin = await ask('A new PIN for this card', 'New PIN', {type: 'password', inputmode: 'numeric', pattern: '[0-9]{4}', maxlength: 4, required: true,
-              help: 'Four digits, set in every game that keeps a PIN for it.', ok: 'Set the PIN'});
+              help: local ? 'Four digits, set in every game on this PC that keeps a PIN for it.' : 'Four digits, set in every game that keeps a PIN for it.', ok: 'Set the PIN'});
             if (pin === null) return null;
             const j = await put('/cards/' + enc(number) + '/pin', {pin});
             return note(j.complete ? 'ok' : 'warn', j.complete ? `PIN set (${j.changed.join(', ') || 'no game'}).`
@@ -197,8 +208,10 @@ export async function cards(view) {
 // --- the server's settings
 
 export async function settings(view, {still}) {
-  view.append(pageHead('Server settings', 'The server’s name, which games are listed, its own settings, the song names, and every game’s default for the arcades.'));
-  const [c, s, n] = await Promise.all([get('/config'), get('/settings'), get('/names')]);
+  const local = isLocal();   // (a PC's own pages: the settings of the server inside HIRAKU, as the games here read them)
+  view.append(local ? pageHead('Server settings', 'The settings of the server inside HIRAKU: its own, and each game’s, as the games on this PC read them.')
+    : pageHead('Server settings', 'The server’s name, which games are listed, its own settings, the song names, and every game’s default for the arcades.'));
+  const [c, s, n] = await Promise.all([get('/config'), get('/settings'), get('/names'), local ? refreshMe() : null]);
   if (!still()) return;
   const name = form([field('Server name', 'name', {required: true, maxlength: 64, value: c.name, help: 'Shown on these pages’ sign-in and title.'})], 'Save', async (f) => {
     const j = await put('/config', {name: value(f, 'name')});
@@ -222,8 +235,14 @@ export async function settings(view, {still}) {
   });
   const own = h('div');
   const gamesBox = h('div');
-  view.append(h('div', {class: 'grid-2'}, card('This server', name), card('Games listed', all, allOut)),
-    card('The server’s own', own), songNamesCard(n), card('Each game’s defaults', h('p', {class: 'muted', text: 'An arcade’s own value wins over these; a game’s default holds where neither is set.'}), gamesBox));
+  if (local) {
+    if (state.me.game_running) view.append(note('info', 'A game is running: a change holds from its next call to the server, or from its next start for what a game reads when it starts.'));
+    view.append(card('The server’s own', own), card('Each game’s settings', h('p', {class: 'muted', text: 'A game’s default holds where nothing is set.'}), gamesBox),
+      card('Games listed', all, allOut), songNamesCard(n));
+  } else {
+    view.append(h('div', {class: 'grid-2'}, card('This server', name), card('Games listed', all, allOut)),
+      card('The server’s own', own), songNamesCard(n), card('Each game’s defaults', h('p', {class: 'muted', text: 'An arcade’s own value wins over these; a game’s default holds where neither is set.'}), gamesBox));
+  }
   const save = (game, list) => put('/settings', {settings: list});
   function drawGames(j) {
     clear(own, j.server && j.server.length
@@ -242,6 +261,10 @@ export async function settings(view, {still}) {
 function songNamesCard(n) {
   const set = n.set !== undefined ? !!n.set : !!n.folder;
   if (!set) {
+    if (isLocal()) {
+      return card('Song names', h('p', {class: 'muted'}, 'No names folder: scores show song numbers. Packs made from your own games with '
+        + 'tools/eamuse/names.py go in the folder ', h('code', {text: 'eamuse-pages/names'}), ' beside the saves’ e\u2011AMUSEMENT folder.'));
+    }
     return card('Song names', h('p', {class: 'muted'}, 'No names folder is set: scores show song numbers. ',
       h('code', {text: 'serve --names <folder>'}), ' sets one.'));
   }
@@ -265,11 +288,13 @@ function songNamesCard(n) {
 // --- the audit log
 
 export async function audit(view, {still, query}) {
-  view.append(pageHead('Audit log', 'Every change: when, who, what. Never a password, PIN or code.'));
+  view.append(isLocal() ? pageHead('Changes made', 'Every change made on these pages: when, and what. Never a PIN.')
+    : pageHead('Audit log', 'Every change: when, who, what. Never a password, PIN or code.'));
   const limit = ['100', '500', '2000'].includes(query.get('limit')) ? query.get('limit') : '100';
   const pick = h('select', {id: 'audit-limit'}, ['100', '500', '2000'].map((n) => h('option', {value: n, text: `The last ${n}`, selected: n === limit})));
   pick.addEventListener('change', () => { location.hash = '#/admin/audit?limit=' + pick.value; });
-  const find = h('input', {type: 'search', placeholder: 'Find a user, action or word', 'aria-label': 'Find in the audit log'});
+  const find = h('input', {type: 'search', placeholder: isLocal() ? 'Find an action or word' : 'Find a user, action or word',
+    'aria-label': isLocal() ? 'Find in the changes made' : 'Find in the audit log'});
   const holder = h('div', {}, loading());
   view.append(card(null, h('div', {class: 'toolbar'}, h('label', {for: 'audit-limit', class: 'sr', text: 'How many'}), pick, find), holder));
   const j = await get('/audit?limit=' + limit);
@@ -279,10 +304,10 @@ export async function audit(view, {still, query}) {
     const rows = j.audit.filter((l) => !q || `${l.user} ${l.action} ${l.detail}`.toLowerCase().includes(q));
     clear(holder, rows.length ? table([
       {key: 'at', label: 'When', num: true, cell: (l) => when(l.at)},
-      {key: 'user', label: 'Who'},
+      isLocal() ? null : {key: 'user', label: 'Who'},   // (local: always the PC's owner)
       {key: 'action', label: 'Action', cell: (l) => h('code', {text: l.action})},
       {key: 'detail', label: 'Detail', cls: 'wrap', wide: true},
-    ], rows, {sort: 0, desc: true, caption: 'Audit log', class: 'audit'}) : empty('Nothing matches.'));
+    ].filter(Boolean), rows, {sort: 0, desc: true, caption: isLocal() ? 'Changes made' : 'Audit log', class: 'audit'}) : empty('Nothing matches.'));
   };
   find.addEventListener('input', fill);
   fill();

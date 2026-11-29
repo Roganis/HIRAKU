@@ -4,7 +4,7 @@
   "title": "hiraku-server API",
   "version": "1",
   "summary": "Accounts, cards, players' scores, arcades and machines of a HIRAKU e-AMUSEMENT server.",
-  "description": "The JSON API of hiraku-server, HIRAKU's e-AMUSEMENT server for many cabinets (docs/SERVER.md).\nThe cabinets themselves don't use it: they speak the games' own protocol on another port. This\nAPI is for people: the server's own web pages, apps and scripts.\n\n**Experimental.** hiraku-server is a first version. `/api/v1` and its answers may change\nbetween HIRAKU versions while it is experimental; nothing promises compatibility yet. The\nserver's build is in `GET /health` (`version`).\n\nEverything is JSON (`application/json; charset=utf-8`) in and out, under `/api/v1`. An error is\nalways `{\"error\": CODE, \"message\": TEXT}` with its HTTP status (schema `Error`). Times are whole\nseconds since 1970-01-01 UTC; `null` where something never happened.\n\nWho calls: a **session** (`POST /login` sets the `hk_session` cookie and answers a CSRF value,\nwhich every change made with the cookie sends back in `X-HK-CSRF`), or a **personal token**\n(`POST /me/tokens`, sent as `Authorization: Bearer hkt_...`; a `read` token changes nothing).\nEach operation's role is in its description and in `x-hiraku-role`\n(`anyone`, `user`, `operator`, `admin`; roles stack: an admin is an operator, an operator a user).\n`x-hiraku-session-only: true`: not with a personal token. `x-hiraku-while-must-change: true`:\nallowed to an account that must change its password first (every other operation answers 403\n`must_change_password` to it).\n\nThe server sends no CORS headers and answers `OPTIONS` with 404: a page on another origin\ncan't call it from a browser (docs/SERVER-API.md, \"Apps on another origin\").\n",
+  "description": "The JSON API of hiraku-server, HIRAKU's e-AMUSEMENT server for many cabinets (docs/SERVER.md).\nThe cabinets themselves don't use it: they speak the games' own protocol on another port. This\nAPI is for people: the server's own web pages, apps and scripts.\n\n**Experimental.** hiraku-server is a first version. `/api/v1` and its answers may change\nbetween HIRAKU versions while it is experimental; nothing promises compatibility yet. The\nserver's build is in `GET /health` (`version`).\n\nEverything is JSON (`application/json; charset=utf-8`) in and out, under `/api/v1`. An error is\nalways `{\"error\": CODE, \"message\": TEXT}` with its HTTP status (schema `Error`). Times are whole\nseconds since 1970-01-01 UTC; `null` where something never happened.\n\nWho calls: a **session** (`POST /login` sets the `hk_session` cookie and answers a CSRF value,\nwhich every change made with the cookie sends back in `X-HK-CSRF`), or a **personal token**\n(`POST /me/tokens`, sent as `Authorization: Bearer hkt_...`; a `read` token changes nothing).\nEach operation's role is in its description and in `x-hiraku-role`\n(`anyone`, `user`, `operator`, `admin`; roles stack: an admin is an operator, an operator a user).\n`x-hiraku-session-only: true`: not with a personal token. `x-hiraku-while-must-change: true`:\nallowed to an account that must change its password first (every other operation answers 403\n`must_change_password` to it).\n\nThe server sends no CORS headers and answers `OPTIONS` with 404: a page on another origin\ncan't call it from a browser (docs/SERVER-API.md, \"Apps on another origin\").\n\n`hiraku-server local` (docs/SERVER.md, \"On your own PC\") answers the same API on this PC only,\nover a data folder, for the pages the launcher opens: a session only (cookie `hk_local`, opened\nby a one-time address, never by `POST /login`), `local: true` in `GET /server` and `GET /me`, and\nthe operations that mean nothing for one person's own data (sign-up, log-in, passwords, tokens,\nusers, arcades, machines, invitations, a card's link and lock) answer 404.\n",
   "license": {
    "name": "GPL-3.0-or-later",
    "identifier": "GPL-3.0-or-later"
@@ -2965,7 +2965,7 @@
      "admin-cards"
     ],
     "summary": "Set a card's PIN in every place the games keep it",
-    "description": "Role: admin. `changed` and `not_changed` name the games (plain words, for a person).\nDone in some places only: still 200, with `complete: false`. Done nowhere: the refusal\n(400 `bad_request` when nothing could be written).\n",
+    "description": "Role: admin. `changed` and `not_changed` name the games (plain words, for a person).\nDone in some places only: still 200, with `complete: false`. Done nowhere: the refusal\n(400 `bad_request` when nothing could be written). `hiraku-server local`: 409 `conflict`\nwhile the launcher says a game runs.\n",
     "x-hiraku-role": "admin",
     "security": [
      {
@@ -3020,6 +3020,9 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
      },
      "413": {
       "$ref": "#/components/responses/PayloadTooLarge"
@@ -3699,6 +3702,10 @@
        "closed"
       ]
      },
+     "local": {
+      "type": "boolean",
+      "description": "Only from `hiraku-server local`, always true: the pages for one PC's own data."
+     },
      "games": {
       "type": "array",
       "items": {
@@ -3873,6 +3880,14 @@
      },
      "scope": {
       "$ref": "#/components/schemas/Scope"
+     },
+     "local": {
+      "type": "boolean",
+      "description": "Only from `hiraku-server local`, always true: the PC's owner."
+     },
+     "game_running": {
+      "type": "boolean",
+      "description": "Only from `hiraku-server local`: the launcher says a game runs (no PIN is changed then)."
      }
     }
    },

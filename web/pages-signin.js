@@ -2,7 +2,7 @@
 // Signed out: sign in, sign up (as the server's sign-up mode allows), a reset code; and the one page
 // of an account that must change its password first.
 import {post, setCsrf} from './api.js';
-import {refreshMe, state} from './app.js';
+import {isLocal, refreshMe, state} from './app.js';
 import {field, form, h, note, sentence, toast, value} from './ui.js';
 
 const NAME_HELP = '1 to 32 letters, digits, “.”, “_” or “-”.';
@@ -27,6 +27,11 @@ async function logIn(name, password, go) {
 }
 
 export function signIn(view, {go}) {
+  if (isLocal()) {   // (a PC's own pages: no sign-in, the launcher's button opens them signed in)
+    view.append(box('Open these pages from HIRAKU', 'These pages show this PC’s own e\u2011AMUSEMENT data. Open them again from the HIRAKU '
+      + 'launcher: Settings, e\u2011AMUSEMENT, “Open the e\u2011AMUSEMENT pages” (or the File menu).'));
+    return;
+  }
   const mode = state.server.signup;
   const f = form([
     field('Name', 'name', {required: true, autocomplete: 'username', maxlength: 32}),

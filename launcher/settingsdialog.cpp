@@ -51,6 +51,7 @@
 #include "language.h"
 #include "theme.h"
 #include "updater.h"
+#include "webpages.h"
 #include "../third_party/mdi/icons.h"
 
 #include <QFile>
@@ -873,6 +874,29 @@ void SettingsDialog::eamusePage(QVBoxLayout *v) {
                            "server answers only cabinets that have it. A key on both sides, or on neither."));
     fe->addRow(tr("Server key:"), m_eaKey);
     v->addWidget(ea);
+    // the e-AMUSEMENT pages for this PC (launcher/webpages.h): the server inside HIRAKU's settings,
+    // cards and scores in the browser
+    auto *pages = new QGroupBox(tr("e-AMUSEMENT pages"));
+    auto *fp = new QVBoxLayout(pages);
+    auto *open = new QPushButton(theme::icon(mdi::web), tr("Open the e-AMUSEMENT pages"));
+    open->setToolTip(tr("In your browser, on this PC only (hiraku-server local, docs/SERVER.md)"));
+    connect(open, &QPushButton::clicked, this, [this] { webpages::open(this); });
+    auto *row = new QHBoxLayout;
+    row->addWidget(open);
+    row->addStretch(1);
+    fp->addLayout(row);
+    auto *said = new QLabel;
+    said->setWordWrap(true);
+    said->setTextFormat(Qt::RichText);
+    fp->addWidget(said);
+    const QString missing = webpages::missing(webpages::where());
+    if (!missing.isEmpty()) open->setEnabled(false);
+    auto sayNote = [this, said, missing] {
+        said->setText(missing.isEmpty() ? webpages::note(m_eaUrl->text(), !cfg::nvramBase().isEmpty()) : missing.toHtmlEscaped());
+    };
+    sayNote();
+    connect(m_eaUrl, &QLineEdit::textChanged, said, sayNote);
+    v->addWidget(pages);
     auto *cards = new QGroupBox(tr("Cards"));
     fe = new QFormLayout(cards);
     for (int n = 0; n < 2; n++) {

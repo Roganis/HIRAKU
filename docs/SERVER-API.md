@@ -32,6 +32,12 @@ People have accounts, and an account has one role:
 Roles stack: an admin is an operator, an operator a player. The first account, `admin`, is made
 with the database, its password printed once and to be changed at the first log-in.
 
+`hiraku-server local` (SERVER.md, "On your own PC") answers the same API for the launcher's pages
+on one PC: on 127.0.0.1 only, with a session that a one-time address opens (cookie `hk_local`; no
+`POST /login`, no tokens), `local: true` in `GET /server` and `GET /me` (with `game_running`), and
+404 for what one person's own data has no use for (sign-up, log-in, passwords, tokens, users,
+arcades, machines, invitations, a card's link and lock). It isn't a server for apps.
+
 ## Base URL and versions
 
 Everything is under `/api/v1/`, on the API's port or behind the proxy:

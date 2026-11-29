@@ -260,6 +260,14 @@ public:
 
     Refusal audit(const Who &, size_t last, std::vector<AuditLine> &);   // an admin: the last ones
 
+    // hiraku-server local (server/main.cpp, docs/SERVER.md): the pages for the one person at this PC.
+    // The PC's owner: the first admin there is, its "must change the password" let go (nobody signs in
+    // with it: the launcher's one-time address does). adopt_cards: every card the games' data knows
+    // linked to the owner, without a PIN (the folder is the owner's own), so its players and scores
+    // show; a card linked already stays as it is
+    Refusal local_owner(Who &);
+    Refusal adopt_cards(const Who &);
+
     // Serving (server/main.cpp's serve). Whether a call from srcid is answered: -1 the database has no
     // machine (as before: cabinets.txt decides), 1 an enabled machine's (its last_seen noted, once a
     // minute at most), 0 not

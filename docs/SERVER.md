@@ -27,11 +27,14 @@ between versions. What it doesn't do yet, and what wasn't tried:
   every arcade on it. A separate world is a second server.
 - **No phone app.** The JSON API is there for one; none is made.
 - **Windows:** `hiraku-server.exe` builds from source and was tried (below, "On Windows"), but it has
-  no package, no service and no backup timer, and is not among a release's downloads.
+  no service and no backup timer. It is in the desktop packages for the launcher's pages (below, "On
+  your own PC"), not as a hosted server of its own.
 - **Not tried:** the system service (`deploy/hiraku-server.service`, its own user, installed as
   root): only the same program as a user's service; the container beyond its build and health check
   (CI); other proxies than Caddy; long runs under load; other machines reaching a Windows server.
-- **The pages** were checked in Chromium, with the keyboard too; not in Firefox or Safari.
+- **The pages** were checked in Chromium, with the keyboard too; not in Firefox or Safari. Their
+  local mode (below, "On your own PC") was checked through its API and its tests only, not yet in a
+  browser.
 - **Song names** come only from packs you make from your own games (below): none for GuitarFreaks
   V and V2; GuitarFreaks and DrumMania titles are their 15-letter sort keys and their charts have no
   names; IIDX packs have titles only; pop'n 11 to 16 borrow titles from other games' tables, or show
@@ -84,6 +87,67 @@ The pages call this server's API only: nothing is loaded from another site (no f
 analytics), and nothing is kept in the browser but the log-in's cookie. Songs are shown by their
 number, and by their names where the server has a names pack for the game (below). Behind a proxy,
 `/` goes to the same port as `/api/` (below).
+
+## On your own PC (the launcher's web pages)
+
+A HIRAKU player has no hosted server: the games run the server inside HIRAKU, which keeps its data
+as files in a folder beside the saves (`<saves>/eamuse`, docs/EAMUSE3.md). `hiraku-server local`
+shows that folder in the same web pages, for the one person at the PC:
+
+    hiraku-server local --data FOLDER [--api 127.0.0.1:PORT] [--web DIR] [--accounts FILE] [--names DIR] [--parent]
+
+The launcher starts it: **File > Open the e-AMUSEMENT pages**, or the button on **Settings >
+e-AMUSEMENT**. It runs, for the saves' default folder (`~/.local/share/hiraku`, `%LOCALAPPDATA%\hiraku`,
+or a portable install's `user/data`),
+
+    bin/hiraku-server local --data <saves>/eamuse --parent --web bin/web
+
+reads the address the program prints, and opens it in the default browser. The program stays the
+launcher's: asked again, it gives another address; it stops when the launcher quits (or is gone).
+
+- **This PC only, no sign-in.** It listens on 127.0.0.1 (or `::1`) only, any free port unless
+  `--api` names one, and refuses any other address. It prints one line with a one-time address
+  (`http://127.0.0.1:PORT/signin?t=...`, 256 random bits) that signs a browser in, once, within
+  five minutes: a cookie of its own (`hk_local`, HttpOnly, SameSite=Strict; plain HTTP on the PC, so
+  not `Secure`). Without that cookie nothing is served, not even the pages' files or `/health`: a
+  short refusal that says to open them from the launcher.
+- **What a page elsewhere can't do.** A request whose `Host` isn't `127.0.0.1:PORT`,
+  `localhost:PORT` or `[::1]:PORT` is refused (421): a web page that points a name of its own at
+  127.0.0.1 (DNS rebinding) gets nothing. So is a request the browser says comes from another site
+  (`Sec-Fetch-Site` other than `same-origin` or `none`; another port of the same PC counts as
+  another site here), or whose `Origin` isn't this one. The API's own rules hold as on a server: a
+  change needs the session's CSRF value (`X-HK-CSRF`), no CORS headers, the pages' strict
+  Content-Security-Policy. No bearer token is taken.
+- **What the pages show.** The cards the folder knows (each one is the PC owner's: nothing to
+  link, no PIN asked), each game's player and scores, the games' best scores, the server's own
+  settings and each game's (the main point: the same files the Unlocks dialog and `tools/unlock.py`
+  write), a card's new PIN, and the log of changes made there. Not: sign-up, log-in, passwords,
+  tokens, users, arcades, machines and their keys, invitations, a card's link or lock: those answer
+  404 (`GET /me` and `GET /server` say `local: true`, and the pages leave them out). PINs are never
+  shown.
+- **The pages' own file.** The accounts' database (the owner, made silently: an admin nobody signs
+  in to with a password, its sessions and the log of changes) is `FOLDER-pages/local.db` beside the
+  data folder (`<saves>/eamuse-pages/local.db`), never in it: the data folder holds the games'
+  files only. `--accounts FILE` names another place (not in the data folder itself). Song names
+  packs (below) go in `FOLDER-pages/names`, or `--names DIR`.
+- **A game running at the same time.** The games' server and the pages share the folder as several
+  servers always have (docs/EAMUSE3.md, "One card for all"): each game call holds the folder (a
+  lock file every process takes, `.lock`), and every file is written whole (beside it, then put in
+  its place). A setting changed in the pages is read at the game's next call; one a game reads only
+  when it starts holds from its next start. A card's PIN is not changed while the launcher says a
+  game runs (409): a game may hold that player's record, the PIN in it, and write it back at the
+  end, undoing the change. A game started outside the launcher isn't known to it: change a PIN with
+  no game running.
+- **`--parent`** (the launcher's): stdin's lines are the launcher's: `url` prints another address,
+  `game on` / `game off` say whether a game runs; stdin's end stops the program. Without it, it runs
+  until stopped (Ctrl-C).
+- **Which folder.** The pop'n games (9–18) and the PC games share `<saves>/eamuse` in the saves'
+  default places. The System 573 games, DrumMania V and V2, and every game when Settings > General
+  names a save folder of your own keep their own `eamuse` folder in their save folder: the
+  launcher's button shows the shared one; `hiraku-server local --data` shows any other.
+- **When Settings names another server** (EA Service URL), the games use that one: its pages, if it
+  has any, are its own (a hiraku-server's are at its address). The launcher says so beside the
+  button; its pages still show what the server inside HIRAKU keeps on this PC.
 
 ## Song names
 

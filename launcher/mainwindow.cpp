@@ -82,6 +82,7 @@
 #include "music.h"
 #include "picturedialog.h"
 #include "unlocksdialog.h"
+#include "webpages.h"
 #include "settingsdialog.h"
 #include "report.h"
 #include "shell/sys.h"
@@ -623,6 +624,11 @@ MainWindow::MainWindow() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(cfg::screenshotsDir()));
     });
     file->addSeparator();
+    // the e-AMUSEMENT pages for this PC (launcher/webpages.h), in the browser
+    auto *pagesAct = file->addAction(theme::icon(mdi::web), tr("Open the e-AMUSEMENT pages"), this, [this] { webpages::open(this); });
+    pagesAct->setToolTip(tr("The server inside HIRAKU's settings, the cards and their PINs, the players and their scores, in "
+                            "your browser on this PC (also in Settings, e-AMUSEMENT)"));
+    if (const QString missing = webpages::missing(webpages::where()); !missing.isEmpty()) pagesAct->setToolTip(missing);
     file->addAction(tr("Open the HIRAKU folder"), this, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(cfg::rootDir())); });
     file->addAction(tr("Open the settings folder"), this, [] {
         QDir().mkpath(cfg::configDir());
@@ -969,6 +975,7 @@ void MainWindow::closeEvent(QCloseEvent *e) {
         m_proc.waitForFinished(5000);
     }
     planBack();
+    WebPages::instance().stop();   // the e-AMUSEMENT pages' program goes with the launcher
     if (m_menu.state() != QProcess::NotRunning) {   // the game menu goes with the launcher
         m_menu.terminate();
         if (!m_menu.waitForFinished(3000)) m_menu.kill();
@@ -1262,6 +1269,7 @@ const Game *MainWindow::selected() const {
 void MainWindow::updateActions() {
     const Game *g = selected();
     bool running = !m_running.isEmpty();
+    WebPages::instance().setGameRunning(running);   // (the pages change no PIN while a game runs)
     m_play->setEnabled(g && g->status == Game::Ready && !running);
     m_stop->setEnabled(running);
     m_head->setPlayable(m_play->isEnabled());

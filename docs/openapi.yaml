@@ -33,6 +33,12 @@ info:
 
     The server sends no CORS headers and answers `OPTIONS` with 404: a page on another origin
     can't call it from a browser (docs/SERVER-API.md, "Apps on another origin").
+
+    `hiraku-server local` (docs/SERVER.md, "On your own PC") answers the same API on this PC only,
+    over a data folder, for the pages the launcher opens: a session only (cookie `hk_local`, opened
+    by a one-time address, never by `POST /login`), `local: true` in `GET /server` and `GET /me`, and
+    the operations that mean nothing for one person's own data (sign-up, log-in, passwords, tokens,
+    users, arcades, machines, invitations, a card's link and lock) answer 404.
   license:
     name: GPL-3.0-or-later
     identifier: GPL-3.0-or-later
@@ -1364,7 +1370,8 @@ paths:
       description: |
         Role: admin. `changed` and `not_changed` name the games (plain words, for a person).
         Done in some places only: still 200, with `complete: false`. Done nowhere: the refusal
-        (400 `bad_request` when nothing could be written).
+        (400 `bad_request` when nothing could be written). `hiraku-server local`: 409 `conflict`
+        while the launcher says a game runs.
       x-hiraku-role: admin
       security:
         - {sessionCookie: [], csrfHeader: []}
@@ -1386,6 +1393,7 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "413": {$ref: "#/components/responses/PayloadTooLarge"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/ServerError"}
@@ -1722,6 +1730,7 @@ components:
       properties:
         name: {type: string, description: "The server's name for people (\"HIRAKU\" until an admin names it)."}
         signup: {type: string, enum: [open, invite, closed]}
+        local: {type: boolean, description: "Only from `hiraku-server local`, always true: the pages for one PC's own data."}
         games:
           type: array
           items:
@@ -1785,6 +1794,8 @@ components:
         auth: {type: string, enum: [session, token]}
         csrf: {type: string, description: "With a session only: its CSRF value."}
         scope: {$ref: "#/components/schemas/Scope"}
+        local: {type: boolean, description: "Only from `hiraku-server local`, always true: the PC's owner."}
+        game_running: {type: boolean, description: "Only from `hiraku-server local`: the launcher says a game runs (no PIN is changed then)."}
     ResetRequest:
       type: object
       required: [code, password]

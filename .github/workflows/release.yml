@@ -229,10 +229,9 @@ jobs:
         env:   # the release's number in the package (VERSION), for the updater; none for a run by hand
           HK_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           HK_TESTS: ${{ startsWith(github.ref, 'refs/tags/v') && 'OFF' || 'ON' }}
-      # hiraku-server.exe is built with the rest (SQLite's own source, third_party/sqlite/) so that it
-      # can't rot, but it has no package, smoke test or antivirus check yet: package-win.sh leaves it
-      # out of the zip (and smoke.sh checks that). Here only that it was built.
-      - name: hiraku-server.exe built (in no package yet)
+      # hiraku-server.exe is built with the rest (SQLite's own source, third_party/sqlite/) and goes in
+      # the zip for the launcher's e-AMUSEMENT pages (hiraku-server local; smoke.sh starts it under Wine)
+      - name: hiraku-server.exe built (the launcher's e-AMUSEMENT pages)
         run: test -f build/release-windows/hiraku-server.exe
       # The Windows programs' own tests, run under Wine: what only the Windows build does (its waits,
       # its paths, the swap chain's thread against a pretend Direct3D, the pop'n board's go-between)

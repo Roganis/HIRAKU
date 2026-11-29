@@ -809,6 +809,11 @@ OPTIONS from pop'n 10).
   Service URL**; give it a key before it's reachable from outside ([EAMUSE.md](EAMUSE.md)).
 - spice2x's options and setups work as they are. **Pick** next to a card offers the cards HIRAKU
   has, or a new number.
+- **The e-AMUSEMENT pages:** **File > Open the e-AMUSEMENT pages** (or the button on **Settings >
+  e-AMUSEMENT**) shows what the server inside HIRAKU keeps, in your browser: its settings and each
+  game's (event phases and the like), the cards and a new PIN for one, each game's player and
+  scores. On this PC only, no password ([SERVER.md](SERVER.md), "On your own PC"). A PIN can't be
+  changed while a game runs.
 - **One card for all the pop'n games:** set **Settings > e-AMUSEMENT > Player 1 Card** once. A
   newer game offers to carry your player over: answer yes, type the old PIN, press Insert again
   when asked for a card (pop'n 14 asks for a transfer number: type any, then pop'n 13's PIN). Clear

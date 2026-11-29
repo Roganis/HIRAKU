@@ -2016,6 +2016,16 @@ msgstr "Ouvrir le dossier des captures d'écran"
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
+msgid "Open the e-AMUSEMENT pages"
+msgstr "Ouvrir les pages e-AMUSEMENT"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "The server inside HIRAKU's settings, the cards and their PINs, the players and their scores, in your browser on this PC (also in Settings, e-AMUSEMENT)"
+msgstr "Les réglages du serveur intégré à HIRAKU, les cartes et leurs PIN, les joueurs et leurs scores, dans votre navigateur sur ce PC (aussi dans Paramètres, e-AMUSEMENT)"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
 msgid "Open the HIRAKU folder"
 msgstr "Ouvrir le dossier HIRAKU"
 
@@ -4421,6 +4431,21 @@ msgstr "Clé du serveur :"
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
+msgid "e-AMUSEMENT pages"
+msgstr "Pages e-AMUSEMENT"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "Open the e-AMUSEMENT pages"
+msgstr "Ouvrir les pages e-AMUSEMENT"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "In your browser, on this PC only (hiraku-server local, docs/SERVER.md)"
+msgstr "Dans votre navigateur, sur ce PC seulement (hiraku-server local, docs/SERVER.md)"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
 msgid "Cards"
 msgstr "Cartes"
 
@@ -5104,6 +5129,72 @@ msgstr "Impossible d'écrire dans %1 : téléchargez plutôt la nouvelle versio
 msgctxt "UpdateDialog"
 msgid "Downloading…"
 msgstr "Téléchargement…"
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "hiraku-server didn't give the pages' address in time"
+msgstr "hiraku-server n'a pas donné l'adresse des pages à temps"
+
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server could not be started: %1"
+msgstr "hiraku-server n'a pas pu démarrer : %1"
+
+#. %1 is what the program said last (in English), or nothing
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server stopped before it gave the pages' address. %1"
+msgstr "hiraku-server s'est arrêté avant de donner l'adresse des pages. %1"
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages were closed before they opened"
+msgstr "Les pages e-AMUSEMENT ont été fermées avant de s'ouvrir"
+
+#. what is missing beside the launcher: the folder of the web pages' files
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "the web pages' folder (web, with its index.html)"
+msgstr "le dossier des pages web (web, avec son index.html)"
+
+#. %1 is the file or folder not found (a path, or the words above)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages need hiraku-server and its web pages beside the launcher, and this copy of HIRAKU doesn't have them: %1 not found."
+msgstr "Les pages e-AMUSEMENT ont besoin de hiraku-server et de ses pages web à côté du lanceur, et cette copie de HIRAKU ne les a pas : %1 introuvable."
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "This PC's own e-AMUSEMENT data in your browser: the server's settings, the cards and their PINs, the players and their scores. Only this PC can open them."
+msgstr "Les données e-AMUSEMENT de ce PC dans votre navigateur : les réglages du serveur, les cartes et leurs PIN, les joueurs et leurs scores. Seul ce PC peut les ouvrir."
+
+#. %1 is the server's address as Settings has it (EA Service URL)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The games use the server at %1 now, not the one inside HIRAKU: its own pages are that server's. These show what the server inside HIRAKU keeps on this PC."
+msgstr "Les jeux utilisent maintenant le serveur à %1, pas celui intégré à HIRAKU : ses pages sont celles de ce serveur. Celles-ci montrent ce que le serveur intégré à HIRAKU garde sur ce PC."
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "With a save folder of your own (General), each game keeps its own e-AMUSEMENT data in its save folder: these pages show the shared folder only."
+msgstr "Avec un dossier de sauvegarde à vous (Général), chaque jeu garde ses propres données e-AMUSEMENT dans son dossier de sauvegarde : ces pages ne montrent que le dossier partagé."
+
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages couldn't be opened: %1"
+msgstr "Les pages e-AMUSEMENT n'ont pas pu s'ouvrir : %1"
+
+#. %1 is the pages' address (http://127.0.0.1:PORT/...), to paste in a browser
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "No browser opened. Open this address in one (it works once, for five minutes): %1"
+msgstr "Aucun navigateur ne s'est ouvert. Ouvrez cette adresse dans l'un d'eux (elle marche une fois, pendant cinq minutes) : %1"
 
 #: runtime/main.cpp
 msgctxt "boxes"

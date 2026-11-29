@@ -2004,6 +2004,16 @@ msgstr "スクリーンショットフォルダーを開く"
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
+msgid "Open the e-AMUSEMENT pages"
+msgstr "e-AMUSEMENT のページを開く"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "The server inside HIRAKU's settings, the cards and their PINs, the players and their scores, in your browser on this PC (also in Settings, e-AMUSEMENT)"
+msgstr "HIRAKU 内蔵のサーバーの設定、カードとその PIN、プレイヤーとスコアを、この PC のブラウザーで（設定の e-AMUSEMENT からも開けます）"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
 msgid "Open the HIRAKU folder"
 msgstr "HIRAKU フォルダーを開く"
 
@@ -4406,6 +4416,21 @@ msgstr "サーバーキー："
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
+msgid "e-AMUSEMENT pages"
+msgstr "e-AMUSEMENT のページ"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "Open the e-AMUSEMENT pages"
+msgstr "e-AMUSEMENT のページを開く"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "In your browser, on this PC only (hiraku-server local, docs/SERVER.md)"
+msgstr "ブラウザーで、この PC からのみ（hiraku-server local、docs/SERVER.md）"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
 msgid "Cards"
 msgstr "カード"
 
@@ -5089,6 +5114,72 @@ msgstr "%1 に書き込めません。リリースページから新しいバー
 msgctxt "UpdateDialog"
 msgid "Downloading…"
 msgstr "ダウンロード中…"
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "hiraku-server didn't give the pages' address in time"
+msgstr "hiraku-server が時間内にページのアドレスを返しませんでした"
+
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server could not be started: %1"
+msgstr "hiraku-server を起動できませんでした：%1"
+
+#. %1 is what the program said last (in English), or nothing
+#: launcher/webpages.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "hiraku-server stopped before it gave the pages' address. %1"
+msgstr "hiraku-server がページのアドレスを返す前に終了しました。%1"
+
+#: launcher/webpages.cpp
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages were closed before they opened"
+msgstr "e-AMUSEMENT のページは開く前に閉じられました"
+
+#. what is missing beside the launcher: the folder of the web pages' files
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "the web pages' folder (web, with its index.html)"
+msgstr "Web ページのフォルダー（web、index.html 入り）"
+
+#. %1 is the file or folder not found (a path, or the words above)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages need hiraku-server and its web pages beside the launcher, and this copy of HIRAKU doesn't have them: %1 not found."
+msgstr "e-AMUSEMENT のページにはランチャーと同じ場所に hiraku-server とその Web ページが必要ですが、この HIRAKU にはありません：%1 が見つかりません。"
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "This PC's own e-AMUSEMENT data in your browser: the server's settings, the cards and their PINs, the players and their scores. Only this PC can open them."
+msgstr "この PC の e-AMUSEMENT データをブラウザーで：サーバーの設定、カードとその PIN、プレイヤーとスコア。開けるのはこの PC だけです。"
+
+#. %1 is the server's address as Settings has it (EA Service URL)
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The games use the server at %1 now, not the one inside HIRAKU: its own pages are that server's. These show what the server inside HIRAKU keeps on this PC."
+msgstr "ゲームは今、HIRAKU 内蔵のサーバーではなく %1 のサーバーを使います。そのページはそのサーバーのものです。こちらは HIRAKU 内蔵のサーバーがこの PC に保存している内容を表示します。"
+
+#: launcher/webpagesui.cpp
+msgctxt "WebPages"
+msgid "With a save folder of your own (General), each game keeps its own e-AMUSEMENT data in its save folder: these pages show the shared folder only."
+msgstr "独自のセーブフォルダー（全般）を使うと、各ゲームは自分のセーブフォルダーに e-AMUSEMENT データを保存します。このページに表示されるのは共有フォルダーだけです。"
+
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "The e-AMUSEMENT pages couldn't be opened: %1"
+msgstr "e-AMUSEMENT のページを開けませんでした：%1"
+
+#. %1 is the pages' address (http://127.0.0.1:PORT/...), to paste in a browser
+#: launcher/webpagesui.cpp
+#, qt-format
+msgctxt "WebPages"
+msgid "No browser opened. Open this address in one (it works once, for five minutes): %1"
+msgstr "ブラウザーが開きませんでした。このアドレスをブラウザーで開いてください（1 回だけ、5 分間有効）：%1"
 
 #: runtime/main.cpp
 msgctxt "boxes"

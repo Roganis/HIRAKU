@@ -1240,6 +1240,39 @@ Accounts::Refusal Accounts::audit(const Who &who, size_t last, std::vector<Audit
     return {};
 }
 
+// --- hiraku-server local
+
+Accounts::Refusal Accounts::local_owner(Who &who) {
+    Refusal why;
+    if (!writable(why)) return why;
+    St q(db_, "SELECT id, name, must_change FROM users WHERE role='admin' AND disabled=0 ORDER BY id LIMIT 1");
+    if (!q.row()) return {Refused::not_found, "no admin in " + file_};
+    who = Who{(long)q.num(0), Role::admin, q.text(1), false};
+    if (q.num(2) && !St(db_, "UPDATE users SET must_change=0 WHERE id=?1").bind(1, (int64_t)who.id).run())
+        return {Refused::failed, "the database: " + error()};
+    return {};
+}
+
+Accounts::Refusal Accounts::adopt_cards(const Who &who) {
+    Refusal why;
+    if (!writable(why)) return why;
+    if (!who.user()) return not_allowed();
+    // (the store read before the accounts' transaction, as link_card does)
+    const std::vector<ea::Identity> all = ea::players(store_);
+    Tx tx(db_);
+    if (!tx.begun) return {Refused::failed, "the database: " + error()};
+    size_t added = 0;
+    for (const ea::Identity &id : all) {
+        if (id.card.empty()) continue;
+        St q(db_, "INSERT OR IGNORE INTO cards(card, user, linked) VALUES(?1, ?2, ?3)");
+        if (!q.bind(1, id.card).bind(2, (int64_t)who.id).bind(3, now()).run()) return {Refused::failed, "the database: " + error()};
+        added += sqlite3_changes(db_) > 0;
+    }
+    if (!added) return {};   // (nothing new: nothing written, nothing logged)
+    log(who, "card.adopt", std::to_string(added) + " card" + (added == 1 ? "" : "s") + " of this PC's data folder");
+    return commit(tx);
+}
+
 // --- serving
 
 size_t Accounts::machine_count() {

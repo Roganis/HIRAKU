@@ -43,6 +43,10 @@ QString cardMediaDir(const QString &game);
 // The last runs' logs (the launcher's log pane, a file a run: <yyyyMMdd-HHmmss>-<game>.log), beside
 // the saves: <data>/logs. The launcher keeps the newest kRunLogs.
 QString logsDir();
+// The data folder of the server inside HIRAKU that the games share in the saves' default places
+// (<data>/eamuse: pop'n music 9-18, the PC games; docs/EAMUSE3.md): the launcher's e-AMUSEMENT pages
+// (launcher/webpages.h) show it
+QString eamuseDir();
 // The games' pictures for the game menu, beside the saves: <data>/menu-pictures. The player's own are
 // <id>.png (.jpg, .bmp); auto/ holds what HIRAKU made (a title screen a run kept, runtime/host/menupic.h,
 // and the player's own as the menu reads them)

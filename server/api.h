@@ -9,6 +9,7 @@
 // calls share the database with it through the database's and the store's locks. hiraku-server's only.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -18,8 +19,9 @@ namespace hk::srv {
 
 struct ApiOptions {
     bool enabled = true;                 // --no-api: none
-    std::string host = "127.0.0.1";      // --api ADDRESS:PORT
+    std::string host = "127.0.0.1";      // --api ADDRESS:PORT (local: port 0, any free one, unless said)
     int port = 8081;
+    bool api_given = false;              // --api was said
     bool insecure_cookies = false;       // --api-insecure-cookies: the session cookie without Secure (tests on plain HTTP)
     bool trust_proxy = false;            // --api-trust-proxy: the caller is X-Forwarded-For's last hop
     bool quiet = false;
@@ -32,6 +34,13 @@ struct ApiOptions {
     // The song names' packs (names.h, docs/SERVER.md): --names DIR, else a folder "names" beside the
     // database; no such folder: no names
     std::string names;
+    // hiraku-server local (server/main.cpp, docs/SERVER.md "On your own PC"): the pages over a data
+    // folder for the one person at this PC. Loopback only, a request whose Host isn't this PC's own
+    // name for the port or that comes from another site refused, nothing but /signin served without
+    // the session that a one-time address (signin_url) opens; no sign-up, password log-in, tokens,
+    // users, arcades or machines; every card of the folder the owner's (Accounts::adopt_cards)
+    bool local = false;
+    std::function<bool()> game_running;   // local: a game runs on this PC now (the launcher says): no PIN changed then
 
     // argv[i] taken if it is one of the API's options, i moved past its value: 1 taken, 0 not one of
     // them, 2 wrong (said)
@@ -48,6 +57,9 @@ public:
     // Listening, on threads of its own; false: not (error says why)
     bool start(std::string &error);
     void stop();
+    // local: a new address that signs a browser in as the PC's owner, once, within five minutes
+    // ("" if the system gives no random numbers)
+    std::string signin_url();
 
 private:
     struct Impl;

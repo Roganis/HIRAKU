@@ -29,8 +29,9 @@ mkdir -p "$d/bin" "$d/dumps"
 strip=$(command -v llvm-strip || command -v x86_64-w64-mingw32-strip)
 for f in "$build"/hiraku*.exe; do
   [ -f "$f" ] || continue
-  # (hiraku-server.exe: the hosted server is a Linux package of its own, tools/package-server.sh)
-  case $(basename "$f") in hiraku-recomp.exe|hiraku-start.exe|hiraku-server.exe) continue ;; esac
+  # (hiraku-server.exe: in for the launcher's e-AMUSEMENT pages, hiraku-server local, with SQLite's own
+  # source in it, third_party/sqlite/; its pages beside it, below)
+  case $(basename "$f") in hiraku-recomp.exe|hiraku-start.exe) continue ;; esac
   "$strip" -o "$d/bin/$(basename "$f")" "$f"
 done
 # HIRAKU.exe in the top folder: starts bin\hiraku.exe (launcher/start.c), so the launcher is the
@@ -38,6 +39,8 @@ done
 if [ -f "$build/hiraku-start.exe" ]; then "$strip" -o "$d/HIRAKU.exe" "$build/hiraku-start.exe"
 else echo "no $build/hiraku-start.exe: the package has no HIRAKU.exe" >&2; fi
 cp "$build"/SDL3.dll "$d/bin/"
+# hiraku-server's web pages beside it, where it and the launcher look first (bin\web)
+[ -f "$d/bin/hiraku-server.exe" ] && copy_tracked "$root" "$d/bin" web
 # FFmpeg's DLLs (tools/ffmpeg-min.sh: avcodec, avformat, avutil), one copy for every program here and
 # the Konami Python core: Twinkle's background video and the recorder (PCSX2's own video capture,
 # which HIRAKU never starts, would also want swscale and swresample: not here, it would say so)
@@ -129,6 +132,10 @@ puts it in this folder itself; your games (dumps\), saves and settings stay as t
 Konami Python games (pop'n music 9-14, DrumMania V/V2): add the game's folder together with the
 folders bios (the arcade BIOS) and keys (the MagicGate key files), which HIRAKU can't ship. They
 need a graphics driver with Vulkan (any current one).
+
+The e-AMUSEMENT pages (the server inside HIRAKU's settings, the cards and their PINs, the players
+and their scores) open in your browser from the launcher: File > Open the e-AMUSEMENT pages, or
+Settings > e-AMUSEMENT. They are bin\hiraku-server local, on this PC only (docs\SERVER.md).
 
 Command line, from a command prompt in this folder (the launcher shows each game's under its
 right-click menu):

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // hiraku-server's pages (docs/SERVER.md): one page, hash routes (#/stats), drawn from the JSON API.
 // Who sees which pages follows GET /me's role: a player's, then an operator's arcades, then an admin's
-// server. Nothing is loaded from anywhere but this server.
+// server. Nothing is loaded from anywhere but this server. On a PC's own pages (hiraku-server local,
+// opened from the launcher: GET /me's "local") only what means something for one person's own data
+// shows: the cards, the scores, the games, the settings and the log of changes.
 import {get, onSignedOut, post, setCsrf} from './api.js';
 import {clear, h, note, toast} from './ui.js';
 import * as signin from './pages-signin.js';
@@ -33,6 +35,16 @@ const ROUTES = [
   ['admin/settings', admin.settings, 'admin', 'server'],
   ['admin/audit', admin.audit, 'admin', 'server'],
 ];
+
+// hiraku-server local: the pages that have no meaning there (accounts, sign-in, arcades and machines)
+const NOT_LOCAL = new Set(['signin', 'signup', 'reset', 'password', 'players', 'players/:name', 'account', 'arcades', 'arcades/:id',
+  'arcades/:id/settings', 'admin/users', 'admin/signup']);
+// ... and its menu: the same pages under the names one person's own data gives them
+const NAV_LOCAL = [
+  ['This PC', 'play', [['home', 'Cards'], ['stats', 'Players and scores'], ['games', 'Games']], 'player'],
+  ['Settings', 'server', [['admin/settings', 'Server settings'], ['admin/cards', 'A card’s PIN'], ['admin/audit', 'Changes made']], 'admin'],
+];
+export const isLocal = () => !!((state.me && state.me.local) || (state.server && state.server.local));
 
 const NAV = [
   ['Play', 'play', [['home', 'Home'], ['stats', 'My stats'], ['players', 'Players'], ['games', 'Games']], 'player'],
@@ -78,8 +90,10 @@ export async function route() {
     const p = match(r[0], path);
     if (p) { found = r; params = p; break; }
   }
-  // who may see it: else where they belong
+  // who may see it: else where they belong (a PC's own pages signed out: the sign-in page says to
+  // open them from the launcher)
   const home = !state.me ? 'signin' : state.me.must_change_password ? 'password' : 'home';
+  if (found && isLocal() && state.me && NOT_LOCAL.has(found[0])) found = null;
   if (!found || (found[2] === 'out' && state.me) || (found[2] === 'change' && !(state.me && state.me.must_change_password)) ||
       (!['out', 'change'].includes(found[2]) && !may(found[2]))) {
     if (path !== home) location.replace('#/' + home);
@@ -102,7 +116,7 @@ export async function route() {
   }
   if (mine !== drawing) return;
   const title = view.querySelector('h1');
-  document.title = `${title ? title.textContent + ' · ' : ''}${state.server ? state.server.name : 'HIRAKU'}`;
+  document.title = `${title ? title.textContent + ' · ' : ''}${isLocal() ? 'HIRAKU' : state.server ? state.server.name : 'HIRAKU'}`;
   if (title && moved) title.focus({preventScroll: true});
   moved = true;
 }
@@ -118,6 +132,14 @@ function drawNav(section, path) {
   const menu = document.getElementById('menu');
   menu.hidden = !state.me;
   if (!state.me) return;
+  if (isLocal()) {   // (one person, no account: no name, no sign-out)
+    who.append(h('span', {class: 'who-name', text: 'This PC'}));
+    for (const [label, sec, links] of NAV_LOCAL) {
+      nav.append(h('div', {class: ['nav-group', `sec-${sec}`]}, h('p', {class: 'nav-head', text: label}),
+        h('ul', {}, links.map(([p, t]) => h('li', {}, link(p, t, path === p || (p !== 'home' && path.startsWith(p + '/'))))))));
+    }
+    return;
+  }
   who.append(h('span', {class: 'who-name', text: state.me.name}), h('span', {class: ['role', `role-${state.me.role}`], text: state.me.role}));
   if (!state.me.must_change_password) {
     for (const [label, sec, links, need] of NAV) {
@@ -167,17 +189,18 @@ async function start() {
   } catch {
     state.server = {name: 'HIRAKU', signup: 'closed', games: []};
   }
-  showServerName(state.server.name);
   try {
     await refreshMe();
   } catch {
     state.me = null;
   }
+  if (isLocal()) state.server.local = true;   // (kept for the sign-in page if the session ends)
+  showServerName(isLocal() ? 'e\u2011AMUSEMENT on this PC' : state.server.name);
   onSignedOut(() => {
     const was = !!state.me;
     state.me = null;
     setCsrf('');
-    if (was) toast('Your session has ended: sign in again.', 'warn');
+    if (was) toast(isLocal() ? 'These pages have been closed: open them again from the HIRAKU launcher.' : 'Your session has ended: sign in again.', 'warn');
     go('signin');
   });
   window.addEventListener('hashchange', route);

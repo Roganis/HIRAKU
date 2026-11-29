@@ -16,6 +16,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "names.h"
 #include "eamuse/games.h"
 #include "eamuse/listener.h"
+#include "shell/crypt.h"
 #include "shell/sys.h"
 
 #ifdef _WIN32
@@ -512,11 +514,11 @@ int ApiOptions::option(int argc, char **argv, int &i) {
         const std::string v = argv[++i];
         const size_t colon = v.rfind(':');
         long p = 0;
-        if (colon == std::string::npos || colon == 0 || !whole_number(v.substr(colon + 1), p, 1, 65535)) {
+        if (colon == std::string::npos || colon == 0 || !whole_number(v.substr(colon + 1), p, 0, 65535)) {   // (0: local's any free port)
             fprintf(stderr, "--api: ADDRESS:PORT (127.0.0.1:8081)\n");
             return 2;
         }
-        host = v.substr(0, colon), port = (int)p;
+        host = v.substr(0, colon), port = (int)p, api_given = true;
         if (host.size() > 2 && host.front() == '[' && host.back() == ']') host = host.substr(1, host.size() - 2);
     } else {
         return 0;
@@ -535,6 +537,15 @@ struct Api::Impl {
 
     Names names;   // the song names' packs (names.h): the API's only
     std::string openapi = find_openapi();   // the folder of the API's description ("": none found)
+
+    // hiraku-server local (api.h): the PC's owner, and the one-time sign-in addresses' tokens not used
+    // yet with when each stops working
+    Who owner;
+    std::mutex tokens_mu;
+    std::map<std::string, std::chrono::steady_clock::time_point> tokens;
+    // the session's cookie: local's has a name of its own, so that it never takes the place of a
+    // hosted server's on the same address (a browser keeps cookies by host, whatever the port)
+    const char *cookie_name() const { return o.local ? "hk_local" : COOKIE; }
 
     Impl(const std::string &file, ea::Store &store, const ApiOptions &opt)
         : acc(file, store), o(opt), names(opt.names.empty() ? names_beside(file) : opt.names, opt.quiet) {}
@@ -563,13 +574,14 @@ struct Api::Impl {
     std::string identify(const Request &req, Caller &c) {
         const std::string auth = req.get_header_value("Authorization");
         if (!auth.empty()) {
+            if (o.local) return "no tokens on the pages for this PC: open them from the launcher";
             if (auth.rfind("Bearer ", 0) != 0) return "Authorization: Bearer TOKEN";
             bool write = false;
             if (!acc.token(auth.substr(7), c.who, c.must_change, write, c.token).empty()) return "not a token (or revoked, or its user disabled)";
             c.auth = Auth::token, c.write = write;
             return "";
         }
-        const std::string s = cookie(req, COOKIE);
+        const std::string s = cookie(req, cookie_name());
         if (s.empty()) return "";
         if (!acc.session(s, c.who, c.must_change, c.csrf).empty()) return "not signed in (or the session ended)";
         c.auth = Auth::session, c.write = true, c.session = s;
@@ -584,9 +596,11 @@ struct Api::Impl {
     };
 
     void route(const char *method, const std::string &path, Rule rule, Handler h) {
-        auto run = [this, rule, h, method](const Request &req, Response &res) {
+        const bool offered = !o.local || local_route(method, path);
+        auto run = [this, rule, h, method, offered](const Request &req, Response &res) {
             res.set_header("Cache-Control", "no-store");
             res.set_header("X-Content-Type-Options", "nosniff");
+            if (!offered) return fail(res, 404, "not_found", "not on the pages for this PC's own data (hiraku-server local)");
             try {
                 handle(method, rule, h, req, res);
             } catch (const std::exception &) {
@@ -598,6 +612,18 @@ struct Api::Impl {
         else if (!std::strcmp(method, "POST")) http.Post(p, run);
         else if (!std::strcmp(method, "PUT")) http.Put(p, run);
         else http.Delete(p, run);
+    }
+
+    // hiraku-server local: the routes that mean something for one person's own data folder: the
+    // server's and the games' settings, the cards and their PINs, the players and scores, the log of
+    // changes. Not: sign-up, a password's log-in or change, tokens, other users, arcades, machines
+    // and their keys, invitations, a card's link (every card is the owner's) or its lock for linking
+    static bool local_route(const char *method, const std::string &path) {
+        static const std::set<std::string> OFFERED{
+            "GET /health", "GET /openapi.yaml", "GET /openapi.json", "GET /server", "POST /logout", "GET /me", "GET /me/cards",
+            "GET /me/stats", "GET /games", "GET /games/:id/songs", "GET /games/:id/top", "GET /config", "PUT /config",
+            "GET /cards/:card", "PUT /cards/:card/pin", "GET /settings", "PUT /settings", "GET /names", "GET /audit"};
+        return OFFERED.count(std::string(method) + " " + path) > 0;
     }
 
     void handle(const char *method, const Rule &rule, const Handler &h, const Request &req, Response &res) {
@@ -645,6 +671,94 @@ struct Api::Impl {
     // --- the routes
     void routes();
     void settings_put(const Caller &, long arcade, In &, Response &);
+
+    // --- hiraku-server local (api.h)
+
+    // The Host header is this PC's own name for the port: 127.0.0.1, localhost or [::1]. Anything else
+    // is a page elsewhere that made a name of its own point here (DNS rebinding): refused
+    bool local_host(const Request &req) const {
+        const std::string h = lower(req.get_header_value("Host")), port = ":" + std::to_string(o.port);
+        for (const char *name : {"127.0.0.1", "localhost", "[::1]"})
+            if (h == name + port) return true;
+        return false;
+    }
+    // From another site: the browser's own word (Sec-Fetch-Site: same-origin, or none for an address
+    // opened as it is), else an Origin that isn't this one. A same-site page (another port of this PC)
+    // is another site here
+    bool local_cross(const Request &req) const {
+        const std::string site = lower(req.get_header_value("Sec-Fetch-Site"));
+        if (!site.empty() && site != "same-origin" && site != "none") return true;
+        const std::string origin = lower(req.get_header_value("Origin"));
+        return !origin.empty() && origin != "http://" + lower(req.get_header_value("Host"));
+    }
+    // A refusal before any route: the API's as JSON, the pages' as a line of text
+    static void local_refuse(const Request &req, Response &res, int status, const char *code, const std::string &message) {
+        if (req.path.rfind("/api/", 0) == 0) {
+            res.set_header("Cache-Control", "no-store");
+            res.set_header("X-Content-Type-Options", "nosniff");
+            return fail(res, status, code, message);
+        }
+        page_headers(res);
+        res.status = status;
+        res.set_content(message + "\n", "text/plain; charset=utf-8");
+    }
+    // true: on to the routes; false: answered (refused)
+    bool local_gate(const Request &req, Response &res) {
+        if (!local_host(req)) {
+            local_refuse(req, res, 421, "bad_request", "not this server's name: open the pages from the HIRAKU launcher");
+            return false;
+        }
+        if (local_cross(req)) {
+            local_refuse(req, res, 403, "not_allowed", "a request from another site: refused");
+            return false;
+        }
+        if (req.path == "/signin") return true;
+        Caller c;
+        {
+            std::lock_guard<std::mutex> l(one);
+            if (identify(req, c).empty() && c.auth == Auth::session) return true;
+        }
+        local_refuse(req, res, 401, "not_signed_in",
+                     "Not signed in: open these pages from the HIRAKU launcher (Settings, e-AMUSEMENT, \"Open the e-AMUSEMENT pages\").");
+        return false;
+    }
+    // GET /signin?t=TOKEN: a one-time address's token (Api::signin_url) signs the browser in as the PC's
+    // owner (the session's cookie, without Secure: plain HTTP on this PC only), and on to the pages
+    void local_signin() {
+        http.Get("/signin", [this](const Request &req, Response &res) {
+            page_headers(res);
+            const std::string t = req.get_param_value("t");
+            bool ok = false;
+            {
+                std::lock_guard<std::mutex> l(tokens_mu);
+                const auto at = std::chrono::steady_clock::now();
+                for (auto it = tokens.begin(); it != tokens.end(); ++it)
+                    if (!t.empty() && same(it->first, t)) {
+                        ok = it->second > at;
+                        tokens.erase(it);   // (once, used or out of time)
+                        break;
+                    }
+            }
+            if (!ok) {
+                res.status = 403;
+                return res.set_content("This address has been used already, or is too old: open the pages again from the HIRAKU launcher.\n",
+                                       "text/plain; charset=utf-8");
+            }
+            std::string token, csrf;
+            {
+                std::lock_guard<std::mutex> l(one);
+                if (const auto why = acc.open_session(owner, token, csrf); !why.empty()) {
+                    res.status = 500;
+                    return res.set_content("Not signed in: " + why.text + "\n", "text/plain; charset=utf-8");
+                }
+            }
+            res.set_header("Set-Cookie", std::string(cookie_name()) + "=" + token + "; Path=/; Max-Age=" + std::to_string(Accounts::SESSION_SECONDS) +
+                                             "; HttpOnly; SameSite=Strict");
+            res.set_header("Location", "/#/home");   // (the address with its token gone from the bar)
+            res.status = 303;
+            res.set_content("Signed in: on to the pages.\n", "text/plain; charset=utf-8");
+        });
+    }
 };
 
 void Api::Impl::settings_put(const Caller &c, long arcade, In &in, Response &res) {
@@ -705,9 +819,11 @@ void Api::Impl::routes() {
         for (const ea::Game &g : ea::games())
             if (*g.model && acc.listed(g))
                 games.push_back({{"id", game_id(g)}, {"title", g.title}, {"has_names", has_names(g)}, {"shows", shows_json(&g)}});
-        answer(res, {{"name", acc.server_name()},
-                     {"signup", mode == Accounts::SignUp::closed ? "closed" : mode == Accounts::SignUp::invite ? "invite" : "open"},
-                     {"games", games}});
+        json out{{"name", acc.server_name()},
+                 {"signup", mode == Accounts::SignUp::closed ? "closed" : mode == Accounts::SignUp::invite ? "invite" : "open"},
+                 {"games", games}};
+        if (o.local) out["local"] = true;   // (the pages show what means something for one PC's own data)
+        answer(res, out);
     });
     route("POST", "/signup", anyone, [this](Caller &c, const Request &, In &in, Response &res) {
         const std::string name = in.text("name"), password = in.text("password"), invite = in.text("invite", false);
@@ -727,7 +843,7 @@ void Api::Impl::routes() {
         if (const auto why = acc.open_session(who, token, csrf); !why.empty()) return refused(res, why);
         User u;
         acc.user(who, who.name, u);
-        res.set_header("Set-Cookie", std::string(COOKIE) + "=" + token + "; Path=/; Max-Age=" + std::to_string(Accounts::SESSION_SECONDS) +
+        res.set_header("Set-Cookie", std::string(cookie_name()) + "=" + token + "; Path=/; Max-Age=" + std::to_string(Accounts::SESSION_SECONDS) +
                                          "; HttpOnly; SameSite=Strict" + (o.insecure_cookies ? "" : "; Secure"));
         answer(res, {{"user", user_json(u)}, {"csrf", csrf}, {"must_change_password", must_change}});
     });
@@ -742,7 +858,7 @@ void Api::Impl::routes() {
     // --- any user
     route("POST", "/logout", changing, [this](Caller &c, const Request &, In &, Response &res) {
         if (c.auth == Auth::session) acc.close_session(c.session);
-        res.set_header("Set-Cookie", std::string(COOKIE) + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + (o.insecure_cookies ? "" : "; Secure"));
+        res.set_header("Set-Cookie", std::string(cookie_name()) + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + (o.insecure_cookies ? "" : "; Secure"));
         answer(res, {{"ok", true}});
     });
     route("GET", "/me", changing, [this](Caller &c, const Request &, In &, Response &res) {
@@ -752,6 +868,7 @@ void Api::Impl::routes() {
         me["auth"] = c.auth == Auth::token ? "token" : "session";
         if (c.auth == Auth::token) me["scope"] = c.write ? "write" : "read";
         else me["csrf"] = c.csrf;   // (a page loaded again finds it here; only the cookie's holder reads it)
+        if (o.local) me["local"] = true, me["game_running"] = o.game_running && o.game_running();
         answer(res, me);
     });
     route("POST", "/me/password", password, [this](Caller &c, const Request &, In &in, Response &res) {
@@ -793,6 +910,7 @@ void Api::Impl::routes() {
         answer(res, {{"ok", true}});
     });
     route("GET", "/me/cards", user, [this](Caller &c, const Request &, In &, Response &res) {
+        if (o.local) acc.adopt_cards(c.who);   // (every card the folder knows: the owner's)
         std::vector<LinkedCard> list;
         if (const auto why = acc.cards(c.who, "", list); !why.empty()) return refused(res, why);
         json out = json::array();
@@ -816,6 +934,7 @@ void Api::Impl::routes() {
         answer(res, {{"ok", true}});
     });
     route("GET", "/me/stats", user, [this](Caller &c, const Request &, In &, Response &res) {
+        if (o.local) acc.adopt_cards(c.who);
         std::vector<Stat> stats;
         if (const auto why = acc.stats(c.who, c.who.name, stats); !why.empty()) return refused(res, why);
         answer(res, {{"name", c.who.name}, {"stats", stats_json(stats)}});
@@ -1123,6 +1242,10 @@ void Api::Impl::routes() {
     route("PUT", "/cards/:card/pin", admin, [this](Caller &c, const Request &req, In &in, Response &res) {
         const std::string pin = in.text("pin");
         if (!in.bad.empty()) return;
+        // (local: a game that is running may hold the player's record, PIN and all, and write it back
+        // when the player is done, undoing the change: refused until it has stopped)
+        if (o.local && o.game_running && o.game_running())
+            return fail(res, 409, "conflict", "a game is running: stop it first, then change the PIN");
         ea::PinReset did;
         const auto why = acc.reset_card_pin(c.who, req.path_params.at("card"), pin, did);
         if (!why.empty() && did.done.empty()) return refused(res, why);
@@ -1146,7 +1269,10 @@ void Api::Impl::routes() {
                              {"charts", p->charts.size()}, {"time", p->time}});
         }
         for (const NameRefusal &r : names.refused()) refused.push_back({{"file", r.file}, {"why", r.why}});
-        answer(res, {{"set", !names.folder().empty()}, {"packs", packs}, {"refused", refused}});   // (never a path on the server's disk)
+        // (local: set only once its folder is there, FOLDER-pages/names, so the pages say where packs go)
+        std::error_code ec;
+        const bool set = !names.folder().empty() && (!o.local || std::filesystem::is_directory(names.folder(), ec));
+        answer(res, {{"set", set}, {"packs", packs}, {"refused", refused}});   // (never a path on the server's disk)
     });
     route("GET", "/audit", admin, [this](Caller &c, const Request &req, In &, Response &res) {
         long last = 100;
@@ -1187,6 +1313,10 @@ bool Api::start(std::string &error) {
         return httplib::Server::HandlerResponse::Handled;
     });
     m.http.set_exception_handler([](const Request &, Response &res, std::exception_ptr) { fail(res, 500, "server_error", "the server could not answer that"); });
+    if (m.o.local) {   // the PC's owner, whom the one-time addresses sign in (api.h)
+        if (const auto why = m.acc.local_owner(m.owner); !why.empty()) return error = why.text, false;
+        m.local_signin();
+    }
     m.routes();
     m.names.refresh(true);   // (the song names read at the start; a pack refused is said, nothing stops)
     std::string pages;   // the web pages' folder, served at / (after the API's routes: /api/ stays theirs)
@@ -1207,16 +1337,19 @@ bool Api::start(std::string &error) {
             res.set_content(std::move(body), type);
         });
     }
-    if (!m.http.bind_to_port(m.o.host, m.o.port)) {
+    if (m.o.port == 0 ? (m.o.port = m.http.bind_to_any_port(m.o.host)) <= 0 : !m.http.bind_to_port(m.o.host, m.o.port)) {
         error = "cannot listen on " + m.o.host + ":" + std::to_string(m.o.port);
         return false;
     }
+    // before any route: the log's start of a request, and local's checks (api.h): this PC's own name
+    // for the port, nothing from another site, a session or /signin
+    m.http.set_pre_routing_handler([&m](const Request &req, Response &res) {
+        t_began = std::chrono::steady_clock::now();
+        t_user.clear();
+        if (!m.o.local) return httplib::Server::HandlerResponse::Unhandled;
+        return m.local_gate(req, res) ? httplib::Server::HandlerResponse::Unhandled : httplib::Server::HandlerResponse::Handled;
+    });
     if (!m.o.quiet) {   // a line a request: when, method, path, status, ms, the user if one is logged in
-        m.http.set_pre_routing_handler([](const Request &, Response &) {
-            t_began = std::chrono::steady_clock::now();
-            t_user.clear();
-            return httplib::Server::HandlerResponse::Unhandled;
-        });
         m.http.set_logger([](const Request &req, const Response &res) {
             const bool timed = t_began != std::chrono::steady_clock::time_point{};
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_began).count();
@@ -1229,7 +1362,7 @@ bool Api::start(std::string &error) {
         });
     }
     m.thread = std::thread([&m] { m.http.listen_after_bind(); });
-    if (!m.o.quiet) {
+    if (!m.o.quiet && !m.o.local) {   // (local's one line is its program's: server/main.cpp)
         const std::string t = ea::utc_now();   // (serve's lines dated, as its calls')
         printf("%s hiraku-server: the API on http://%s:%d/api/v1/ (put TLS in front of it: docs/SERVER.md)\n", t.c_str(), m.o.host.c_str(), m.o.port);
         if (!pages.empty()) printf("%s hiraku-server: the web pages from %s on http://%s:%d/\n", t.c_str(), pages.c_str(), m.o.host.c_str(), m.o.port);
@@ -1259,6 +1392,22 @@ int health(const std::string &address, int port) {
     if (ok) printf("hiraku-server: healthy on %s, build %s, up %lld s\n", where.c_str(), version.c_str(), up);
     else printf("hiraku-server: not healthy on %s: HTTP %d%s\n", where.c_str(), r->status, r->status == 503 ? ", the database doesn't answer" : "");
     return ok ? 0 : 1;
+}
+
+std::string Api::signin_url() {
+    Impl &m = *impl_;
+    uint8_t b[32];
+    if (!crypt::random_bytes(b, sizeof b)) return "";
+    const std::string token = hex(std::string(reinterpret_cast<const char *>(b), sizeof b));
+    {
+        std::lock_guard<std::mutex> l(m.tokens_mu);
+        const auto t = std::chrono::steady_clock::now();
+        for (auto it = m.tokens.begin(); it != m.tokens.end();) it = it->second <= t ? m.tokens.erase(it) : std::next(it);
+        while (m.tokens.size() >= 16) m.tokens.erase(m.tokens.begin());   // (a few at a time at most)
+        m.tokens[token] = t + std::chrono::minutes(5);
+    }
+    const std::string host = m.o.host.find(':') != std::string::npos ? "[" + m.o.host + "]" : m.o.host;
+    return "http://" + host + ":" + std::to_string(m.o.port) + "/signin?t=" + token;
 }
 
 void Api::stop() {

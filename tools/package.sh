@@ -36,9 +36,9 @@ mkdir -p "$d/bin/lib" "$d/dumps"
 [ "$mode" = portable ] && mkdir -p "$d/user/config" "$d/user/data"
 for f in "$build"/hiraku "$build"/hiraku-*; do
   [ -x "$f" ] && [ -f "$f" ] || continue
-  # (hiraku-server: the hosted server, a package of its own, tools/package-server.sh; it needs the
-  # system's SQLite, which the desktop package doesn't ask of a PC)
-  case $(basename "$f") in hiraku-recomp|hiraku-server) continue ;; esac
+  # (hiraku-server: in for the launcher's e-AMUSEMENT pages, hiraku-server local, with its SQLite in
+  # bin/lib below; the hosted server also has a package of its own, tools/package-server.sh)
+  case $(basename "$f") in hiraku-recomp) continue ;; esac
   strip -o "$d/bin/$(basename "$f")" "$f"
   # Konami Python games (runtime/python/) are built in PCSX2 Reliquary's tree and linked
   # into the build dir: they need Reliquary's resources/ beside them, and the libraries
@@ -131,10 +131,18 @@ fi
 [ -f "$d/bin/hiraku" ] && ln -s bin/hiraku "$d/HIRAKU"
 sdl=""
 for f in "$build"/hiraku "$build"/hiraku-*; do   # the first binary that has SDL (hiraku-eamuse hasn't)
-  case $(basename "$f") in hiraku-recomp|hiraku-server) continue ;; esac   # (not in this package: above)
+  case $(basename "$f") in hiraku-recomp|hiraku-server) continue ;; esac   # (no SDL in either)
   [ -n "$sdl" ] || sdl=$(ldd "$f" 2>/dev/null | awk '/libSDL3/ {print $3}')
 done
 [ -n "$sdl" ] && cp -L "$sdl" "$d/bin/lib/"
+# hiraku-server's SQLite when it is the system's (a build with none has SQLite's own source in it,
+# third_party/sqlite/): in bin/lib, which its run path names, so that a PC without libsqlite3 runs it
+if [ -f "$d/bin/hiraku-server" ]; then
+  sqlite=$(ldd "$build/hiraku-server" 2>/dev/null | awk '/libsqlite3/ {print $3}')
+  [ -n "$sqlite" ] && cp -L "$sqlite" "$d/bin/lib/"
+  # ... and its web pages beside it, where it and the launcher look first (bin/web)
+  copy_tracked "$root" "$d/bin" web
+fi
 # HK_PACKAGE_BIN: more programs for bin/ (a release's 7-Zip, bin/7zz: tools/mameset.py looks there first)
 for f in ${HK_PACKAGE_BIN:-}; do cp -L "$f" "$d/bin/"; done
 # the PC games' DLLs (runtime/pc/), 32-bit Windows ones that hiraku-pc puts beside the game's
@@ -213,6 +221,10 @@ Your saves and the launcher's settings: in user/ beside this file when there is 
 install: the folder runs as itself wherever it is moved, a USB stick included), else in
 ~/.local/share/hiraku and ~/.config/hiraku. Updating: the launcher says when a new release is out (Help > Check for updates), and
 puts it in this folder itself; your games (dumps/), saves and settings stay as they are.
+
+The e-AMUSEMENT pages (the server inside HIRAKU's settings, the cards and their PINs, the players
+and their scores) open in your browser from the launcher: File > Open the e-AMUSEMENT pages, or
+Settings > e-AMUSEMENT. They are bin/hiraku-server local, on this PC only (docs/SERVER.md).
 
 Command line (the launcher shows each game's under its right-click menu):
     bin/hiraku-sys573 --game ddr3mj --window      (DJ Main games: bin/hiraku-djmain, Twinkle:

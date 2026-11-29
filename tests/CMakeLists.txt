@@ -433,6 +433,11 @@ if(SQLite3_FOUND AND Python3_FOUND AND NOT CMAKE_CROSSCOMPILING)   # (hiraku-ser
   add_test(NAME eamuse_web COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_web.py
            $<TARGET_FILE:hiraku-server> ${CMAKE_SOURCE_DIR}/web)
   set_tests_properties(eamuse_web PROPERTIES TIMEOUT 120)
+  # ... and its local mode (docs/SERVER.md "On your own PC", the launcher's e-AMUSEMENT pages): a data
+  # folder, the one-time address, Host and other sites refused, settings and a PIN changed, this PC only
+  add_test(NAME eamuse_web_local COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_local.py
+           $<TARGET_FILE:hiraku-server> ${CMAKE_SOURCE_DIR}/web $<TARGET_FILE:hiraku-eamuse>)
+  set_tests_properties(eamuse_web_local PROPERTIES TIMEOUT 120)
   # ... its song names' packs (server/names.h): made-up packs loaded, read again, refused; the API's calls
   add_test(NAME eamuse_names COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_names.py $<TARGET_FILE:hiraku-server>)
   set_tests_properties(eamuse_names PROPERTIES TIMEOUT 120)
@@ -610,6 +615,17 @@ if(Qt6_FOUND)
     target_link_libraries(test_powerplan PRIVATE powrprof)
   endif()
   add_test(NAME launcher_power_plan COMMAND test_powerplan ${CMAKE_CURRENT_BINARY_DIR})
+  # the e-AMUSEMENT pages' program, the launcher's child (launcher/webpages.h): the real hiraku-server
+  # started over a made-up data folder, asked again, told a game runs, stopped; never a browser
+  if(SQLite3_FOUND AND TARGET Qt6::Widgets AND TARGET Qt6::Network AND NOT CMAKE_CROSSCOMPILING)   # (hiraku-server is made with SQLite 3)
+    add_executable(test_webpages launcher/test_webpages.cpp ${CMAKE_SOURCE_DIR}/launcher/webpages.cpp ${CMAKE_SOURCE_DIR}/launcher/webpagesui.cpp
+      ${CMAKE_SOURCE_DIR}/launcher/config.cpp ${CMAKE_SOURCE_DIR}/launcher/language.cpp)
+    set_target_properties(test_webpages PROPERTIES AUTOMOC ON)
+    target_include_directories(test_webpages PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
+    target_link_libraries(test_webpages PRIVATE Qt6::Widgets Qt6::Network hiraku_lang)
+    add_test(NAME launcher_webpages COMMAND test_webpages $<TARGET_FILE:hiraku-server> ${CMAKE_SOURCE_DIR}/web ${CMAKE_CURRENT_BINARY_DIR}/webpages)
+    set_tests_properties(launcher_webpages PROPERTIES TIMEOUT 120)
+  endif()
   # the games as cards (launcher/gamecards.h): their shelves, and a game picked there or in the list
   if(TARGET Qt6::Widgets)
     add_executable(test_gamecards launcher/test_gamecards.cpp ${CMAKE_SOURCE_DIR}/launcher/gamecards.cpp

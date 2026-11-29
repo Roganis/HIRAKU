@@ -16,6 +16,8 @@
 //   hiraku-server backup FILE --db FILE       a copy of the database (safe while serve runs)
 //   hiraku-server backup --dir DIR [--keep N] --db FILE   ... named by the time, the newest N kept
 //   hiraku-server health [--api ADDRESS:PORT]  whether a serve answers (exit 0) or not (1)
+//   hiraku-server local --data FOLDER [--api 127.0.0.1:PORT] [--web DIR] [--accounts FILE] [--names DIR] [--parent]
+//                 the web pages over a data folder for the one person at this PC (the launcher's)
 //   hiraku-server --version
 //   hiraku-server players | scores CARD [GAME] | settings [GAME] | set GAME NAME VALUE  --db FILE
 //   hiraku-server user|card|arcade|machine|config|audit ... --db FILE [--as USER]   (usage() lists them)
@@ -41,6 +43,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <sqlite3.h>
@@ -88,6 +91,13 @@ int usage(int status) {
             "       hiraku-server backup --dir DIR [--keep N] --db FILE   DIR/hiraku-server-YYYYMMDD-HHMMSS.db (UTC),\n"
             "                                               checked, then its own older ones beyond the newest N (14) removed\n"
             "       hiraku-server health [--api ADDR:PORT]  whether serve's API and database answer: exit 0, else 1\n"
+            "       hiraku-server local --data FOLDER [--api 127.0.0.1:PORT] [--web DIR] [--accounts FILE] [--names DIR] [--parent]\n"
+            "                                               the web pages over a data folder (the server inside HIRAKU's, <saves>/eamuse)\n"
+            "                                               for the one person at this PC: this PC only (127.0.0.1 or ::1; port: any free\n"
+            "                                               one), no sign-in (it prints a one-time address that signs a browser in),\n"
+            "                                               no games' port. --accounts: the pages' own file (FOLDER-pages/local.db);\n"
+            "                                               --parent: stdin is the launcher's (a line \"url\": another address;\n"
+            "                                               \"game on\" / \"game off\": whether a game runs; its end: stop)\n"
             "       hiraku-server --version                 the build\n"
             "       hiraku-server players --db FILE         every card, its ref id, each game's player on it and its name\n"
             "       hiraku-server scores CARD [GAME] --db FILE   the card's scores: game, song, chart, score, clear, plays\n"
@@ -680,6 +690,93 @@ int backup_to_dir(ea::SqliteStore &st, const std::string &db, const std::string 
     return 0;
 }
 
+// --- local: the web pages over a data folder for the one person at this PC (docs/SERVER.md, "On your
+// own PC"; the launcher's Settings > e-AMUSEMENT). No games' port: the games run the server inside
+// HIRAKU on the same folder, each call holding the folder (FolderStore::hold, a lock every process
+// takes) and writing whole files (sys::write_file): the pages' changes go the same way, so a setting
+// may change while a game runs (it holds from the game's next call; a setting a game reads at its
+// start, from its next start). A card's PIN isn't changed while the launcher says a game runs (the
+// game may hold the player's record, the PIN in it, and write it back)
+
+std::atomic<bool> g_game{false};     // --parent's "game on" / "game off"
+std::atomic<bool> g_parent_gone{false};
+
+// The pages' own file when --accounts names none: beside the data folder, never among its files (a
+// file there would be one no table names: import's report, the folder's own count of files)
+std::string accounts_beside(const std::string &data) {
+    std::filesystem::path d(data);
+    if (d.filename().empty()) d = d.parent_path();   // (a folder's name given with a / at its end)
+    return (d.parent_path() / (d.filename().string() + "-pages") / "local.db").string();
+}
+
+int local_pages(srv::ApiOptions api, const std::string &data, std::string accounts, bool parent) {
+    namespace fs = std::filesystem;
+    if (data.empty()) {
+        fprintf(stderr, "%s: local: which data folder? (--data FOLDER: the server inside HIRAKU's, <saves>/eamuse)\n", ME);
+        return 2;
+    }
+    if (!api.enabled) { fprintf(stderr, "%s: local is the web pages: not with --no-api\n", ME); return 2; }
+    if (api.host == "localhost") api.host = "127.0.0.1";
+    if (api.host != "127.0.0.1" && api.host != "::1") {   // (this PC only: no sign-in guards it)
+        fprintf(stderr, "%s: local: --api %s: this PC's own address only, 127.0.0.1 or ::1 (hiraku-server serve is for a network)\n", ME,
+                api.host.c_str());
+        return 2;
+    }
+    if (!api.api_given) api.port = 0;   // (any free port)
+    api.local = true, api.quiet = true;   // (no line a request: the launcher reads the address's line only)
+    api.game_running = [] { return g_game.load(); };
+    if (!hk::sys::make_dirs(data)) { fprintf(stderr, "%s: local: no folder %s, and it can't be made (--data)\n", ME, data.c_str()); return 1; }
+    if (accounts.empty()) accounts = accounts_beside(data);
+    std::error_code ec;
+    if (fs::weakly_canonical(fs::absolute(accounts, ec).parent_path(), ec) == fs::weakly_canonical(fs::absolute(data, ec), ec)) {
+        fprintf(stderr, "%s: local: --accounts %s: not in the data folder itself (its files are the games')\n", ME, accounts.c_str());
+        return 2;
+    }
+    if (!hk::sys::make_dirs(beside(accounts)) || !db_place_ok(accounts)) return 1;
+    if (api.names.empty()) api.names = (fs::path(beside(accounts)) / "names").string();
+    if (api.web_enabled && !api.web.empty() && !fs::is_regular_file(fs::path(api.web) / "index.html", ec)) {
+        fprintf(stderr, "%s: the web pages' folder %s has no index.html (--web DIR)\n", ME, api.web.c_str());
+        return 1;
+    }
+    ea::FolderStore store(data);
+    auto pages = std::make_unique<srv::Api>(accounts, store, api);
+    if (std::string error; !pages->start(error)) {
+        fprintf(stderr, "%s: local: %s\n", ME, error.c_str());
+        return 1;
+    }
+    std::mutex said;
+    auto say_url = [&] {   // (one line, flushed: the launcher reads it)
+        std::lock_guard<std::mutex> l(said);
+        if (!pages) return;   // (stopping)
+        const std::string url = pages->signin_url();
+        if (url.empty()) fprintf(stderr, "%s: local: no address made (the system gives no random numbers)\n", ME);
+        else printf("%s: the e-AMUSEMENT pages for this PC: %s\n", ME, url.c_str());
+        fflush(stdout);
+    };
+    say_url();
+    catch_stop_signals();
+    if (parent) {   // stdin: the launcher's lines; its end: the launcher gone, or done with the pages
+        std::thread([&say_url] {
+            char buf[256];
+            while (std::fgets(buf, sizeof buf, stdin)) {
+                std::string l = buf;
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+                if (l == "url") say_url();
+                else if (l == "game on" || l == "game off") g_game = l == "game on";
+            }
+            g_parent_gone = true;
+        }).detach();
+    }
+    while (!stop_signal.load() && !g_parent_gone.load()) hk::sys::sleep_for(std::chrono::milliseconds(100));
+    {
+        std::lock_guard<std::mutex> l(said);
+        pages.reset();   // (the requests in hand answered, the pages' database closed)
+        printf("%s: local: stopped (%s)\n", ME, g_parent_gone.load() ? "the launcher is done with the pages" : stop_name(stop_signal.load()).c_str());
+        fflush(stdout);
+    }
+    std::_Exit(0);   // (the stdin reader may still wait in fgets)
+}
+
 }  // namespace
 
 int main(int argc0, char **argv0) {
@@ -691,7 +788,8 @@ int main(int argc0, char **argv0) {
     for (int i = 1; i < argc0; i++) args.push_back(argv0[i]);
     const int argc = (int)args.size();
     char **const argv = args.data();
-    std::string db, backup_dir, config;
+    std::string db, backup_dir, config, data, accounts_file;
+    bool parent = false;
     long keep = 14;
     bool new_cabinet = false, new_key = false, no_keys = false, keep_given = false, log_calls = false, serve_only = false;
     std::string sync = "full";
@@ -743,6 +841,11 @@ int main(int argc0, char **argv0) {
         } else if (a == "--db") {
             if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); return 2; }
             db = argv[++i];
+        } else if (a == "--data" || a == "--accounts") {   // (local's)
+            if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); return 2; }
+            (a == "--data" ? data : accounts_file) = argv[++i];
+        } else if (a == "--parent") {
+            parent = true;
         } else if (a == "--new-cabinet") {   // (its name is optional: the next word unless that is an option)
             new_cabinet = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') new_name = argv[++i];
@@ -764,9 +867,14 @@ int main(int argc0, char **argv0) {
     if (serve_only && cmd != "serve") { fprintf(stderr, "%s: --connections, --connections-per-address and --sync are serve's\n", ME); return 2; }
     if ((!backup_dir.empty() || keep_given) && cmd != "backup") { fprintf(stderr, "%s: --dir and --keep are backup's\n", ME); return 2; }
     if (keep_given && backup_dir.empty()) { fprintf(stderr, "%s: backup: --keep goes with --dir\n", ME); return 2; }
+    if ((!data.empty() || !accounts_file.empty() || parent) && cmd != "local") { fprintf(stderr, "%s: --data, --accounts and --parent are local's\n", ME); return 2; }
     if (cmd == "health") {
         if (n != 0) return usage(2);
         return srv::health(api.host, api.port);
+    }
+    if (cmd == "local") {
+        if (n != 0 || !db.empty()) return usage(2);
+        return local_pages(api, data, accounts_file, parent);
     }
     const bool accounts = cmd == "user" || cmd == "card" || cmd == "arcade" || cmd == "machine" || cmd == "config" || cmd == "audit";
     if (accounts) {
@@ -799,6 +907,7 @@ int main(int argc0, char **argv0) {
         // what would stop it, said before anything else in one line each: the database's folder, the
         // web pages' folder, the cabinets' list and the key, the games' port
         if (serving && !db_place_ok(db)) return 1;
+        if (serving && api.enabled && api.port == 0) { fprintf(stderr, "%s: --api: a port, 1 to 65535\n", ME); return 2; }
         if (serving && api.enabled && api.web_enabled && !api.web.empty()) {
             std::error_code ec;
             if (!std::filesystem::is_regular_file(std::filesystem::path(api.web) / "index.html", ec)) {

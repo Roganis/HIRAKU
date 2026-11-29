@@ -3,7 +3,7 @@
 // numbers; a song's name shows beside its number where the server has a names pack for the game
 // (the owner's own, docs/SERVER.md "Song names"), else "song N".
 import {del, enc, get, post, put} from './api.js';
-import {state} from './app.js';
+import {isLocal, state} from './app.js';
 import {
   ago, button, card, cardNumber, chip, clear, confirm, count, empty, errorNote, field, form, h, loading, note, pageHead, playerName, secret,
   sentence, table, toast, toggle, value, when,
@@ -12,15 +12,18 @@ import {
 // --- Home: my cards
 
 export async function home(view, {still}) {
-  view.append(pageHead(`Hello, ${state.me.name}`, 'Your cards on this server. A card you link brings its players and scores to your account.'));
+  const local = isLocal();   // (a PC's own pages: every card the games here know, nothing to link)
+  view.append(local ? pageHead('Cards on this PC', 'Every card the games on this PC know, and the games with a player on it.')
+    : pageHead(`Hello, ${state.me.name}`, 'Your cards on this server. A card you link brings its players and scores to your account.'));
   const list = h('div', {}, loading());
-  view.append(h('div', {class: 'grid-2'}, card('My cards', list), linkCard(() => draw())));
+  view.append(local ? card('Cards', list) : h('div', {class: 'grid-2'}, card('My cards', list), linkCard(() => draw())));
   async function draw() {
     const [cards, stats] = await Promise.all([get('/me/cards'), get('/me/stats')]);
     if (!still()) return;
     clear(list);
     if (!cards.cards.length) {
-      list.append(empty('No card is linked yet. Link one with its number and PIN.'));
+      list.append(empty(local ? 'No game on this PC has kept a card yet. Play with e\u2011AMUSEMENT on and a card, and it shows here.'
+        : 'No card is linked yet. Link one with its number and PIN.'));
       return;
     }
     const ul = h('ul', {class: 'cards'});
@@ -29,8 +32,9 @@ export async function home(view, {still}) {
       ul.append(h('li', {class: 'card-item'},
         h('div', {class: 'card-face', 'aria-hidden': 'true'}),
         h('div', {class: 'card-body'},
-          h('div', {class: 'card-top'}, cardNumber(c.card), unlink(c)),
-          h('p', {class: 'muted small'}, 'Linked ', when(c.linked)),
+          h('div', {class: 'card-top'}, cardNumber(c.card), local ? h('a', {class: 'btn btn-quiet', href: '#/admin/cards?card=' + enc(c.card), text: 'PIN…',
+            'aria-label': `The PIN of card ${c.card}`}) : unlink(c)),
+          local ? null : h('p', {class: 'muted small'}, 'Linked ', when(c.linked)),
           games.length ? h('p', {class: 'chips', 'aria-label': 'Games with a player on this card'}, games.map((g) => chip(g.title, 'game')))
             : h('p', {class: 'muted small', text: 'No game has a player on it yet.'}))));
     }
@@ -113,7 +117,8 @@ function songMatches(names, n, q) {
 
 function statsView(view, stats, query, base) {
   if (!stats.length) {
-    view.append(card(null, empty('No game has a player on these cards yet. Play with a linked card and the scores show here.')));
+    view.append(card(null, empty(isLocal() ? 'No game has a player on a card of this PC yet.'
+      : 'No game has a player on these cards yet. Play with a linked card and the scores show here.')));
     return;
   }
   let pick = Math.min(Math.max(parseInt(query.get('g') || '0', 10) || 0, 0), stats.length - 1);
@@ -193,7 +198,8 @@ function scoresTable(rows, names, shows) {
 
 export async function myStats(view, {query, still}) {
   namesOf.clear();
-  view.append(pageHead('My stats', 'Each game a linked card has a player in: the player, and every score the server keeps.'));
+  view.append(isLocal() ? pageHead('Players and scores', 'Each game with a player on a card of this PC: the player, and every score kept.')
+    : pageHead('My stats', 'Each game a linked card has a player in: the player, and every score the server keeps.'));
   const j = await get('/me/stats');
   if (!still()) return;
   statsView(view, j.stats, query, 'stats');

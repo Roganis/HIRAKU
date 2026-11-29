@@ -16,6 +16,15 @@
 #include "../pc/link.h"
 
 #include <initguid.h>
+// (Windows Media's and Media Foundation's headers, used by the decode log far below, come before
+// audioclient.h: with older mingw headers (Ubuntu 22.04's) ksmedia.h first, then strmif.h and
+// ddraw.h, defines TIMECODE_SAMPLE and DDPIXELFORMAT twice; this way round each is defined once)
+#include <wmsdkidl.h>
+#include <msacm.h>
+#include <mfapi.h>
+#include <mftransform.h>
+#include <mferror.h>
+#include <mfreadwrite.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <stdio.h>
@@ -617,8 +626,6 @@ void pc64_sound_pos(unsigned *written, unsigned *played) {   // for link.c's HK_
 // msacm32. Logged: each source reader's making, type, first samples and end (ms of the PC's clock),
 // the zero bytes before its first sound; WMVCore's reader, MFTEnumEx's transforms and
 // acmStreamConvert likewise (the game uses none of WMVCore's reader in a song, 2026-11-27).
-#include <wmsdkidl.h>
-#include <msacm.h>
 
 static double dl_ms(void) {
     static LARGE_INTEGER f;
@@ -780,9 +787,6 @@ static MMRESULT WINAPI dl_acmStreamConvert(HACMSTREAM s, LPACMSTREAMHEADER hd, D
 
 
 // ... and the Media Foundation transforms the game enumerates itself (MFTEnumEx, IMFActivate)
-#include <mfapi.h>
-#include <mftransform.h>
-#include <mferror.h>
 static IMFTransformVtbl r_mft;
 static IMFActivateVtbl r_act;
 #define DL_MFT 256
@@ -923,7 +927,6 @@ static HRESULT WINAPI dl_MFTEnumEx(GUID cat, UINT32 fl, const MFT_REGISTER_TYPE_
     }
     return h;
 }
-#include <mfreadwrite.h>
 
 // ---- The game's WMA keysounds, decoded as Windows does (HK_PC64_WMA_FIX=0: Wine's own) ----
 // The 64-bit IIDX reads each keysound (WMA v2 in ASF, from its .s3p archives) through an

@@ -487,6 +487,11 @@ if(TARGET hiraku-pc-test-vsock AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILIN
   add_test(NAME pc_vsock COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_vsock.sh ${CMAKE_BINARY_DIR})
   set_tests_properties(pc_vsock PROPERTIES RESOURCE_LOCK relay_5740 TIMEOUT 120)
 endif()
+# The ee'MALL station's network card (runtime/pc/net.c: GetIfTable as its library reads it), under Wine
+if(TARGET hiraku-pc-test-netcard AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_netcard COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_netcard.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_netcard PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
 # hiraku-pc with a game of HIRAKU's own and no game's data (tests/pc/selfgame.c): the board's DLL
 # hooked into it, its pictures in step, its pad, its sound, its files by drive letters, under
 # Wine. Wine draws through X: skipped where there is no display

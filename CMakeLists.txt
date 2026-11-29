@@ -467,6 +467,14 @@ if(HK_PC_DLL_CC)
     DEPENDS tests/pc/test_vsock.c runtime/pc/vsock.c runtime/pc/cabinet.h
     COMMENT "pc/test_vsock.exe (32-bit)")
   add_custom_target(hiraku-pc-test-vsock ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_vsock.exe)
+  # net.c's network card as the ee'MALL station reads it: tests/pc/test_netcard.sh runs it under Wine
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_netcard.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -o ${CMAKE_BINARY_DIR}/pc/test_netcard.exe ${CMAKE_SOURCE_DIR}/tests/pc/test_netcard.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/net.c -lws2_32 -liphlpapi
+    DEPENDS tests/pc/test_netcard.c runtime/pc/net.c runtime/pc/cabinet.h
+    COMMENT "pc/test_netcard.exe (32-bit)")
+  add_custom_target(hiraku-pc-test-netcard ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_netcard.exe)
   # the mods' files through the board DLL's hooks (cabinet.c): tests/pc/test_modfiles.sh runs it under Wine
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_modfiles.exe
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static

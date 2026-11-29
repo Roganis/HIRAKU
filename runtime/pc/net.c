@@ -12,10 +12,12 @@
 //     network off); and the addresses the cabinet would set on its card (AddIPAddress) left alone.
 //   - The cabinet's domain (GetNetworkParams), with HK_PC_EA_DOMAIN: beatmania IIDX 9th style's
 //     library asks for "services.<its domain>", so the domain is one the name lookup above answers.
-//     The ee'MALL station takes it from its own address's name (gethostbyaddr, with HK_PC_EA_RDNS).
+//     The ee'MALL station takes it from its own address's name (gethostbyaddr, with HK_PC_EA_RDNS),
+//     and its MAC address from the interfaces' table (GetIfTable): the same card's and a loopback.
 #include <winsock2.h>
 #include <windows.h>
 #include <iphlpapi.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -281,6 +283,45 @@ static DWORD WINAPI my_GetAdaptersInfo(PIP_ADAPTER_INFO info, PULONG size) {
     return NO_ERROR;
 }
 
+// The machine's interfaces (GetIfTable), for the ee'MALL station (HK_PC_EA_RDNS): its network library
+// takes its MAC address from the next-to-last row and keeps its network off when that row has none
+// (a PC's loopback, a VPN, Windows' WAN miniports), or when the table is over 16 KB (19 rows: any
+// Windows 10/11 PC lists more). So the cabinet's: the card above, then the loopback.
+static DWORD WINAPI my_GetIfTable(PMIB_IFTABLE t, PULONG size, BOOL order) {
+    (void)order;
+    const ULONG need = (ULONG)(offsetof(MIB_IFTABLE, table) + 2 * sizeof(MIB_IFROW));
+    if (!size) return ERROR_INVALID_PARAMETER;
+    if (!t || *size < need) {
+        *size = need;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    memset(t, 0, need);
+    t->dwNumEntries = 2;
+    MIB_IFROW *card = &t->table[0], *lo = &t->table[1];
+    static const BYTE mac[6] = {0x02, 0x48, 0x4b, 0x00, 0x00, 0x01};   // GetAdaptersInfo's
+    card->dwIndex = 1;
+    card->dwType = MIB_IF_TYPE_ETHERNET;
+    card->dwMtu = 1500;
+    card->dwSpeed = 100000000;
+    card->dwPhysAddrLen = 6;
+    memcpy(card->bPhysAddr, mac, 6);
+    card->dwAdminStatus = 1;
+    card->dwOperStatus = IF_OPER_STATUS_OPERATIONAL;
+    card->dwDescrLen = (DWORD)strlen("HIRAKU") + 1;
+    memcpy(card->bDescr, "HIRAKU", card->dwDescrLen);
+    lo->dwIndex = 2;
+    lo->dwType = MIB_IF_TYPE_LOOPBACK;
+    lo->dwMtu = 1500;
+    lo->dwSpeed = 10000000;
+    lo->dwAdminStatus = 1;
+    lo->dwOperStatus = IF_OPER_STATUS_OPERATIONAL;
+    lo->dwDescrLen = (DWORD)strlen("loopback") + 1;
+    memcpy(lo->bDescr, "loopback", lo->dwDescrLen);
+    static int said;
+    if (!said++) hk_log("hiraku-pc: the cabinet's interfaces: its card and the loopback");
+    return NO_ERROR;
+}
+
 // The machine's names: the host's, with the cabinet's domain (HK_PC_EA_DOMAIN) in place of its own
 static DWORD WINAPI my_GetNetworkParams(PFIXED_INFO info, PULONG size) {
     const DWORD r = GetNetworkParams(info, size);
@@ -311,6 +352,7 @@ void *hk_net_card_hook(const char *fn) {
     if (!strcmp(fn, "AddIPAddress")) return (void *)my_AddIPAddress;
     if (!strcmp(fn, "DeleteIPAddress")) return (void *)my_DeleteIPAddress;
     if (!strcmp(fn, "GetNetworkParams") && getenv("HK_PC_EA_DOMAIN")) return (void *)my_GetNetworkParams;
+    if (!strcmp(fn, "GetIfTable") && getenv("HK_PC_EA_RDNS")) return (void *)my_GetIfTable;
     return NULL;
 }
 

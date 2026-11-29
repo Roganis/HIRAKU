@@ -96,6 +96,8 @@ copy_tracked "$root" "$d" games docs shaders lang
 copy_tracked_as "$root" "$d/scripts" oracle/scripts
 mkdir -p "$d/tools"
 cp "$root"/tools/{ingest.py,checklist.py,chd.py,fbexe.py,pack-data.py,unlock.py,pythonfs.py,chdread.py,mameset.py,catalogue.py,update.py} "$d/tools/"
+# the ee'MALL station's shop, which ingest makes when the station, pop'n 12 or 13 is added
+cp "$root"/tools/eemall_catalogue.py "$d/tools/"
 # the mod makers' tools docs/MODS.md names
 cp "$root"/tools/{popnfs.py,popnsong.py,modtext.py,modimport.py} "$d/tools/"
 # the launcher's first songs (launcher/music.cpp), when its build names a folder of them

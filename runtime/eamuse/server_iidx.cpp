@@ -298,7 +298,7 @@ std::string Server::answer_c02(const Game &, const Call &, const Request &r, con
 // 0x4ea288 shop, 0x4ea318 grade, 0x4ea368 weekly, 0x4ea3b8 ranking, 0x4ea528 music, 0x4ea698 pc:
 // per command its handlers by element depth, its name and its field count). An answer is matched
 // to its command by method, the method and the command's first word run together (musicgetrank).
-std::string Server::answer_iidx_red(const Game &, const Call &call, const Request &r, const std::string &) {
+std::string Server::answer_iidx_red(const Game &row, const Call &call, const Request &r, const std::string &) {
     const std::string game = call.model.substr(0, 3);
     if (r.module != game) return "";
     const std::string method = r.method;
@@ -419,6 +419,19 @@ std::string Server::answer_iidx_red(const Game &, const Call &call, const Reques
         }
         return ok("", children);
     }
+    // RED's release phase (pc common, at start-up: an <ir beat> child, JAD 0x47a9bc, kept 0 to 2 by
+    // 0x434c30 at the title 0x40d920; offline the game takes 1): the dan select lists up to the 8th
+    // dan at 0, the 9th and 10th from 1 (0x42cbf0, 0x42d230); the EXPERT courses named BEAT3 IR at 2
+    // (0x430b60); four songs' ANOTHER charts open from 1 (0x434b20). The owner's setting beat
+    // (games.cpp), its last by default. HAPPY SKY's newest program fixes its phase at 1 (ECO JAD
+    // 0x43f4d0): none sent
+    if (method == "pc" && cmd == "common") {
+        if (const Setting *s = find_setting(&row, "beat")) {
+            const long beat = std::strtol(setting_of(row, "beat").c_str(), nullptr, 10);
+            return ok("", "<ir beat=\"" + std::to_string(std::clamp(beat, s->min, s->max)) + "\"/>");
+        }
+        return ok();
+    }
     if (method == "grade" && cmd == "raised") {   // raised ID ... SHOP PREFECTURE, after a dan course: kept
         if (Record *p = by_id(arg(1))) {
             (*p)["grade"] = attr(r.attrs, "command");
@@ -441,7 +454,7 @@ std::string Server::answer_iidx_red(const Game &, const Call &call, const Reques
 //     sp_opt dp_opt dp_opt2 mcomb ncomb mode/>, then grade, ex, skin, rlist, ocrs, weekly: not kept yet)
 //   pc save iidxid cltype ... after the credit: its fields kept and given back by pc get
 //   music reg, getrank: GOLD's (below); music breg (BEGINNER's stages, no chart): not kept
-std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Request &r, const std::string &) {
+std::string Server::answer_iidx_fdd(const Game &row, const Call &call, const Request &r, const std::string &) {
     const std::string game = call.model.substr(0, 3);
     if (r.module != "pc" && r.module != "music" && r.module != "ranking" && r.module != "shop" && r.module != "grade") return "";
     // DistorteD's calls (FDD) and GOLD's (GLD, over libavs): each answer's fields as the game's reply
@@ -686,12 +699,21 @@ std::string Server::answer_iidx_fdd(const Game &, const Call &call, const Reques
         return ok("", children);
     }
     // The shop's VIP grade (gshop needed). DJ TROOPERS and EMPRESS also take the release's phase from
-    // <ir beat> (I00 0x4b4790 into 0x5fef0c, read at the title, 0x47c3f0; HDD 0x4a3833, kept 0 to 2):
-    // the dan select lists up to 8TH DAN at 0, to 10TH DAN from 1, and KAIDEN from 2 once the 10th is
-    // passed (I00 0x430280, 0x42fdb0); EMPRESS's new songs' level-12 ANOTHER charts open from 1
-    // (0x479be0), and 3 is its last, BEAT FREE (the menu's line, 0x470fa0). Without it, 0: no 9TH DAN
-    if (mod == "pc" && method == "common")
-        return ok("", std::string("<gshop vipg=\"0\"/>") + (game == "I00" || game == "HDD" ? "<ir beat=\"3\"/>" : ""));
+    // <ir beat> (I00 0x4b4790, taken at the title 0x47c3f0 and kept 0 to 3 by 0x479ab0; HDD 0x4a3833,
+    // 0x46e9f0, kept 0 to 2 by 0x46b740): the dan select lists up to 8TH DAN at 0, to 10TH DAN from 1,
+    // and KAIDEN from 2 once the 10th is passed (I00 0x430280, 0x42fdb0, 0x430a60); the new songs'
+    // level-12 ANOTHER charts open from 1 (I00 0x479be0, HDD 0x46b860); the EXPERT select's INTERNET
+    // RANKING BEAT #2 courses from 1, #3 from 2 (I00 0x43a220, HDD 0x437040); EMPRESS's 3 is BEAT FREE
+    // (the title's corner, 0x470fa0). Without it, 0. The owner's setting beat (games.cpp), the game's
+    // last by default
+    if (mod == "pc" && method == "common") {
+        std::string ir;
+        if (const Setting *s = find_setting(&row, "beat")) {
+            const long beat = std::strtol(setting_of(row, "beat").c_str(), nullptr, 10);
+            ir = "<ir beat=\"" + std::to_string(std::clamp(beat, s->min, s->max)) + "\"/>";
+        }
+        return ok("", "<gshop vipg=\"0\"/>" + ir);
+    }
     if (mod == "pc" && method == "takeover") return ok(a("id", attr(r.attrs, "iidxid")));
     if (mod == "pc" && method == "visit")   // DJ TROOPERS: the shop's visit counts and their bonuses, none
         return ok(a("anum", "0") + a("snum", "0") + a("pnum", "0") + a("aflg", "0") + a("sflg", "0") + a("pflg", "0"));

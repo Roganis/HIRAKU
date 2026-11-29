@@ -1,0 +1,22 @@
+# beatmania IIDX RED: the release's phase the server inside HIRAKU gives the cabinet (tools/unlock.py;
+# launcher: Unlocks…). No save's bytes but a setting of the server, a file in its folder beside the saves
+# (eamuse/, docs/EAMUSE3.md "beatmania IIDX 10th style, RED, HAPPY SKY and DistorteD"). The game asks
+# for it at start-up with e-AMUSEMENT on (pc common's <ir beat>) and takes it at its title screen: it
+# counts from the game's next start (offline the game takes its phase 1 itself). What each phase opens
+# was read in the game's program (docs/EAMUSE3.md); the default is the last. A server on another PC
+# (hiraku-eamuse) is set there: hiraku-eamuse --set iidx11 beat 1.
+
+[[unlock]]
+id = "beat"
+kind = "setting"
+store = "eamuse"
+file = "beat-E11"
+default = 2
+title = "Release phase"
+how = "The phase the server gives the cabinet at start-up with e-AMUSEMENT on (pc common's beat), which the game takes at its title screen."
+applies = "Apply writes it to the server inside HIRAKU: it counts from the game's next start."
+level = [
+    { value = 0, name = "First", text = "The dan select lists up to the 8th dan; four songs' ANOTHER charts stay shut." },
+    { value = 1, name = "Second", text = "The 9th and 10th dan listed too; those ANOTHER charts open. (The game's own phase when it plays offline.)" },
+    { value = 2, name = "Third", text = "The EXPERT courses named BEAT3 IR too. The game's last phase." },
+]

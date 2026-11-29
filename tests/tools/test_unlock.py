@@ -121,7 +121,7 @@ def server_kinds(game, spec, nv):
 
 def one_game(game, d):
     spec = tomllib.load(open(os.path.join(ROOT, "games", game, "unlocks.toml"), "rb"))
-    server_kinds(game, spec, os.path.join(d, game))
+    server_kinds(game, spec, os.path.join(d, "server-" + game, game))   # (each its own server folder beside it)
     unlocks = [u for u in spec.get("unlock", []) if u.get("kind") != "setting"]   # (the save's)
     nv = os.path.join(d, game)
     os.makedirs(nv, exist_ok=True)

@@ -1375,6 +1375,21 @@ none, 1 EASY CLEAR, 2 CLEAR, 3 FULL COMBO, which music reg sends as it is (JAE 0
 max combo is the notes' count, 1 when an easier option was on). userid ctou (KONAMI ID) is asked of a
 returning card (112: none).
 
+**The release's phase.** RED reads `pc common`'s `<ir beat>` (JAD 0x47a9bc, the `ir` element's
+`beat`) and takes it at the title (0x40d920, kept 0 to 2 by 0x434c30); without e-AMUSEMENT the
+title sets 1. Read in its program: the dan select lists up to the 8th dan at 0, the 9th and 10th
+from 1 (0x42cbf0, 0x42d230; RED has no KAIDEN); four songs' ANOTHER charts are shut at 0
+(0x434b20); the EXPERT courses named BEAT3 IR are made at 2 (0x430b60); not studied: other uses
+(0x417630, 0x410c20 at 0, the attract mode's demo songs at 0x40d920, 0x41f710, 0x431b70,
+0x431e30, 0x435ac0). HIRAKU answers the setting `beat` (`beat-E11`, 2 by default; RED's Unlocks
+page, games/iidx11/unlocks.toml); before it was a setting the answer had no `ir`, which RED
+took as -1, kept as 0. Seen on the test rig (a watch on its phase word, 0x15c3c10, through the
+title): no `ir` wrote -1 then 0; beat 2 wrote 2, beat 0 wrote 0. Not seen: RED's dan select,
+charts or courses at any phase.
+HAPPY SKY parses a beat too, but its newest program (JAD) sets its phase to 1 in both branches of
+its title (0x43f4d0, through 0x449f70): no setting. 10th style has no `beat` in its program (its
+pc common reads `wschudule`); 9th style none.
+
 DistorteD's libjnet sends each kind of call as a module of its own with attributes: `<pc method="get"
 ver="1" rid="REFID"/>`, `<music method="crate" ver="1" cltype="0"/>`, `<shop method="sentinfo" lid
 pid opname bnum bflg/>`; answers are named after the model, `<FDD status="0" method="pcget" ...>`
@@ -1444,12 +1459,36 @@ unless said):
   course passed or played from them (0x40e1a0). DistorteD, GOLD and DJ TROOPERS read such rows as
   text (3 letters a row, six bits each), not sent yet.
 - **Which dan courses the select lists** doesn't follow the player's grade: it follows the
-  release's phase, `pc common`'s `<ir beat>` (EMPRESS 0x4b4790, read at the title 0x47c3f0, 0 to 3;
-  the menu shows "BEAT #1"-"#3", 3 "BEAT FREE"; DJ TROOPERS 0x4a3833, 0 to 2): 0 up to 8TH DAN, from
-  1 up to 10TH DAN, from 2 KAIDEN too once the player's 10th dan is passed (I00 0x42fdb0, 0x430280).
-  EMPRESS's beat 0 also keeps its new songs' level-12 ANOTHER charts shut (0x479be0). HIRAKU answers
-  beat 3 to EMPRESS and DJ TROOPERS (without it, no 9TH DAN ever). DistorteD and GOLD fix the phase
-  in code (2 and 3) and ignore beat.
+  release's phase, `pc common`'s `<ir beat>` (EMPRESS: parsed at 0x4b4790, taken at the title
+  0x47c3f0 and kept 0 to 3 by 0x479ab0; the title screen's corner shows "BEAT #1"-"#3", 3 "BEAT
+  FREE" (0x470fa0); DJ TROOPERS: 0x4a3833, taken at 0x46e9f0, kept 0 to 2 by 0x46b740, "BEAT #1"-"#3"
+  (0x462910)). Without a beat in the answer the phase is 0; with the network off the title sets 0
+  (as read: its flag, 0x475c90, isn't checked further). What each phase changes, read in each
+  game's program (EMPRESS's routines; DJ TROOPERS has the same ones, its addresses in brackets):
+  - the dan select: up to 8TH DAN at 0, the 9TH and 10TH DAN from 1, KAIDEN from 2 once the
+    player's 10th dan is passed (0x430280, 0x42fdb0, 0x430a60 [0x42c7a0, 0x42c260, 0x42c900]);
+  - the new songs' level-12 ANOTHER charts (songs from 1600 [1500] on) shut at 0 but for a few
+    listed (0x479be0 [0x46b860]);
+  - the EXPERT select's INTERNET RANKING courses: BEAT1's always, BEAT2's from 1, BEAT3's from 2
+    (0x43a220 [0x437040]); the select opens on the phase's set (0x43eb20);
+  - not studied, only seen to depend on it: the attract mode's demo songs (a list of five a phase,
+    0x47bac0 [0x46ec30]), the attract mode's high-score pages (0x4404c0, 0x440ce0), the QUALIFIED
+    screen (0x458070), the extra stages' rules (0x480760 at 0 only, 0x4809c0 and 0x480a30 below
+    2, 0x480e80 at 2 only), and a song offered on the music select with keys held as it opens
+    from 3 [from 2] (0x44bd60 [0x44a120]).
+  HIRAKU's answer is the setting `beat` (`beat-I00`, `beat-HDD` in the data folder), each game's
+  last phase by default (3 and 2, what HIRAKU always answered before it was a setting); the
+  launcher's Unlocks page sets it (games/iidx16, iidx15/unlocks.toml, kind "setting"; their
+  `applies` replaces the page's usual "counts from the next card read"), or `hiraku-eamuse --set
+  iidx16 beat 1`. The game asks once, at start-up, so a change counts from its next start. Seen on
+  the test rig: EMPRESS, a player with the 8th dan passed, beat 0 lists nothing above the 8th dan,
+  beat 1 the 9th and 10th, beat 3 (no file: the default) the 9th and 10th and nothing above (the
+  10th not passed); the title's corner reads BEAT #1, BEAT #2, BEAT FREE. DJ TROOPERS, nothing set:
+  the title's corner reads BEAT #3, and its phase word (0x27db2d8) is written 2. Not seen: KAIDEN
+  listed, the ANOTHER charts, the EXPERT courses, DJ TROOPERS' dan select. DistorteD's and GOLD's
+  phase is a constant in their code (the routines their dan select asks: DistorteD 0x461f10 returns
+  2, GOLD 0x462380 returns 3; GOLD reads a beat from the answer, but its dan select asks that
+  constant): no setting.
 - **ranking entry** after an EXPERT course: `iidxid coid clid pgnum gnum opt opt2 opname oppid clr
   cstage pside` (answer `anum jun`, the entries and the place); **ranking getranker** `coid clid`:
   `<ranker gnum pgnum name opname pid udate/>` elements, read in that order by each of DistorteD (JAG
@@ -1598,7 +1637,15 @@ while one is on the save's flags of that kind are not kept, so turning it off gi
 own back. The launcher shows them on the game's Unlocks page (games/iidx33/unlocks.toml, kind
 "setting": tools/unlock.py writes the file); hiraku-eamuse --set iidx-pc-later unlock_songs 1 on a
 server elsewhere. Not offered: systemInfo's music_open / leggendaria_open lists (song numbers only
-Konami's server had) and its event phases (Event1Phase ... the4thEvent: their meanings aren't known).
+Konami's server had) and its event phases: systemInfo's psmap reads, each a `val` attribute
+(required when its element is given), Event1Phase, ExtraBossEvent, isNewSongAnother12OpenFlg,
+isKiwamiOpenFlg, WorldTourismOpenList, BPLBattleOpenPhase, VocaloidEvent, KrankAppendSeason,
+the4thEvent and beat. Their meanings aren't known: the names are the game's, nothing was read of
+the code that uses each value. Establishing one takes the routine that reads it back (the psmap
+at 0x180ae0f40 fills a structure; each field's readers in the program), what it gates there, and a
+rig run with the value set and not set on the screen it gates (a menu, a folder, an event's page);
+isNewSongAnother12OpenFlg and beat look like the older games' release phase by their names, which
+is not shown. None is answered (systemInfo's sections are all optional and left out).
 Seen on the rig: the music select's version category, the newest version's folder: 34 songs with both
 settings 0, 79 with both 1 (the same card, script and screen; pc get then carried the flags all set,
 pc save sent none back). Not seen apart: what unlock_charts alone opens (a LEGGENDARIA chart on the

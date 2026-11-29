@@ -97,6 +97,24 @@ const Setting COURSES_9 = {"courses", "Ranking courses", TEXT, 0, 0, "1 0 1 2 3 
                            "Seven numbers, space-separated: the ranking's number, then the six courses the attract mode's "
                            "internet ranking shows (0-11 each).",
                            &tables::iidx9_courses};
+// beatmania IIDX RED, DJ TROOPERS and EMPRESS: the release's phase, pc common's <ir beat> (server_iidx.cpp;
+// the games' Unlocks pages: games/iidx11, iidx15, iidx16/unlocks.toml). The default is each game's last
+// (DJ TROOPERS' and EMPRESS's what the server answered before it was a setting). Named beat, as the
+// answer's field: "phase" is the pop'n games' event phase, which message.get and game get send
+const Setting PHASE_IIDX11 = {"beat", "Release phase", NUMBER, 0, 2, "2",
+                              "The release's phase, 0-2: the dan select lists up to the 8th dan at 0, the 9th and 10th from "
+                              "1; four songs' ANOTHER charts open from 1; the EXPERT courses named BEAT3 IR at 2.",
+                              BY_GAME};
+const Setting PHASE_IIDX15 = {"beat", "Release phase", NUMBER, 0, 2, "2",
+                              "The release's phase, BEAT #1-#3 as 0-2: the dan select lists up to the 8th dan at 0, the 9th "
+                              "and 10th from 1, KAIDEN from 2 (once the 10th is passed); the new songs' level-12 ANOTHER "
+                              "charts open from 1; the EXPERT select's INTERNET RANKING courses of each BEAT from its phase.",
+                              BY_GAME};
+const Setting PHASE_IIDX16 = {"beat", "Release phase", NUMBER, 0, 3, "3",
+                              "The release's phase, BEAT #1-#3 as 0-2, 3 BEAT FREE: the dan select lists up to the 8th dan at "
+                              "0, the 9th and 10th from 1, KAIDEN from 2 (once the 10th is passed); the new songs' level-12 "
+                              "ANOTHER charts open from 1; the EXPERT select's INTERNET RANKING courses of each BEAT from its phase.",
+                              BY_GAME};
 // a later PC beatmania IIDX (model LDJ, server_ldj.cpp): what the launcher's unlocks set (games/iidx33/
 // unlocks.toml) and the pretend PASELI
 const Setting SONGS_LDJ = {"unlock_songs", "Every secret song open", NUMBER, 0, 1, "0",
@@ -230,12 +248,12 @@ const std::vector<Game> &games() {
         {"iidx9", "beatmania IIDX 9th style", "C02", Family::iidx9, {c02, iidx_userdata, shared, popn9}, {WEEKLY_SONG_9, COURSES_9},
          &IIDX9_READERS},
         {"iidx10", "beatmania IIDX 10th style", "D01", Family::iidx10_13, {c02, red, iidx_userdata, shared, popn9}, {}, &IIDX_READERS},
-        {"iidx11", "beatmania IIDX RED", "E11", Family::iidx10_13, {c02, red, iidx_userdata, shared, popn9}, {}, &IIDX_READERS},
+        {"iidx11", "beatmania IIDX RED", "E11", Family::iidx10_13, {c02, red, iidx_userdata, shared, popn9}, {PHASE_IIDX11}, &IIDX_READERS},
         {"iidx12", "beatmania IIDX HAPPY SKY", "ECO", Family::iidx10_13, {c02, red, iidx_userdata, shared, popn9}, {}, &IIDX_READERS},
         {"iidx13", "beatmania IIDX DistorteD", "FDD", Family::iidx10_13, {c02, red, fdd, later, iidx_userdata, shared, popn9}, {}, &IIDX_READERS},
         {"iidx14", "beatmania IIDX GOLD", "GLD", Family::iidx14_16, {fdd, later, shared, popn9}, {}, &IIDX_READERS},
-        {"iidx15", "beatmania IIDX DJ TROOPERS", "HDD", Family::iidx14_16, {fdd, later, shared, popn9}, {}, &IIDX_READERS},
-        {"iidx16", "beatmania IIDX EMPRESS", "I00", Family::iidx14_16, {fdd, later, shared, popn9}, {}, &IIDX_READERS},
+        {"iidx15", "beatmania IIDX DJ TROOPERS", "HDD", Family::iidx14_16, {fdd, later, shared, popn9}, {PHASE_IIDX15}, &IIDX_READERS},
+        {"iidx16", "beatmania IIDX EMPRESS", "I00", Family::iidx14_16, {fdd, later, shared, popn9}, {PHASE_IIDX16}, &IIDX_READERS},
         // (the four V games keep one set of players: a card's player is every one's)
         {"drmnvj", "DrumMania V", "E02", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
         {"drmnv2j", "DrumMania V2", "F02", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},

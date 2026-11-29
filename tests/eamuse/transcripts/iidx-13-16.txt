@@ -34,6 +34,11 @@ model I00:J:A:A:2009072200
 < 200 <response><shop status="0" method="shopgetname" opname="HIRAKU" pid="13" cls_opt="0" hr="0" mi="0"></shop></response>
 > <pc method="common"/>
 < 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/><ir beat="3"/></pc></response>
+# the release's phase (the setting beat, the Unlocks page's): EMPRESS BEAT #2, then its last again
+file beat-I00 1
+> <pc method="common"/>
+< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/><ir beat="1"/></pc></response>
+file beat-I00 3
 # a pass the server doesn't know, its PIN, the player's name; read again
 > <cardmng method="inquire" cardtype="1" cardid="E004010000000A01" update="0"/>
 < 200 <response><cardmng status="112"></cardmng></response>
@@ -107,6 +112,12 @@ model I00:J:A:A:2009072200
 model HDD:J:A:A:2008031100
 >e <services method="get"/>
 < 200 info=1-484b0002-0002 <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.test:8080/"/><item name="package" url="http://cabinet.test:8080/"/><item name="userdata" url="http://cabinet.test:8080/"/><item name="userid" url="http://cabinet.test:8080/"/><item name="local" url="http://cabinet.test:8080/"/><item name="eemall" url="http://cabinet.test:8080/"/><item name="shopinf" url="http://cabinet.test:8080/"/><item name="message" url="http://cabinet.test:8080/"/><item name="cardmng" url="http://cabinet.test:8080/"/><item name="cardreis" url="http://cabinet.test:8080/"/><item name="facility" url="http://cabinet.test:8080/"/><item name="pc" url="http://cabinet.test:8080/"/><item name="music" url="http://cabinet.test:8080/"/><item name="grade" url="http://cabinet.test:8080/"/><item name="ranking" url="http://cabinet.test:8080/"/><item name="shop" url="http://cabinet.test:8080/"/><item name="pcbevent" url="http://cabinet.test:8080/"/><item name="keepalive" url="http://127.0.0.1/keepalive?pa=127.0.0.1&amp;ia=127.0.0.1&amp;ga=192.168.0.1&amp;ma=127.0.0.1&amp;t1=2&amp;t2=10"/></services></response>
+# DJ TROOPERS: its last phase, BEAT #3, by default; BEAT #1 set
+> <pc method="common"/>
+< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/><ir beat="2"/></pc></response>
+file beat-HDD 0
+> <pc method="common"/>
+< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/><ir beat="0"/></pc></response>
 > <pc method="visit" iidxid="10000001"/>
 < 200 <response><pc status="0" method="pcvisit" anum="0" snum="0" pnum="0" aflg="0" sflg="0" pflg="0"></pc></response>
 > <pc method="lcommon"/>
@@ -133,6 +144,9 @@ model HDD:J:A:A:2008031100
 < 200 <response><ranking status="0" method="rankinggetranker"><ranker gnum="10" pgnum="200" name="ALPHA" opname="HIRAKU" pid="13" udate="10544688*"/></ranking></response>
 
 model GLD:J:A:A:2007072301
+# GOLD fixes its phase in its program: no beat
+> <pc method="common"/>
+< 200 <response><pc status="0" method="pccommon"><gshop vipg="0"/></pc></response>
 > <pc method="reg" rid="48524B0000000001" name="ALPHA" pid="13" did="0"/>
 < 200 <response><pc status="0" method="pcreg" id="10000001" id_str="1000-0001"></pc></response>
 > <pc method="get" rid="48524B0000000001"/>
@@ -171,6 +185,8 @@ model FDD:J:A:G
 < 200 <response><FDD status="0" method="shopgetname" opname="HIRAKU" pid="13" cls_opt="0" hr="0" mi="0"></FDD></response>
 > <userdata method="read" card="2003010000000010" model="FDD:J:A:G" label=""/>
 < 200 <response><userdata status="109"></userdata></response>
+= 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa 2 beat-HDD
+= 1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2 2 beat-I00
 = 3b8e3b4fba9c5d744143d7d7c8baa71fa1a96df99ebfe24ae2458e8c604d8784 136 cards
 = 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
 = ---------------------------------------------------------------- - iidx-FDD-courses

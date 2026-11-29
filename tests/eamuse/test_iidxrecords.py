@@ -61,8 +61,39 @@ try:
     call(f'<grade method="raised" iidxid="{b}" gtype="0" gid="12" cflg="3" achi="75"/>')
     g = call('<pc method="get" rid="48524B00000000A2"/>')
     check('DP pass at 3 stages', (attr(g, 'grade', 'sgid'), attr(g, 'grade', 'dgid')), ('-1', '7'))
-    # the release's phase for the dan select (DJ TROOPERS, EMPRESS): BEAT FREE; not GOLD's
-    check('EMPRESS beat', attr(call('<pc method="common"/>'), 'ir', 'beat'), '3')
+    # the release's phase for the dan select (DJ TROOPERS, EMPRESS): the setting beat, each game's last
+    # by default (EMPRESS BEAT FREE, DJ TROOPERS BEAT #3); its file, as the Unlocks page writes it; out of
+    # range: the nearest; GOLD none
+    HDD = 'HDD:J:A:A:2008031100'
+    def beat(model):
+        global M
+        M, keep = model, M
+        try:
+            return attr(call('<pc method="common"/>'), 'ir', 'beat')
+        finally:
+            M = keep
+    def put(name, text):
+        with open(os.path.join(D, name), 'w') as f: f.write(text)
+    check('EMPRESS beat', beat(M), '3')
+    check('DJ TROOPERS beat', beat(HDD), '2')
+    put('beat-I00', '1\n')
+    check('EMPRESS beat set', beat(M), '1')
+    check('DJ TROOPERS beat not set', beat(HDD), '2')
+    put('beat-HDD', '7\n')
+    check('DJ TROOPERS beat past its last', beat(HDD), '2')
+    put('beat-HDD', '0\n')
+    check('DJ TROOPERS beat set', beat(HDD), '0')
+    check('GOLD no beat', beat('GLD:J:A:A:2007072301'), None)
+    os.remove(os.path.join(D, 'beat-I00')); os.remove(os.path.join(D, 'beat-HDD'))
+    check('EMPRESS beat back to its default', beat(M), '3')
+    # hiraku-eamuse --set writes the same file (the running server reads it at each call)
+    def setting(game, value):
+        return subprocess.run([SERVER, '--data', D, '--set', game, 'beat', value], capture_output=True, text=True).returncode
+    check('--set iidx16 beat 2', (setting('iidx16', '2'), beat(M)), (0, '2'))
+    check('--set iidx16 beat 4 refused', (setting('iidx16', '4') != 0, beat(M)), (True, '2'))
+    check('--set iidx15 beat 1', (setting('iidx15', '1'), beat(HDD)), (0, '1'))
+    check('--set iidx15 beat "" (its default)', (setting('iidx15', ''), beat(HDD)), (0, '2'))
+    setting('iidx16', '')
     # an EXPERT course: two players, a better and a worse run again
     e = call(f'<ranking method="entry" iidxid="{a}" coid="5" clid="2" pgnum="300" gnum="100" clr="1" cstage="4" opt="0"/>')
     check('entry alone', (attr(e, 'ranking', 'anum'), attr(e, 'ranking', 'jun')), ('1', '1'))

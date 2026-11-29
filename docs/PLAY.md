@@ -889,6 +889,13 @@ start and run.
   reverb and EQ (and PITCH from GOLD on). In 9th style the controls reach the game and no effect is
   heard: how its cabinet made the effect isn't known yet.
 - EMPRESS: a new pass accepts terms (turntable left to はい, then a key).
+- **The release's phase** (RED, DJ TROOPERS, EMPRESS, with e-AMUSEMENT on): right-click the game >
+  **Unlocks** picks the phase HIRAKU's server gives the cabinet (DJ TROOPERS and EMPRESS show it in
+  the title screen's corner: BEAT #1, #2, #3, BEAT FREE). It decides the dan courses listed (the 9th
+  and 10th dan from the second phase; in DJ TROOPERS and EMPRESS KAIDEN from the third), some songs'
+  ANOTHER charts and the EXPERT courses; each level says what it opens. The last phase is the
+  default (HIRAKU's server gave RED none before, which RED took as its first phase: by its program,
+  no 9th or 10th dan); a change counts from the game's next start.
 - Not yet: KONAMI ID, rivals, most rankings; lamps and ticker unchecked. Under Wine only so far.
 
 **ee'MALL 1st Avenue** (Konami's e-AMUSEMENT shop station, the C33 cabinet): drop the station's

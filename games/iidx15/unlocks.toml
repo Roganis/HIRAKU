@@ -1,0 +1,23 @@
+# beatmania IIDX DJ TROOPERS: the release's phase the server inside HIRAKU gives the cabinet
+# (tools/unlock.py; launcher: Unlocks…). No save's bytes but a setting of the server, a file in its folder
+# beside the saves (eamuse/, docs/EAMUSE3.md "beatmania IIDX GOLD, DJ TROOPERS and EMPRESS"). The game
+# asks for it once, at start-up (pc common's <ir beat>), and takes it at its title screen: it counts from
+# the game's next start. The title screen's corner shows it ("BEAT #1" ... "BEAT #3"). What each phase
+# opens was read in the game's program (docs/EAMUSE3.md); the default is the last, what the server
+# answered before this was a setting. A server on another PC (hiraku-eamuse) is set there:
+# hiraku-eamuse --set iidx15 beat 1.
+
+[[unlock]]
+id = "beat"
+kind = "setting"
+store = "eamuse"
+file = "beat-HDD"
+default = 2
+title = "Release phase"
+how = "The phase the server gives the cabinet at start-up (pc common's beat), which the game takes at its title screen."
+applies = "Apply writes it to the server inside HIRAKU: it counts from the game's next start."
+level = [
+    { value = 0, name = "BEAT #1", text = "The dan select lists up to the 8th dan; most of the new songs' level-12 ANOTHER charts stay shut; the EXPERT select's INTERNET RANKING courses of BEAT #1 only." },
+    { value = 1, name = "BEAT #2", text = "The 9th and 10th dan listed too; the new songs' level-12 ANOTHER charts open; the INTERNET RANKING courses of BEAT #2 too." },
+    { value = 2, name = "BEAT #3", text = "KAIDEN listed too, for a player who has passed the 10th dan; the INTERNET RANKING courses of BEAT #3 too. The game's last phase, as the server always gave it before." },
+]

@@ -129,7 +129,7 @@ void UnlocksDialog::addRivals(QVBoxLayout *v, const QJsonObject &r) {
     const int most = r["max"].toInt(6);
     auto *who = new QComboBox;
     // a player as the game shows it: the ID (1000-0001) and the name
-    auto label = [this](const QJsonObject &p) {
+    auto label = [](const QJsonObject &p) {
         const QString id = p["id"].toString();
         // TR: %1 is a player's ID number on the server, %2 the player's name in the game
         return tr("%1  %2").arg(id.size() == 8 ? id.left(4) + "-" + id.mid(4) : id, p["name"].toString());
@@ -374,11 +374,14 @@ void UnlocksDialog::rebuild() {
         bv->addWidget(now);
         bv->addWidget(combo);
         bv->addWidget(text);
-        // (a setting of the server inside HIRAKU, kind "setting": read at each call, from the next card)
+        // (a setting of the server inside HIRAKU, kind "setting": read at each call, from the next card;
+        // or when the table's "applies" says, in the game's words as the rest of it)
         const bool server = u["kind"].toString() == "setting";
+        const QString applies = u["applies"].toString();
         auto *how = new QLabel("<i>" + u["how"].toString().toHtmlEscaped() + " " +
-                               (server ? tr("Apply writes it to the server inside HIRAKU: it counts from the next card read.")
-                                       : tr("Apply writes what the game writes then.")) + "</i>");
+                               (!applies.isEmpty() ? applies.toHtmlEscaped()
+                                : server       ? tr("Apply writes it to the server inside HIRAKU: it counts from the next card read.")
+                                               : tr("Apply writes what the game writes then.")) + "</i>");
         how->setWordWrap(true);
         bv->addWidget(how);
         auto *apply = new QPushButton(tr("Apply"));

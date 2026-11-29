@@ -21,7 +21,7 @@ HIRAKU ships no game data: you bring your own dumps.
 | **System 573** | Dance Dance Revolution, GuitarFreaks, DrumMania, Dance Maniax, Percussion Freaks, Mambo A Go-Go (90 sets) | In lockstep with MAME, plus e-AMUSEMENT and GuitarFreaks × DrumMania session play, which MAME doesn't run |
 | **Twinkle** | beatmania IIDX 1st style to 8th style, Substream, the club kits (18 sets) | Play, with the background videos MAME doesn't show |
 | **Konami Python** | pop'n music 9–14, DrumMania V and V2 | pop'n music plays, with e-AMUSEMENT and NET TAISEN; DrumMania V and V2 run |
-| **BEMANI PC** | pop'n music 15–18, beatmania IIDX 9th style to 16 EMPRESS | Play, with e-AMUSEMENT; Windows programs, run under Wine on Linux |
+| **BEMANI PC** | pop'n music 15–18, beatmania IIDX 9th style to 16 EMPRESS, the ee'MALL 1st Avenue shop station | Play, with e-AMUSEMENT; Windows programs, run under Wine on Linux. ee'MALL: a visit, its mini-games and a shop made again from your pop'n music 12 and 13 (Konami's own is lost) |
 
 What each game needs, its first start and its quirks: [docs/PLAY.md](docs/PLAY.md).
 

@@ -897,7 +897,8 @@ start and run.
 - **The release's phase** (RED, DJ TROOPERS, EMPRESS, with e-AMUSEMENT on): right-click the game >
   **Unlocks** picks the phase HIRAKU's server gives the cabinet (DJ TROOPERS and EMPRESS show it in
   the title screen's corner: BEAT #1, #2, #3, BEAT FREE). It decides the dan courses listed (the 9th
-  and 10th dan from the second phase; in DJ TROOPERS and EMPRESS KAIDEN from the third), some songs'
+  and 10th dan from the second phase; in EMPRESS KAIDEN from the third, once the 10th dan is passed;
+  DJ TROOPERS has the same rule, but HIRAKU's server can't open its KAIDEN yet), some songs'
   ANOTHER charts and the EXPERT courses; each level says what it opens. The last phase is the
   default (HIRAKU's server gave RED none before, which RED took as its first phase: by its program,
   no 9th or 10th dan); a change counts from the game's next start.

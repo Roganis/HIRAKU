@@ -19,5 +19,5 @@ applies = "Apply writes it to the server inside HIRAKU: it counts from the game'
 level = [
     { value = 0, name = "BEAT #1", text = "The dan select lists up to the 8th dan; most of the new songs' level-12 ANOTHER charts stay shut; the EXPERT select's INTERNET RANKING courses of BEAT #1 only." },
     { value = 1, name = "BEAT #2", text = "The 9th and 10th dan listed too; the new songs' level-12 ANOTHER charts open; the INTERNET RANKING courses of BEAT #2 too." },
-    { value = 2, name = "BEAT #3", text = "KAIDEN listed too, for a player who has passed the 10th dan; the INTERNET RANKING courses of BEAT #3 too. The game's last phase, as the server always gave it before." },
+    { value = 2, name = "BEAT #3", text = "The INTERNET RANKING courses of BEAT #3 too. The phase KAIDEN belongs to, for a player who has passed the 10th dan: HIRAKU's server can't open it in this game yet. The game's last phase, as the server always gave it before." },
 ]

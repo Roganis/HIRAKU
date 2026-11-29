@@ -1,13 +1,229 @@
 # The later PC beatmania IIDX (model LDJ, runtime/eamuse/games.cpp's iidx-pc-later row): services.get
 # lists the game's own modules under the row's prefix (own_modules()), and its shop module's getname
-# is answered by suffix with this server's shop name; the module's other start-up call gets the empty
-# fallback. Card players are not answered (on hold). Made-up data.
+# is answered by suffix with this server's shop name, getclosingtime with its needed <exist>. A card's
+# player (server_ldj.cpp): a card the server doesn't know is 112 (a new pass: the game registers it,
+# getrefid with its PIN), then binded 0; the PIN kept and a wrong one refused, oldget 0 and
+# getname an empty name (no older game's player: NAME ENTRY), the player made (reg) and read (get),
+# its options kept by save and given back, the card then binded; music getrank with no scores yet.
+# Made-up data.
 model LDJ:J:A:A
 >e <services method="get"/>
 < 200 info=1-484b0001-0001 long:1649 sha256:b0eb938080aa41295bdebc6c6182fde92c118bfd501a39ff0a22dffac43573dd <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.t...
 >e <IIDX33shop method="getname"/>
 < 200 info=1-484b0002-0002 <response><IIDX33shop status="0" opname="HIRAKU" pid="13"></IIDX33shop></response>
 >e <IIDX33shop method="getclosingtime"/>
-< 200 info=1-484b0003-0003 <response><IIDX33shop status="0"></IIDX33shop></response>
+< 200 info=1-484b0003-0003 <response><IIDX33shop status="0"><exist __type="bool">0</exist></IIDX33shop></response>
 >e <facility method="get"/>
 < 200 info=1-484b0004-0004 <response><facility status="0" expire="600"><location><id>HIRAKU</id><country>JP</country><region>13</region><line>0</line></location><portfw><globalip>192.168.50.2</globalip><globalport>5700</globalport><privateport>5700</privateport></portfw><public><name>HIRAKU</name><flag>0</flag></public></facility></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A01" update="0"/>
+< 200 info=1-484b0005-0005 <response><cardmng status="112"></cardmng></response>
+>e <cardmng method="getrefid" cardtype="1" cardid="E004010000001A01" newflag="1" passwd="4321"/>
+< 200 info=1-484b0006-0006 <response><cardmng status="0" refid="48524B0000000001"></cardmng></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A01" update="0"/>
+< 200 info=1-484b0007-0007 <response><cardmng status="0" refid="48524B0000000001" binded="0" expired="0" newflag="0"></cardmng></response>
+>e <cardmng method="authpass" refid="48524B0000000001" pass="4321"/>
+< 200 info=1-484b0008-0008 <response><cardmng status="0"></cardmng></response>
+>e <IIDX33pc method="delete" rid="48524B0000000001" lid="HIRAKU"/>
+< 200 info=1-484b0009-0009 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <cardmng method="bindmodel" refid="48524B0000000001" newflag="0"/>
+< 200 info=1-484b000a-000a <response><cardmng status="0"></cardmng></response>
+>e <IIDX33pc method="oldget" rid="48524B0000000001"/>
+< 200 info=1-484b000b-000b <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="getname" rid="48524B0000000001"/>
+< 200 info=1-484b000c-000c <response><IIDX33pc status="0" name="" idstr="" pid="13"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b000d-000d <response><IIDX33pc status="1"></IIDX33pc></response>
+>e <IIDX33pc method="reg" did="48524B0000000001" rid="48524B0000000001" cid="E004010000001A01" name="TESTER" pid="13" lid="HIRAKU"><questionnaire_data questionnaire_id="0" answer="0"/></IIDX33pc>
+< 200 info=1-484b000e-000e <response><IIDX33pc status="0" id="10000001" id_str="1000-0001"></IIDX33pc></response>
+>e <IIDX33pc method="reg" did="48524B0000000001" rid="48524B0000000001" cid="E004010000001A01" name="AGAIN" pid="27" lid="HIRAKU"/>
+< 200 info=1-484b000f-000f <response><IIDX33pc status="0" id="10000001" id_str="1000-0001"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b0010-0010 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="0" dpnum="0" sach="0" dach="0" mode="0" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" bgnasst="0" player_kind="0" sp_opt="0" dp_opt="0" dp_opt2="0" gpos="0" s_sorttype="0" d_sorttype="0" s_pace="0" d_pace="0" s_gno="0" d_gno="0" s_sub_gno="0" d_sub_gno="0" s_gtype="0" d_gtype="0" s_sdlen="0" d_sdlen="0" s_sdtype="0" d_sdtype="0" s_timing="0" d_timing="0" s_notes="0" d_notes="0" s_judge="0" d_judge="0" s_judgeAdj="0" d_judgeAdj="0" s_hispeed="0" d_hispeed="0" s_liflen="0" d_liflen="0" s_disp_judge="0" d_disp_judge="0" s_opstyle="0" d_opstyle="0" s_graph_score="0" d_graph_score="0" s_auto_scrach="0" d_auto_scrach="0" s_gauge_disp="0" d_gauge_disp="0" s_lane_brignt="0" d_lane_brignt="0" s_camera_layout="0" d_camera_layout="0" s_ghost_score="0" d_ghost_score="0" s_tsujigiri_disp="0" d_tsujigiri_disp="0" s_auto_adjust="0" d_auto_adjust="0" s_timing_split="0" d_timing_split="0" s_visualization="0" d_visualization="0" s_classic_hispeed="0" d_classic_hispeed="0" movie_thumbnail="0" s_laneobj_brignt="0" d_laneobj_brignt="0"/><grade sgid="-1" dgid="-1"></grade><rlist></rlist><rlist_sub/></IIDX33pc></response>
+>e <IIDX33pc method="visit" pid="13" iidxid="10000001" lid="HIRAKU"/>
+< 200 info=1-484b0011-0011 <response><IIDX33pc status="0" anum="0" snum="0" pnum="0" aflg="0" sflg="0" pflg="0"></IIDX33pc></response>
+>e <IIDX33pc method="playstart" side="0"/>
+< 200 info=1-484b0012-0012 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33gameSystem method="systemInfo"><ver __type="s32">101</ver><location_id __type="str">HIRAKU</location_id><iidx_id_0 __type="str">10000001</iidx_id_0><iidx_id_1 __type="str"/></IIDX33gameSystem>
+< 200 info=1-484b0013-0013 <response><IIDX33gameSystem status="0"></IIDX33gameSystem></response>
+>e <IIDX33music method="getrank" iidxid="10000001" cltype="0" location_id="HIRAKU"/>
+< 200 info=1-484b0014-0014 <response><IIDX33music status="0"><style type="0"/></IIDX33music></response>
+>e <IIDX33pc method="save" iidxid="10000001" cltype="0" s_achi="120" d_achi="0" sp_opt="34360786952" dp_opt="0" dp_opt2="0" gpos="0" s_hispeed="2.500000" d_hispeed="1.000000" s_gno="3" s_sdlen="250" s_timing="-2" mode="1" lid="HIRAKU" bookkeep="0" cid="E004010000001A01" ctype="1" ccode=""><lightning_play_data/></IIDX33pc>
+< 200 info=1-484b0015-0015 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="save" iidxid="19999999" cltype="0" s_hispeed="9.000000"/>
+< 200 info=1-484b0016-0016 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b0017-0017 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="1" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" bgnasst="0" player_kind="0" sp_opt="34360786952" dp_opt="0" dp_opt2="0" gpos="0" s_sorttype="0" d_sorttype="0" s_pace="0" d_pace="0" s_gno="3" d_gno="0" s_sub_gno="0" d_sub_gno="0" s_gtype="0" d_gtype="0" s_sdlen="250" d_sdlen="0" s_sdtype="0" d_sdtype="0" s_timing="-2" d_timing="0" s_notes="0" d_notes="0" s_judge="0" d_judge="0" s_judgeAdj="0" d_judgeAdj="0" s_hispeed="2.500000" d_hispeed="1.000000" s_liflen="0" d_liflen="0" s_disp_judge="0" d_disp_judge="0" s_opstyle="0" d_opstyle="0" s_graph_score="0" d_graph_score="0" s_auto_scrach="0" d_auto_scrach="0" s_gauge_disp="0" d_gauge_disp="0" s_lane_brignt="0" d_lane_brignt="0" s_camera_layout="0" d_camera_layout="0" s_ghost_score="0" d_ghost_score="0" s_tsujigiri_disp="0" d_tsujigiri_disp="0" s_auto_adjust="0" d_auto_adjust="0" s_timing_split="0" d_timing_split="0" s_visualization="0" d_visualization="0" s_classic_hispeed="0" d_classic_hispeed="0" movie_thumbnail="0" s_laneobj_brignt="0" d_laneobj_brignt="0"/><grade sgid="-1" dgid="-1"></grade><rlist></rlist><rlist_sub/></IIDX33pc></response>
+>e <IIDX33pc method="playend" mode="0" cltype="0" bookkeep="0" pay_coin="100"/>
+< 200 info=1-484b0018-0018 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A01" update="0"/>
+< 200 info=1-484b0019-0019 <response><cardmng status="0" refid="48524B0000000001" binded="1" expired="0" newflag="0"></cardmng></response>
+>e <cardmng method="authpass" refid="48524B0000000001" pass="1111"/>
+< 200 info=1-484b001a-001a <response><cardmng status="116"></cardmng></response>
+>e <cardmng method="authpass" refid="48524B0000000001" pass="4321"/>
+< 200 info=1-484b001b-001b <response><cardmng status="0"></cardmng></response>
+>e <IIDX33pc method="getname" rid="48524B0000000001"/>
+< 200 info=1-484b001c-001c <response><IIDX33pc status="0" name="TESTER" idstr="1000-0001" pid="13"></IIDX33pc></response>
+>e <IIDX33pc method="oldget" rid="48524B0000000099"/>
+< 200 info=1-484b001d-001d <response><IIDX33pc status="0"></IIDX33pc></response>
+# a card with an EMPRESS player and none of this game: offered as a returning player (oldget 0,
+# getname the older player's name, IIDX ID and prefecture), taken over with that IIDX ID
+model I00:J:A:A:2009072200
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A02" update="0"/>
+< 200 info=1-484b001e-001e <response><cardmng status="112"></cardmng></response>
+>e <cardmng method="getrefid" cardtype="1" cardid="E004010000001A02" newflag="1" passwd="2468"/>
+< 200 info=1-484b001f-001f <response><cardmng status="0" refid="48524B0000000002"></cardmng></response>
+>e <pc method="reg" rid="48524B0000000002" name="ELDER" pid="27" did="0"/>
+< 200 info=1-484b0020-0020 <response><pc status="0" method="pcreg" id="10000001" id_str="1000-0001"></pc></response>
+model LDJ:J:A:A
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A02" update="0"/>
+< 200 info=1-484b0021-0021 <response><cardmng status="0" refid="48524B0000000002" binded="0" expired="0" newflag="0"></cardmng></response>
+>e <IIDX33pc method="oldget" rid="48524B0000000002"/>
+< 200 info=1-484b0022-0022 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="getname" rid="48524B0000000002"/>
+< 200 info=1-484b0023-0023 <response><IIDX33pc status="0" name="ELDER" idstr="1000-0001" pid="27"></IIDX33pc></response>
+>e <IIDX33pc method="takeover" rid="48524B0000000002" cid="E004010000001A02" did="48524B0000000002" name="ELDER" oiidxid_str="1000-0002" pid="27" lid="HIRAKU"/>
+< 200 info=1-484b0024-0024 <response><IIDX33pc status="0" id="10000002"></IIDX33pc></response>
+>e <IIDX33pc method="oldget" rid="48524B0000000002"/>
+< 200 info=1-484b0025-0025 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000002" did="48524B0000000002" lid="HIRAKU" pid="27" cid="E004010000001A02" ctype="1" ccode=""/>
+< 200 info=1-484b0026-0026 <response><IIDX33pc status="0"><pcdata id="10000002" idstr="1000-0002" name="ELDER" pid="27" spnum="0" dpnum="0" sach="0" dach="0" mode="0" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" bgnasst="0" player_kind="0" sp_opt="0" dp_opt="0" dp_opt2="0" gpos="0" s_sorttype="0" d_sorttype="0" s_pace="0" d_pace="0" s_gno="0" d_gno="0" s_sub_gno="0" d_sub_gno="0" s_gtype="0" d_gtype="0" s_sdlen="0" d_sdlen="0" s_sdtype="0" d_sdtype="0" s_timing="0" d_timing="0" s_notes="0" d_notes="0" s_judge="0" d_judge="0" s_judgeAdj="0" d_judgeAdj="0" s_hispeed="0" d_hispeed="0" s_liflen="0" d_liflen="0" s_disp_judge="0" d_disp_judge="0" s_opstyle="0" d_opstyle="0" s_graph_score="0" d_graph_score="0" s_auto_scrach="0" d_auto_scrach="0" s_gauge_disp="0" d_gauge_disp="0" s_lane_brignt="0" d_lane_brignt="0" s_camera_layout="0" d_camera_layout="0" s_ghost_score="0" d_ghost_score="0" s_tsujigiri_disp="0" d_tsujigiri_disp="0" s_auto_adjust="0" d_auto_adjust="0" s_timing_split="0" d_timing_split="0" s_visualization="0" d_visualization="0" s_classic_hispeed="0" d_classic_hispeed="0" movie_thumbnail="0" s_laneobj_brignt="0" d_laneobj_brignt="0"/><grade sgid="-1" dgid="-1"></grade><rlist></rlist><rlist_sub/></IIDX33pc></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A02" update="0"/>
+< 200 info=1-484b0027-0027 <response><cardmng status="0" refid="48524B0000000002" binded="1" expired="0" newflag="0"></cardmng></response>
+# scores (phase B): music reg after each stage keeps the best per player, song and chart (the best EX
+# score with its ghost, the best clear, the fewest misses, the best DJ level, plays); getrank gives
+# them back by side (cltype), an m element a song (17 s32: -1, the song, five clears, five EX scores,
+# five miss counts); appoint gives the best's ghost; a stage of a card the server doesn't know, or a
+# guest's (nosave, play), keeps nothing. Made-up songs
+model LDJ:J:A:A
+>e <IIDX33music method="reg" iidxid="10000001" mid="10001" clid="2" mlevel="7" pgnum="100" gnum="50" mnum="30" cflg="1" dj_level="5" pid="13" opt="34360786945" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000</ghost><ghost_gauge __type="bin">640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400</ghost_gauge><music_play_log clear_flg="1" dj_level="5" ex_score="250" miss_num="30" music_id="10001" note_id="2" play_style="0" pgreat_num="100" great_num="50"/></IIDX33music>
+< 200 info=1-484b0028-0028 <response><IIDX33music status="0" mid="10001" clid="2"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="10000001" mid="10001" clid="2" mlevel="7" pgnum="90" gnum="40" mnum="12" cflg="4" dj_level="6" pid="13" opt="34360786945" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101</ghost><ghost_gauge __type="bin">700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000</ghost_gauge><music_play_log clear_flg="4" dj_level="6" ex_score="220" miss_num="12" music_id="10001" note_id="2" play_style="0" pgreat_num="90" great_num="40"/></IIDX33music>
+< 200 info=1-484b0029-0029 <response><IIDX33music status="0" mid="10001" clid="2"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="10000001" mid="10001" clid="2" mlevel="7" pgnum="150" gnum="20" mnum="20" cflg="3" dj_level="4" pid="13" opt="34360786952" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101</ghost><ghost_gauge __type="bin">700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000700070007000</ghost_gauge><music_play_log clear_flg="3" dj_level="4" ex_score="320" miss_num="20" music_id="10001" note_id="2" play_style="0" pgreat_num="150" great_num="20"/></IIDX33music>
+< 200 info=1-484b002a-002a <response><IIDX33music status="0" mid="10001" clid="2"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="10000001" mid="10001" clid="0" mlevel="7" pgnum="10" gnum="5" mnum="0" cflg="7" dj_level="7" pid="13" opt="34360786945" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000</ghost><ghost_gauge __type="bin">640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400</ghost_gauge><music_play_log clear_flg="7" dj_level="7" ex_score="25" miss_num="0" music_id="10001" note_id="0" play_style="0" pgreat_num="10" great_num="5"/></IIDX33music>
+< 200 info=1-484b002b-002b <response><IIDX33music status="0" mid="10001" clid="0"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="10000001" mid="10002" clid="8" mlevel="7" pgnum="200" gnum="100" mnum="40" cflg="5" dj_level="3" pid="13" opt="34360786945" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000</ghost><ghost_gauge __type="bin">640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400</ghost_gauge><music_play_log clear_flg="5" dj_level="3" ex_score="500" miss_num="40" music_id="10002" note_id="3" play_style="1" pgreat_num="200" great_num="100"/></IIDX33music>
+< 200 info=1-484b002c-002c <response><IIDX33music status="0" mid="10002" clid="8"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="10000001" mid="10003" clid="1" pgnum="5" gnum="5" mnum="3" cflg="2" dj_level="7"/>
+< 200 info=1-484b002d-002d <response><IIDX33music status="0" mid="10003" clid="1"></IIDX33music></response>
+>e <IIDX33music method="reg" iidxid="19999999" mid="10001" clid="2" mlevel="7" pgnum="500" gnum="0" mnum="0" cflg="7" dj_level="0" pid="13" opt="34360786945" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000</ghost><ghost_gauge __type="bin">640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400640064006400</ghost_gauge><music_play_log clear_flg="7" dj_level="0" ex_score="1000" miss_num="0" music_id="10001" note_id="2" play_style="0" pgreat_num="500" great_num="0"/></IIDX33music>
+< 200 info=1-484b002e-002e <response><IIDX33music status="0"></IIDX33music></response>
+>e <IIDX33music method="getrank" iidxid="10000001" cltype="0" location_id="HIRAKU"/>
+< 200 info=1-484b002f-002f <response><IIDX33music status="0"><style type="0"/><m __type="s32" __count="17">-1 10001 7 0 4 0 0 25 0 320 0 0 0 -1 12 -1 -1</m><m __type="s32" __count="17">-1 10003 0 2 0 0 0 0 15 0 0 0 -1 3 -1 -1 -1</m></IIDX33music></response>
+>e <IIDX33music method="getrank" iidxid="10000001" cltype="1" location_id="HIRAKU"/>
+< 200 info=1-484b0030-0030 <response><IIDX33music status="0"><style type="1"/><m __type="s32" __count="17">-1 10002 0 0 0 5 0 0 0 0 500 0 -1 -1 -1 40 -1</m></IIDX33music></response>
+>e <IIDX33music method="getrank" iidxid="10000002" cltype="0" location_id="HIRAKU"/>
+< 200 info=1-484b0031-0031 <response><IIDX33music status="0"><style type="0"/></IIDX33music></response>
+>e <IIDX33music method="appoint" mid="10001" clid="2" ctype="1" subtype="" sub_ctype="0" sub_subtype="" location_id="HIRAKU" iidxid="10000001" lflg="0" hidden_chara_grade="0"/>
+< 200 info=1-484b0032-0032 long:1836 sha256:57ea523e523e595c42e25588e29a759d50869b46344c04fb90e611f41cc305f1 <response><IIDX33music status="0"><mydata __type="bin" my_option="34360786952" my_option2="0">0101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101...
+>e <IIDX33music method="appoint" mid="10003" clid="1" ctype="1" subtype="" sub_ctype="0" sub_subtype="" location_id="HIRAKU" iidxid="10000001" lflg="0" hidden_chara_grade="0"/>
+< 200 info=1-484b0033-0033 <response><IIDX33music status="0"></IIDX33music></response>
+>e <IIDX33music method="appoint" mid="10009" clid="3" ctype="1" subtype="" sub_ctype="0" sub_subtype="" location_id="HIRAKU" iidxid="10000001" lflg="0" hidden_chara_grade="0"/>
+< 200 info=1-484b0034-0034 <response><IIDX33music status="0"></IIDX33music></response>
+>e <IIDX33music method="crate" lflg="0"/>
+< 200 info=1-484b0035-0035 <response><IIDX33music status="0"></IIDX33music></response>
+>e <IIDX33music method="nosave" iidx_id="DUMMY" music_id="10001" class_id="2" save_type="0"/>
+< 200 info=1-484b0036-0036 <response><IIDX33music status="0"></IIDX33music></response>
+>e <IIDX33music method="play" mid="10001" clid="2" cflg="4" pgnum="100" gnum="50" pid="13" opt="0" opt2="0"/>
+< 200 info=1-484b0037-0037 <response><IIDX33music status="0"></IIDX33music></response>
+# settings (phase C): pc save's parts that pc get reads in the same shape are given back (the
+# lightning cabinet's settings, the notes radar of each style, the language), the sub screen's entry
+# brightness (vskin_setting, read back as vskin_customize_setting) and the dellers (a credit's gain,
+# added up); the rest of
+# the save (play logs, coin options...) is not kept. Made-up values
+>e <IIDX33pc method="save" iidxid="10000001" cltype="0" s_achi="120" d_achi="0" sp_opt="34360786952" s_hispeed="3.250000" s_sdlen="300" s_lift="120" s_gno="2" lid="HIRAKU"><lightning_play_data/><lightning_setting assistant_chara="2" assistant_disp_type="1" assistant_last_tab="0" brightness_bg="40" brightness_concentration="0" headphone_vol="12" keyboard_kind="1" resistance_dp_left="0" resistance_dp_right="0" resistance_sp_left="3" resistance_sp_right="0"><slider __type="s32" __count="7">1 2 3 4 5 6 7</slider><light __type="bool" __count="10">1 0 1 0 1 0 1 0 1 0</light><concentration __type="bool">1</concentration></lightning_setting><vskin_setting entry_bg_brightness="60"/><notes_radar style="0"><radar_score __type="s32" __count="6">120 340 0 55 0 900</radar_score></notes_radar><notes_radar style="1"><radar_score __type="s32" __count="6">0 0 0 0 0 0</radar_score></notes_radar><deller deller="800"/><language_setting language="1"/><play_log><iidx_id __type="str">10000001</iidx_id></play_log><tower_data keyboard="6" scratch="0"/></IIDX33pc>
+< 200 info=1-484b0038-0038 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="save" iidxid="10000001" cltype="0" s_achi="120" lid="HIRAKU"><deller deller="400"/></IIDX33pc>
+< 200 info=1-484b0039-0039 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b003a-003a long:2018 sha256:b3bff4b62c75fc050b39bbaf435eb427eedb163c7fd0656f418c60df7995e572 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="3" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+# dan grades (phase D): grade raised keeps the best of each grade (the most stages, then the
+# achievement) and answers pnum, the players who passed it; pc get gives sgid / dgid (the highest
+# passed, -1 none) and a <g> u8 x4 a grade played (style, grade, stages, achievement). Made-up values
+>e <IIDX33grade method="raised" iidxid="10000001" gtype="0" gid="2" cstage="2" achi="40" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b003b-003b <response><IIDX33grade status="0" pnum="0"></IIDX33grade></response>
+>e <IIDX33grade method="raised" iidxid="10000001" gtype="0" gid="2" cstage="1" achi="90" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b003c-003c <response><IIDX33grade status="0" pnum="0"></IIDX33grade></response>
+>e <IIDX33grade method="raised" iidxid="10000001" gtype="0" gid="2" cstage="4" achi="70" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b003d-003d <response><IIDX33grade status="0" pnum="1"></IIDX33grade></response>
+>e <IIDX33grade method="raised" iidxid="10000001" gtype="0" gid="3" cstage="1" achi="10" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b003e-003e <response><IIDX33grade status="0" pnum="0"></IIDX33grade></response>
+>e <IIDX33grade method="raised" iidxid="10000001" gtype="1" gid="0" cstage="4" achi="95" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b003f-003f <response><IIDX33grade status="0" pnum="1"></IIDX33grade></response>
+>e <IIDX33grade method="raised" iidxid="19999999" gtype="0" gid="2" cstage="4" achi="99" opname="HIRAKU" location_id="HIRAKU" oppid="13" pside="0" is_ex="0" is_mirror="0" is_save="1"><lightning_play_data/></IIDX33grade>
+< 200 info=1-484b0040-0040 <response><IIDX33grade status="0" pnum="1"></IIDX33grade></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b0041-0041 long:2133 sha256:b91969c7e53838d0204c7d2349ccd0210d96435ec79f0fd1e84fe7287c8f5f86 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="3" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+# Rivals (phase E): chosen in the launcher (tools/unlock.py writes iidx-LDJ-rivals, a line a player:
+# id, sp, dp). pc get's <rlist> a <rival> each (spdp 1 SP, 2 DP; a rival with no player here left out,
+# and the player itself), music getrank's rows 0-5 for the request's iidxid0.., music appoint's rival
+# ghost (ctype 100, the rival's IIDX ID in subtype)
+>e <IIDX33music method="reg" iidxid="10000002" mid="10001" clid="2" mlevel="7" pgnum="300" gnum="60" mnum="5" cflg="5" dj_level="2" pid="27" opt="0" opt2="0" pside="0" rankside="0" location_id="HIRAKU"><ghost __type="bin">00000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000</ghost><ghost_gauge __type="bin">500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000500050005000</ghost_gauge><music_play_log play_style="0" note_id="2"/></IIDX33music>
+< 200 info=1-484b0042-0042 <response><IIDX33music status="0" mid="10001" clid="2"></IIDX33music></response>
+file iidx-LDJ-rivals id=10000001\tsp=10000002,19999999,10000001\tdp=10000002\nid=10000002\tsp=10000001\tdp=
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b0043-0043 long:2423 sha256:c3f04df40269cd93a9a720287b26402fa3d2dadd1efef6857eaf8c48253aefa5 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="3" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+>e <IIDX33music method="getrank" iidxid="10000001" cltype="0" iidxid0="10000002" is_robo0="0" location_id="HIRAKU"/>
+< 200 info=1-484b0044-0044 <response><IIDX33music status="0"><style type="0"/><m __type="s32" __count="17">-1 10001 7 0 4 0 0 25 0 320 0 0 0 -1 12 -1 -1</m><m __type="s32" __count="17">-1 10003 0 2 0 0 0 0 15 0 0 0 -1 3 -1 -1 -1</m><m __type="s32" __count="17">0 10001 0 0 5 0 0 0 0 660 0 0 -1 -1 5 -1 -1</m></IIDX33music></response>
+>e <IIDX33music method="getrank" iidxid="10000001" cltype="0" iidxid0="19999999" iidxid1="10000002" is_robo0="0" is_robo1="0" location_id="HIRAKU"/>
+< 200 info=1-484b0045-0045 <response><IIDX33music status="0"><style type="0"/><m __type="s32" __count="17">-1 10001 7 0 4 0 0 25 0 320 0 0 0 -1 12 -1 -1</m><m __type="s32" __count="17">-1 10003 0 2 0 0 0 0 15 0 0 0 -1 3 -1 -1 -1</m><m __type="s32" __count="17">1 10001 0 0 5 0 0 0 0 660 0 0 -1 -1 5 -1 -1</m></IIDX33music></response>
+>e <IIDX33music method="appoint" mid="10001" clid="2" ctype="100" subtype="10000002" sub_ctype="0" sub_subtype="" location_id="HIRAKU" iidxid="10000001" lflg="0" hidden_chara_grade="0"/>
+< 200 info=1-484b0046-0046 long:3642 sha256:dbffeec6a60c8db7a0a43939ded382f2a5fc0ff7f44d19b40fbb99e5fde75faf <response><IIDX33music status="0"><mydata __type="bin" my_option="34360786952" my_option2="0">0101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101...
+>e <IIDX33music method="appoint" mid="10003" clid="1" ctype="100" subtype="10000002" sub_ctype="0" sub_subtype="" location_id="HIRAKU" iidxid="10000001" lflg="0" hidden_chara_grade="0"/>
+< 200 info=1-484b0047-0047 <response><IIDX33music status="0"></IIDX33music></response>
+# Unlocks (phase F): the player's own secret and LEGGENDARIA flags (pc save, given back by pc get);
+# with unlock_songs / unlock_charts 1 every flag set, the save's flags not kept then, the player's own
+# back when the setting is 0 again
+>e <IIDX33pc method="save" iidxid="10000001" cltype="0" lid="HIRAKU"><secret><flg1 __type="s64" __count="3">7 0 0</flg1><flg2 __type="s64" __count="3">7 0 0</flg2><flg3 __type="s64" __count="3">7 0 0</flg3><flg4 __type="s64" __count="3">7 0 0</flg4><flg5 __type="s64" __count="3">7 0 0</flg5></secret><leggendaria><flg1 __type="s64" __count="3">3 0 0</flg1><flg2 __type="s64" __count="3">3 0 0</flg2></leggendaria></IIDX33pc>
+< 200 info=1-484b0048-0048 <response><IIDX33pc status="0"></IIDX33pc></response>
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b0049-0049 long:2768 sha256:97bf71441f70fb623f0d87cec99cc9d345735549d4fd0f0e740e12e83d06301e <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="4" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+file unlock_songs-LDJ 1
+file unlock_charts-LDJ 1
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b004a-004a long:2789 sha256:c66f6dba27f5e0159a228843330cb1beea7bab71628e0d60ce1f9113bfb54848 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="4" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+>e <IIDX33pc method="save" iidxid="10000001" cltype="0" lid="HIRAKU"><secret><flg1 __type="s64" __count="3">-1 0 0</flg1><flg2 __type="s64" __count="3">-1 0 0</flg2><flg3 __type="s64" __count="3">-1 0 0</flg3><flg4 __type="s64" __count="3">-1 0 0</flg4><flg5 __type="s64" __count="3">-1 0 0</flg5></secret><leggendaria><flg1 __type="s64" __count="3">-1 0 0</flg1><flg2 __type="s64" __count="3">-1 0 0</flg2></leggendaria></IIDX33pc>
+< 200 info=1-484b004b-004b <response><IIDX33pc status="0"></IIDX33pc></response>
+file unlock_songs-LDJ 0
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b004c-004c long:2774 sha256:ee27424258425ccc2d6022d5b5e9433b4baa4fe4418f6257f46c7165b2471671 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="5" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+file unlock_charts-LDJ 0
+>e <IIDX33pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A01" ctype="1" ccode=""/>
+< 200 info=1-484b004d-004d long:2768 sha256:50c50eaafc3e65296ec3c61443bdba435d47d8fa20757cccab5e397ca5a10390 <response><IIDX33pc status="0"><pcdata id="10000001" idstr="1000-0001" name="TESTER" pid="13" spnum="5" dpnum="0" sach="120" dach="0" mode="1" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" b...
+# The pretend PASELI (phase H): off, pcbtracker and eacoin as before; with paseli 1 pcbtracker's
+# ecenable, the card's ecflag, eacoin's session and payments accepted (written to paseli-log-LDJ)
+mask time="(\d+)"
+>e <pcbtracker method="alive" accountid="000000000000" ecflag="1" hardid="00010203040506070809" softid=""/>
+< 200 info=1-484b004e-004e <response><pcbtracker status="0"></pcbtracker></response>
+>e <eacoin method="checkin"><cardtype __type="str">1</cardtype><cardid __type="str">E004010000001A01</cardid><cardno __type="str">0000000000000000</cardno><passwd __type="str">4321</passwd></eacoin>
+< 200 info=1-484b004f-004f <response><eacoin status="0"></eacoin></response>
+file paseli-LDJ 1
+>e <pcbtracker method="alive" accountid="000000000000" ecflag="1" hardid="00010203040506070809" softid=""/>
+< 200 info=1-484b0050-0050 <response><pcbtracker status="0" expire="1200" ecenable="1" eclimit="0" limit="0" time="*"></pcbtracker></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A01" update="0"/>
+< 200 info=1-484b0051-0051 <response><cardmng status="0" refid="48524B0000000001" binded="1" expired="0" newflag="0" ecflag="1"></cardmng></response>
+>e <eacoin method="checkin"><cardtype __type="str">1</cardtype><cardid __type="str">E004010000001A01</cardid><cardno __type="str">0000000000000000</cardno><passwd __type="str">4321</passwd></eacoin>
+< 200 info=1-484b0052-0052 <response><eacoin status="0"><sequence __type="s16">1</sequence><acstatus __type="u8">0</acstatus><acid __type="str">HIRAKU</acid><acname __type="str">HIRAKU</acname><balance __type="s32">99999</balance><sessid __type="str">E004010000001A01</sessid></eacoin></response>
+>e <eacoin method="consume"><sessid __type="str">E004010000001A01</sessid><sequence __type="s16">1</sequence><payment __type="s32">130</payment><service __type="s16">0</service><itemtype __type="u8">0</itemtype><detail __type="str">/eacoin/sp_start</detail></eacoin>
+< 200 info=1-484b0053-0053 <response><eacoin status="0"><acstatus __type="u8">0</acstatus><autocharge __type="u8">0</autocharge><balance __type="s32">99999</balance></eacoin></response>
+>e <eacoin method="getbalance"><sessid __type="str">E004010000001A01</sessid></eacoin>
+< 200 info=1-484b0054-0054 <response><eacoin status="0"><acstatus __type="u8">0</acstatus><balance __type="s32">99999</balance></eacoin></response>
+>e <eacoin method="checkout"><sessid __type="str">E004010000001A01</sessid></eacoin>
+< 200 info=1-484b0055-0055 <response><eacoin status="0"></eacoin></response>
+file paseli-LDJ 0
+>e <pcbtracker method="alive" accountid="000000000000" ecflag="1" hardid="00010203040506070809" softid=""/>
+< 200 info=1-484b0056-0056 <response><pcbtracker status="0"></pcbtracker></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A01" update="0"/>
+< 200 info=1-484b0057-0057 <response><cardmng status="0" refid="48524B0000000001" binded="1" expired="0" newflag="0"></cardmng></response>
+= cdd13e379d7b50e14e5e3be5782e46dd8e08bceee5a18614723149794820f6bf 136 cards
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
+= 6ba313dd79dbe35e22f9c369c4cfb67ff27fb9e3370af63c5ca08ca2179dc9a2 51 iidx-I00-players
+= dcf909038e479887a0dbf2d8221852672c5c6730a41cea15045d27d3ad74a448 1480 iidx-LDJ-players
+= 061bebd8b6397a3f3f2e2ac2ef5691f1d07b97084d0f9e6e9a85202dec2b01d5 82 iidx-LDJ-rivals
+= 54f6f12b6fe072de02fba0e6282ac314d154bfab54856610942b21ef96a360ed 7285 iidx-LDJ-scores
+= 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa 2 paseli-LDJ
+= 34dc835a47ddeb5d99a0964f510a79648d1f368e5c0f176a955c6849ba07dc55 106 paseli-log-LDJ
+= 1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2 2 refid
+= 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa 2 unlock_charts-LDJ
+= 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa 2 unlock_songs-LDJ

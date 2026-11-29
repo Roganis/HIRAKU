@@ -4852,6 +4852,42 @@ msgctxt "UnlocksDialog"
 msgid "Type it at every start"
 msgstr "起動のたびに入力する"
 
+#: launcher/unlocksdialog.cpp
+msgctxt "UnlocksDialog"
+msgid "No player yet: play a credit with a card first."
+msgstr "まだプレイヤーがいません。先にカードで 1 クレジット遊んでください。"
+
+#. %1 is a player's ID number on the server, %2 the player's name in the game
+#: launcher/unlocksdialog.cpp
+#, qt-format
+msgctxt "UnlocksDialog"
+msgid "%1  %2"
+msgstr "%1  %2"
+
+#: launcher/unlocksdialog.cpp
+msgctxt "UnlocksDialog"
+msgid "Player:"
+msgstr "プレイヤー："
+
+#. SP and DP are the game's own words for one player's side and both sides played by one player
+#: launcher/unlocksdialog.cpp
+#, qt-format
+msgctxt "UnlocksDialog"
+msgid "DP rivals (up to %1)"
+msgstr "DP のライバル（最大 %1 人）"
+
+#. SP and DP are the game's own words for one player's side and both sides played by one player
+#: launcher/unlocksdialog.cpp
+#, qt-format
+msgctxt "UnlocksDialog"
+msgid "SP rivals (up to %1)"
+msgstr "SP のライバル（最大 %1 人）"
+
+#: launcher/unlocksdialog.cpp
+msgctxt "UnlocksDialog"
+msgid "Apply"
+msgstr "適用"
+
 #. %1 is the game's title
 #: launcher/unlocksdialog.cpp
 #, qt-format
@@ -4921,8 +4957,8 @@ msgstr "「適用」は、そのときゲームが書き込む内容を書き込
 
 #: launcher/unlocksdialog.cpp
 msgctxt "UnlocksDialog"
-msgid "Apply"
-msgstr "適用"
+msgid "No server data yet: play a credit with a card first."
+msgstr "サーバーにまだデータがありません。先にカードで 1 クレジット遊んでください。"
 
 #. %1 is the setting the save has now
 #: launcher/unlocksdialog.cpp
@@ -4930,6 +4966,11 @@ msgstr "適用"
 msgctxt "UnlocksDialog"
 msgid "Now: <b>%1</b>"
 msgstr "現在：<b>%1</b>"
+
+#: launcher/unlocksdialog.cpp
+msgctxt "UnlocksDialog"
+msgid "Apply writes it to the server inside HIRAKU: it counts from the next card read."
+msgstr "「適用」で HIRAKU 内蔵のサーバーに書き込みます。次に読み込むカードから有効です。"
 
 #. %1 is the event's name (the game's, in English)
 #: launcher/unlocksdialog.cpp

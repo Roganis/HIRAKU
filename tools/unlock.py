@@ -7,6 +7,9 @@
                                              switches: SWITCH=1/0 (e.g. popn6 secret_music=1),
                                              or ID=all / ID=none for all of them
     tools/unlock.py GAME --json              the same, for the launcher
+    tools/unlock.py GAME rivals=ID:SP:DP     a player's rivals on the server inside HIRAKU (a later PC
+                                             IIDX: games/iidx33), by IIDX ID, each list comma-separated
+                                             (e.g. rivals=10000004:10000005,10000006: SP two, DP none)
 
   --nvram DIR   the save (default: ~/.local/share/hiraku/GAME, as the game window uses; in a
                 portable install, user/data/GAME)
@@ -156,8 +159,34 @@ def apply_switches(game: str, u: dict, nvram: str, changes: dict) -> str:
     return backup
 
 
+def server_folder(u: dict, nvram: str) -> str | None:
+    """kind = "setting" and the rivals: the folder of the server inside HIRAKU (store_folder()), or
+    None when it has no data yet (no card played on it: its folder is the server's to make)"""
+    folder = store_folder(u, nvram)
+    return folder if os.path.isfile(os.path.join(folder, "format")) else None
+
+
+def write_file(path: str, text: str):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def current(u: dict, nvram: str):
-    """The value in the save, or None (no save yet); Error if the copies disagree."""
+    """The value in the save, or None (no save yet); Error if the copies disagree.
+    kind = "setting": a setting of the server inside HIRAKU, a file of its folder (the server reads it
+    at each call; an empty or missing one is the setting's default)"""
+    if u.get("kind") == "setting":
+        folder = server_folder(u, nvram)
+        if folder is None:
+            return None
+        path = os.path.join(folder, u["file"])
+        text = open(path, encoding="utf-8").read().strip() if os.path.exists(path) else ""
+        try:
+            return int(text) if text else u.get("default", 0)
+        except ValueError:
+            raise Error(f"{path}: not a number ({text!r})")
     path = os.path.join(nvram, u["nvram"])
     if not os.path.exists(path):
         return None
@@ -628,6 +657,13 @@ def level_name(u: dict, v) -> str:
 def apply(game: str, u: dict, nvram: str, value: int) -> str:
     if value not in [lv["value"] for lv in u.get("level", [])]:
         raise Error(f"{u['id']}={value}: not one of {[lv['value'] for lv in u['level']]}")
+    if u.get("kind") == "setting":
+        folder = server_folder(u, nvram)
+        if folder is None:
+            raise Error(f"no server data yet in {store_folder(u, nvram)}: play a credit with a card first")
+        path = os.path.join(folder, u["file"])
+        write_file(path, f"{value}\n")
+        return path
     path = os.path.join(nvram, u["nvram"])
     if not os.path.exists(path):
         raise Error(f"{path}: no save yet. Start {game} once (with its first-boot setup), quit it, then unlock.")
@@ -645,6 +681,55 @@ def apply(game: str, u: dict, nvram: str, value: int) -> str:
     return backup
 
 
+def rivals(r: dict, nvram: str) -> dict | None:
+    """[[rivals]] (a later PC IIDX): the server's players of the game (id, name) and each one's rivals
+    by style ({"sp": [...], "dp": [...]}), or None when the server has no data yet."""
+    folder = server_folder(r, nvram)
+    if folder is None:
+        return None
+    def lines(name):
+        path = os.path.join(folder, name)
+        if not os.path.exists(path):
+            return []
+        return [dict(f.partition("=")[::2] for f in line.rstrip("\n").split("\t") if f)
+                for line in open(path, encoding="utf-8") if line.strip()]
+    players = [{"id": p["id"], "name": p.get("name", "")} for p in lines(r["players"]) if p.get("id")]
+    chosen = {}
+    for line in lines(r["file"]):
+        if line.get("id"):
+            chosen[line["id"]] = {k: [x for x in line.get(k, "").replace(",", " ").split() if x] for k in ("sp", "dp")}
+    return {"players": players, "rivals": chosen}
+
+
+def apply_rivals(r: dict, nvram: str, value: str) -> str:
+    """rivals=ID:SP:DP: the player's rivals, each list comma-separated IIDX IDs of the server's players
+    (at most r["max"] a style; not the player itself)"""
+    state = rivals(r, nvram)
+    if state is None:
+        raise Error(f"no server data yet in {store_folder(r, nvram)}: play a credit with a card first")
+    pid, _, rest = value.partition(":")
+    sp, _, dp = rest.partition(":")
+    known = {p["id"] for p in state["players"]}
+    if pid not in known:
+        raise Error(f"rivals: no player {pid} on this server")
+    lists = {}
+    for style, text in (("sp", sp), ("dp", dp)):
+        ids = [x for x in text.replace(",", " ").split() if x]
+        bad = [x for x in ids if x not in known or x == pid]
+        if bad:
+            raise Error(f"rivals: not another player of this server: {', '.join(bad)}")
+        if len(ids) > r["max"]:
+            raise Error(f"rivals: at most {r['max']} a style ({style}: {len(ids)})")
+        lists[style] = list(dict.fromkeys(ids))
+    chosen = state["rivals"]
+    chosen[pid] = lists
+    text = "".join(f"id={k}\tsp={','.join(v.get('sp', []))}\tdp={','.join(v.get('dp', []))}\n"
+                   for k, v in chosen.items() if v.get("sp") or v.get("dp"))
+    path = os.path.join(server_folder(r, nvram), r["file"])
+    write_file(path, text)
+    return path
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("game")
@@ -660,20 +745,26 @@ def main() -> int:
         pending: dict[str, dict] = {}
         wishes_sets: list[tuple[str, str]] = []
         wish_ids = {p["id"] for p in spec.get("progress", []) if p.get("kind") in ("wishes", "eventmask", "points", "thresholds", "tickets")}
+        rival_specs = {r["id"]: r for r in spec.get("rivals", [])}
         for s in a.set:
             uid, _, v = s.partition("=")
-            if uid in wish_ids and v in ("all", "none"):
+            if uid in rival_specs:
+                path = apply_rivals(rival_specs[uid], nvram, v)
+                if not a.json:
+                    print(f"{uid}: {v} ({path})")
+            elif uid in wish_ids and v in ("all", "none"):
                 wishes_sets.append((uid, v))
             elif uid in owner and v in ("0", "1"):
                 pending.setdefault(owner[uid]["id"], {})[uid] = v == "1"
             elif uid in unlocks and unlocks[uid].get("kind") == "switches" and v in ("all", "none"):
                 pending.setdefault(uid, {}).update({sw["id"]: v == "all" for sw in unlocks[uid]["switch"]})
-            elif uid in unlocks and v and unlocks[uid].get("kind", "level") == "level":
+            elif uid in unlocks and v and unlocks[uid].get("kind", "level") in ("level", "setting"):
                 u = unlocks[uid]
                 before = current(u, nvram)
                 backup = apply(a.game, u, nvram, int(v, 0))
                 if not a.json:
-                    print(f"{uid}: {level_name(u, before)} -> {level_name(u, int(v, 0))} (the old save: {backup})")
+                    print(f"{uid}: {level_name(u, before)} -> {level_name(u, int(v, 0))} " +
+                      (f"({backup})" if u.get("kind") == "setting" else f"(the old save: {backup})"))
             else:
                 raise Error(f"{s}: expected ID=VALUE, ID one of {list(unlocks) + list(owner)}")
         progresses = {p["id"]: p for p in spec.get("progress", [])}
@@ -719,8 +810,9 @@ def main() -> int:
                 entry["choices"] = [{"value": "all", "name": f"Every card: {p['max']} tickets of each kind"},
                                     {"value": "none", "name": "Every card: no tickets"}]
             prog.append(entry)
+        rival_state = [{**r, "state": rivals(r, nvram)} for r in spec.get("rivals", [])]
         if a.json:
-            print(json.dumps({"game": a.game, "nvram": nvram, "unlocks": state, "progress": prog,
+            print(json.dumps({"game": a.game, "nvram": nvram, "unlocks": state, "progress": prog, "rivals": rival_state,
                               "notes": spec.get("note", [])}, ensure_ascii=False))
         elif not a.set:
             print(f"{a.game}, save {nvram}")
@@ -740,6 +832,14 @@ def main() -> int:
                     print(f" {mark} {u['id']}={lv['value']}  {lv['name']}{code}\n      {lv['text']}")
             for p in prog:
                 print(f"\n{p['title']}:\n{p['text']}")
+            for r in rival_state:
+                print(f"\n{r['title']} ({r['id']}=ID:SP:DP):")
+                if r["state"] is None:
+                    print("  no server data yet: play a credit with a card first")
+                    continue
+                for p in r["state"]["players"]:
+                    c = r["state"]["rivals"].get(p["id"], {})
+                    print(f"  {p['id']} {p['name']}: SP {','.join(c.get('sp', [])) or '-'}; DP {','.join(c.get('dp', [])) or '-'}")
             for n in spec.get("note", []):
                 print(f"\n{n['title']}:\n{n['text']}")
     except Error as e:

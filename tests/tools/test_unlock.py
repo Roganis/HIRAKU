@@ -80,14 +80,55 @@ def differing(a, b):
     return {k for k in range(max(len(a), len(b))) if k >= len(a) or k >= len(b) or a[k] != b[k]}
 
 
+def server_kinds(game, spec, nv):
+    """kind = "setting" and [[rivals]] (a later PC IIDX): files of the server inside HIRAKU's folder,
+    beside the saves; none until the server has data (its format file)"""
+    settings = [u for u in spec.get("unlock", []) if u.get("kind") == "setting"]
+    rivals = spec.get("rivals", [])
+    if not settings and not rivals:
+        return
+    for u in settings:
+        r = run(game, nv, f"{u['id']}=1")
+        check(r.returncode == 1 and "no server data yet" in r.stderr, f"{game} {u['id']}: setting with no server data isn't refused in words")
+    folder = os.path.join(os.path.dirname(nv), "eamuse")
+    os.makedirs(folder, exist_ok=True)
+    open(os.path.join(folder, "format"), "w").write("1\n")
+    for r in rivals:
+        open(os.path.join(folder, r["players"]), "w").write("".join(f"id={i}\tname=P{i}\trid=X{i}\n" for i in range(10000001, 10000009)))
+    for u in settings:
+        cur = next(x for x in listed(game, nv)["unlocks"] if x["id"] == u["id"])["current"]
+        check(cur == u.get("default", 0), f"{game} {u['id']}: no file isn't the default ({cur})")
+        for lv in u["level"] + u["level"][:1]:
+            check(run(game, nv, f"{u['id']}={lv['value']}").returncode == 0, f"{game} {u['id']}={lv['value']}")
+            check(open(os.path.join(folder, u["file"])).read() == f"{lv['value']}\n", f"{game} {u['id']}={lv['value']}: the file")
+            cur = next(x for x in listed(game, nv)["unlocks"] if x["id"] == u["id"])["current"]
+            check(cur == lv["value"], f"{game} {u['id']}={lv['value']}: read back {cur}")
+        r = run(game, nv, f"{u['id']}=250")
+        check(r.returncode == 1 and "not one of" in r.stderr, f"{game} {u['id']}=250 isn't refused")
+    for rv in rivals:
+        check(run(game, nv, f"{rv['id']}=10000001:10000002,10000003:10000004").returncode == 0, f"{game} rivals set")
+        st = next(x for x in listed(game, nv)["rivals"] if x["id"] == rv["id"])["state"]
+        check(st["rivals"].get("10000001") == {"sp": ["10000002", "10000003"], "dp": ["10000004"]}, f"{game} rivals read back: {st['rivals']}")
+        check(len(st["players"]) == 8, f"{game} rivals: the players listed: {st['players']}")
+        for bad, why in (("10000001:10000001:", "not another player"), ("10000001:19999999:", "not another player"),
+                         ("19999999::", "no player"), ("10000001:" + ",".join(str(10000002 + k) for k in range(rv["max"] + 1)) + ":", "at most")):
+            r = run(game, nv, f"{rv['id']}={bad}")
+            check(r.returncode == 1 and why in r.stderr, f"{game} rivals={bad} isn't refused ({r.stderr.strip()[-120:]})")
+        check(run(game, nv, f"{rv['id']}=10000001::").returncode == 0, f"{game} rivals cleared")
+        st = next(x for x in listed(game, nv)["rivals"] if x["id"] == rv["id"])["state"]
+        check("10000001" not in st["rivals"], f"{game} rivals cleared: {st['rivals']}")
+
+
 def one_game(game, d):
     spec = tomllib.load(open(os.path.join(ROOT, "games", game, "unlocks.toml"), "rb"))
-    unlocks = spec.get("unlock", [])
+    server_kinds(game, spec, os.path.join(d, game))
+    unlocks = [u for u in spec.get("unlock", []) if u.get("kind") != "setting"]   # (the save's)
     nv = os.path.join(d, game)
-    os.makedirs(nv)
+    os.makedirs(nv, exist_ok=True)
     # no save yet: said, not fallen over
     state = listed(game, nv)
-    check(all(u.get("current") is None for u in state.get("unlocks", [])), f"{game}: with no save, something is 'current'")
+    check(all(u.get("current") is None for u in state.get("unlocks", []) if u.get("kind") != "setting"),
+          f"{game}: with no save, something is 'current'")
     check(run(game, nv).returncode == 0, f"{game}: listing with no save")
     for u in unlocks:
         if u.get("kind", "level") == "level" and u.get("level"):

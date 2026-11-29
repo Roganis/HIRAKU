@@ -1468,6 +1468,194 @@ out itself. libavs logs a parser's
 failure as "res: receiver returns failure" (`HK_PC_AVS_LOG`). A new pass is asked to accept terms
 (a page of its own) before NAME ENTRY.
 
+## A later PC beatmania IIDX (model LDJ)
+
+Its library registers modules named after its version (games.cpp's `module_prefix` + pc, music,
+shop, grade, lobby, streaming, gameSystem); services.get lists them, and the server answers them by
+their suffix (server_ldj.cpp), never by the versioned name. Each method has a parser of the game's
+own (a method table per module: the name, then three routines, the parser last); a field it reads
+and doesn't find fails the call (its log: "receiver returns failure"). Typed nodes (`<x __type="s64"
+__count="3">`) are read by type and count; attributes are text.
+
+The answer's status is read too: the game turns it into a result its card flow branches on (0 fine,
+other values other results). pc oldget answered 1 makes the game say "this card can't be used" and
+play the credit as a guest; answered 0, the game asks pc getname.
+
+A card's life:
+- cardmng inquire: a card the server doesn't know is 112 (as for GOLD to EMPRESS): the game's card
+  result then marks it a new pass (status 112 is the one that sets its "new pass" flags; a status 0
+  with binded 0 makes it a registered pass with no player, which ends in "this card can't be used").
+  It asks whether to register the pass (yes/no), then the new PIN twice and getrefid. A known card:
+  binded 1 when it has this game's player. The PIN: authpass (a wrong one is 116). Its card library
+  (avs2-ea3) reads inquire's refid, binded and expired (dataid, pcode, ecflag, useridflag, extidflag,
+  quickec, lastupdate may be left out; newflag isn't read).
+- A card the server knows with no player of this game (inquire status 0, binded 0; a card made on
+  another game sharing the folder): the PIN (authpass), pc delete, cardmng bindmodel, pc oldget (0),
+  pc getname. With an older PC IIDX game's player there (getname's name, idstr, pid), the game shows
+  the terms (yes/no), then "DATA SUCCESSION" (START to go on), then NAME ENTRY's page "transferring
+  data": the older player's DJ NAME and area, the older version's logo and this one's (the game's own
+  pictures: the version just before it, whichever older game the player came from), and "Do you
+  change DJ NAME and your area?" (yes is the default; the turntable chooses, a key decides). No:
+  pc takeover rid cid did name oiidxid_str pid lid (the older player's name, IIDX ID as written and
+  prefecture), whose answer's id the game shows as "your IIDX ID"; then "Entry Complete", pc get and
+  the credit as that player. The server makes this game's player with the older one's IIDX ID (a new
+  one if a player of this game has it already), its name and prefecture.
+- pc reg rid name pid (after NAME ENTRY): `id` and `id_str` (the IIDX ID, 8 digits, and as written,
+  "1000-0001"), both needed. pc takeover rid name oiidxid_str pid: `id`.
+- pc getname rid: `name idstr pid`, all needed.
+- pc get rid: `<pcdata>` with every one of its 75 attributes (the IIDX ID id/idstr, name, pid, the
+  play counts spnum/dpnum, DJ points sach/dach, and the options pc save sends under the same names:
+  sp_opt dp_opt dp_opt2 (u64), gpos, the s_/d_ pairs, s_hispeed/d_hispeed and s_notes/d_notes as
+  floats), `<grade sgid dgid>` (attributes needed; its `<g>` list may be empty), `<rlist>` and
+  `<rlist_sub>` (may be empty). Every other part may be left out: secret, leggendaria, qpro_secret,
+  the lightning settings, skins, events, arena, activity... (when one is given, its children are
+  needed: secret's flg1-flg5 s64 x3, qpro_secret's parts s64 x9...).
+- pc visit: `anum snum pnum aflg sflg pflg`, all needed.
+- pc save iidxid cltype ... at the credit's end: the options as root attributes, kept and given back by
+  pc get under the same names (s_achi/d_achi are the DJ points, sach/dach; s_lift/d_lift are read back
+  as s_liflen/d_liflen). The play options live in them: sp_opt/dp_opt/dp_opt2 are bit sets (the
+  beginner panel's groove gauge assist is one of sp_opt's bits: 34360786945 with it, 1048577 without),
+  s_hispeed/s_notes floats, s_gno/s_gtype the gauge, s_sdlen/s_sdtype SUDDEN+, s_lift the LIFT.
+  Its children: those pc get reads in the same shape are given back as sent: lightning_setting (the
+  lightning cabinet's headphone volume, sliders s32 x7, lights bool x10, concentration, keyboard...),
+  notes_radar (one a style, radar_score s32 x6), language_setting; vskin_setting entry_bg_brightness
+  is read back as vskin_customize_setting; deller (deller@: 400 after each credit seen so far; whether
+  it is a total or a credit's gain isn't settled). Not kept yet: the skins (pskin_equip / vskin_equip
+  skin_id skin_no, read back as pskin s32 x22 / vskin arrays), Qpro parts (qpro_equip, qprodata),
+  music_memo / music_filter folders, achievements (pc get needs pack@ and rival_crush@ that save
+  doesn't send), orbs and tickets (deltas: add_*/use_*), the logs (play_log, music_history,
+  pay_money_data, coin_option: the cabinet's, not the player's). Nothing of the answer is read.
+- music reg iidxid mid clid mlevel pgnum gnum mnum cflg dj_level opt opt2 ... after each stage of a
+  card's credit, with <ghost> (bin, 64 bytes), <ghost_gauge> (bin, 768), <music_play_log> (the same
+  numbers again, with play_style and note_id: the chart), <best_result> (the game's own idea of the
+  best so far: best_clear best_score best_misscount, from getrank) and logs. Every part of the answer
+  is optional (clear rates, the shop's and the weekly rankings, events' results).
+  The server keeps the best per player, song and chart (iidx-LDJ-scores, a line a chart, as the older
+  PC IIDX games: id mid cl, readers.cpp reads them): the best EX score (2 x pgnum + gnum) with its
+  ghost, gauge ghost and options, the best clear (cflg: 0 NO PLAY, 1 FAILED, 2 ASSIST, 3 EASY,
+  4 CLEAR, 5 HARD, 6 EX HARD, 7 FULL COMBO), the fewest misses, the best DJ level (0 AAA ... 7 F),
+  plays and clears. The chart cl: 0-4 SP BEGINNER NORMAL HYPER ANOTHER LEGGENDARIA, 5-9 DP's, from
+  music_play_log's play_style and note_id (clid when it isn't there: on the rig clid = note_id on SP;
+  DP's clid not seen yet).
+- music getrank iidxid cltype (0 SP, 1 DP), twice as a card is read: `<style type="cltype"/>` and an
+  `<m __type="s32" __count="17">` a song: -1 (the player's own row; 0-5 a rival's), the music id,
+  the five charts' clears, EX scores and miss counts (-1: none). The DJ level isn't sent: the game
+  works it out from the EX score. <top>, <best>, arena_point and upday are left out.
+- music appoint mid clid ctype iidxid ... (a ghost or target asked for a song): the player's best's
+  ghost as `<mydata __type="bin" my_option my_option2>` (64 bytes) and `<my_gauge_data __type="bin">`
+  (768); nothing when there is no best. Every part is optional (sdata, sdata_rotate: a rival's;
+  shop_ranking, pre_my_data, top_qpro, ranking, tsujigiri_*: when given, each needs its fields).
+- music crate (clear rates: <c mid> with 20 s32 each), play / lplay / nosave / breg (a guest's or a
+  light credit's stage): status only, nothing kept (stand-ins).
+- shop getclosingtime: `<exist __type="bool">` needed (0: none).
+- grade raised iidxid gtype gid cstage achi opname location_id oppid pside is_ex is_mirror is_save
+  <lightning_play_data> after a dan course (gtype 0 SP / 1 DP; gid the grade, 0 the lowest course,
+  7th kyu; cstage the stages cleared, 4 passed; achi the achievement in %): pnum needed (the server
+  answers the players who passed that grade here). The server keeps each player's best of each grade
+  (the most stages, then achi). pc get's <grade sgid dgid> are the highest passed (-1 none), and a
+  `<g __type="u8" __count="4">style grade stages achievement</g>` a grade played. The courses are the
+  game's own: the class select shows them with no list from the server (systemInfo answered empty).
+  The course's stages are sent as music reg too (is_grade="1"), kept as scores.
+
+What the server keeps: the players as the older PC IIDX games' (a line a player in
+iidx-LDJ-players, by the card's ref id, with the IIDX ID). A card with a player of an older PC IIDX
+game (EMPRESS back to 10th style, the newest first) and none of this one is offered it: its name,
+IIDX ID and prefecture carry over (the game asks nothing else of it). A new player's IIDX ID is the
+next after every IIDX player's on the server, so an older player taken over later keeps its own.
+The scores: a line a player, song and chart in iidx-LDJ-scores (music reg, above); scores don't carry
+over from the older games (their song numbers and charts differ; the game doesn't ask).
+
+Rivals. The game has no rival search of its own (no such method in its list): a player's
+rivals are chosen in the launcher (Unlocks…, "Rivals": a player of this server's, then a tick box
+for each other player in SP and in DP, up to six a style, as the game's list holds), or by
+tools/unlock.py iidx33 rivals=ID:SP:DP. They are kept in iidx-LDJ-rivals, a line a player: id (the
+IIDX ID), sp and dp (the rivals' IIDX IDs, comma-separated, in the game's order). The answers:
+- pc get's <rlist>: a <rival> each, spdp 1 SP / 2 DP (the parser files a rival under DP when spdp is
+  2, else under SP, six each: more are dropped), id, id_str, djname, pid, sg / dg (the rival's
+  highest dan grade passed, -1 none), sa / da (DJ points), <is_robo __type="bool"> (needed). Its
+  <qprodata> and <challenge> parts are optional: left out. <rlist_sub> (up to ten a style, another
+  list the game reads in the same shape) stays empty: what fills it isn't known.
+- music getrank: the game sends the rivals pc get gave back as iidxid0.. (is_robo0..), and the
+  answer's <m> rows 0-5 are those rivals' scores, in the same 17 numbers as the player's own (-1).
+- music appoint: a rival's ghost when the request's ctype is 100 and subtype the rival's IIDX ID
+  (bemaniutils' target kinds; not yet seen asked on the rig): <sdata score pid name riidxid option
+  option2> with the ghost (bin, 64) and <gauge_data> (bin, 768).
+Seen on the rig: a player with another as SP rival: pc get's rlist read without error, getrank
+asked with iidxid0 = the rival, and the music select's RIVAL category ("songs your rival played")
+lists ALL RIVAL PLAY, RIVAL 1 (the rival's DJ NAME), RIVAL 1 SCORE LOSE and CLEAR LOSE, with the
+two songs the rival had played (song count 2); the same in the next runs (restarts), and the
+rival's scores compared: RIVAL 1 CLEAR LOSE holds 1 song (the one where the rival's CLEAR beats the
+player's FAILED; on the other both FAILED), SCORE LOSE 2 (the rival's EX score higher on one, equal
+on the other: the game counts a draw there). The launcher's Apply (Unlocks…, Rivals, a DP box
+ticked) wrote the player's line (sp and dp) and the page read it back. Not seen: the rival's ghost
+(music appoint ctype 100: the game didn't ask in these runs), a DP rival on the DP music select.
+
+Unlocks. pc get's <secret> (flg1-flg5) and <leggendaria> (flg1, flg2), each flag an s64 x3,
+are the player's own as the game sends them in pc save (kept and given back; the game sends them
+only when they change). Two settings (files in the data folder, read at each call): unlock_songs-LDJ
+and unlock_charts-LDJ, 0 by default (the game as it ships), 1 = every flag set for every player;
+while one is on the save's flags of that kind are not kept, so turning it off gives each player's
+own back. The launcher shows them on the game's Unlocks page (games/iidx33/unlocks.toml, kind
+"setting": tools/unlock.py writes the file); hiraku-eamuse --set iidx-pc-later unlock_songs 1 on a
+server elsewhere. Not offered: systemInfo's music_open / leggendaria_open lists (song numbers only
+Konami's server had) and its event phases (Event1Phase ... the4thEvent: their meanings aren't known).
+Seen on the rig: the music select's version category, the newest version's folder: 34 songs with both
+settings 0, 79 with both 1 (the same card, script and screen; pc get then carried the flags all set,
+pc save sent none back). Not seen apart: what unlock_charts alone opens (a LEGGENDARIA chart on the
+music select). A guest gets no pc get: the settings don't reach guests (the game's own locks then).
+
+PASELI. The cabinet's own eacoin is on as it ships (prop/defaults/eacoin.xml and the
+cabinet's dev/nvram/eacoin.xml: <enable>1</enable>, control_ref /opt/eacoin/enable); in coin play it
+never calls eacoin because the server says nothing of PASELI. Setting paseli-LDJ (0 by default) 1:
+pcbtracker alive's answer gets ecenable="1" eclimit="0" limit="0" time (bemaniutils' values) (avs2-ea3's pcbtracker
+parser: time@ limit@ ecenable@ eclimit@), cardmng inquire's ecflag="1" for a known card; then
+the card's PIN step sends eacoin checkin (cardtype cardid passwd ectype) and the library reads
+sequence acstatus balance acid acname sessid (its log names each); consume (sessid sequence payment
+service itemtype detail) is answered acstatus 0, autocharge 0, balance; getbalance acstatus and
+balance; checkout, opcheckin, opcheckout status 0. The balance is always 99999 and every payment is
+written to paseli-log-LDJ (a line each). Nothing on the cabinet needs changing. With it off the
+answers are as before (pcbtracker status only, no ecflag, eacoin status only).
+Seen on the rig with it on, no coin in: the entry screen with EXTRA PASELI: 0 at the bottom, the
+mode select with PASELI: 99999 and a PREMIUM FREE card besides STANDARD (its price 1 credit or
+100-130 yen), and, STANDARD chosen, "choose the payment": PASELI premium start 130 yen, PASELI
+standard start 100 yen, or 0/1 CREDIT, and "cancel the entry".
+NOT WORKING YET: the two PASELI rows can't be chosen. A key decides nothing until the turntable is
+turned, and the turntable only ever brings the cursor to "cancel the entry" (in either direction,
+by any amount); the window then times out, the game sends eacoin
+checkout and pc logout, and no consume is ever sent (paseli-log-LDJ stays empty). Tried without
+change: eclimit 100000 instead of 0 in pcbtracker, and facility's share/eacoin (notchamount
+notchcount supplylimit) given, and checkin's acstatus 1 instead of 0; all taken out
+again. Not tried: checkin's optional inshopcharge / point, the
+eacoin getecstatus and touch methods (never called), and the game's own code for the payment
+window (SubPaymentConsume / SubPaymentReauth classes in the game module: what disables a row).
+VIP pass, lane gacha, lane retry and premium free would consume through the same eacoin consume
+once a row can be chosen; their own answers (premium free's time) aren't known.
+
+Not known yet: a card the server knows with no IIDX player at all
+(oldget 0, getname with an empty name): meant to lead to NAME ENTRY and pc reg, not seen through
+(an early run, its screens black, showed "this card can't be used"; that message also flashes on
+player 2's side as any card is read, so it may not belong to this path). The clear rates (crate's 20
+numbers a song), DP's clid in music reg, and whether music appoint's answer is taken (the game
+didn't ask for it in the runs, the ghost target left at its default). Whether a dan course's stages
+should count as scores (they are kept now).
+
+Seen through on the rig (2026-11-29): a card with an older PC IIDX game's player, carried over as
+above (answering no to the change: the yes path, NAME ENTRY with the name to change, not tried); a
+song played by a card kept by music reg and shown on the next start's music select (the chart's
+clear lamp in the song list; with the cursor on it, the panel's score, miss count, clear and DJ
+level; played again, the result screen's best score column against this play); an option changed on
+the music select's option panel (the beginner panel's groove gauge assist) saved and shown changed on
+the next start; the mode played last (pc save's mode: 3 the dan mode) is where the next start's mode
+select begins; a dan course (7th kyu) failed, its grade raised kept and the class select showing it
+on the next start (failed, 5 %, where it had said not tried, 0 %). A new pass: inquire 112, the terms (はい with the turntable
+turned down, a key to decide), a new PIN twice (four digits not all the same; the pad's digit order
+changes between the two), getrefid, a page about the card number, NAME ENTRY (turntable to choose a
+letter, a key to enter it; END to finish, or the timer), the area (prefecture), then pc reg and
+pc get: no delete, bindmodel, oldget or getname for a new pass. A credit then plays as that player:
+music reg after the stage, pc visit and pc save at the credit's end. The same card in a later run:
+inquire binded 1, the PIN once, pc get (the profile page shows the DJ NAME, IIDX ID, area and the
+plays), music getrank twice, the credit. A new player starts in STANDARD with two credits.
+
 ## ee'MALL (the station and the pop'n games' songs)
 
 Konami's ee'MALL 1st Avenue station (`C33:J:A:E`, game id `eemall`, hiraku-pc) speaks pop'n 9's

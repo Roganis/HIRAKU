@@ -167,11 +167,16 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
             // new PIN twice and registers it (getrefid), then its DJ name (pc reg); binded, a DistorteD
             // player for the pass (server_iidx.cpp)
             // (of the IIDX games with their module named after the model, only DistorteD's calls come here)
-            if (g.family == Family::iidx10_13 || iidx_gold_on) {
+            // A later PC beatmania IIDX (LDJ) the same: a card the server doesn't know is 112, which the
+            // game takes for a new pass (it then registers it: its PIN twice, getrefid)
+            if (g.family == Family::iidx10_13 || iidx_gold_on || g.family == Family::iidx_pc_later) {
                 if (fresh) return "<cardmng status=\"112\"/>";
                 bool binded = false;
                 for (const Record &pl : from_lines(store_->get(tables::iidx_players, {game}))) binded = binded || attr(pl, "rid") == ref;
-                return "<cardmng status=\"0\" refid=\"" + ref + "\" binded=\"" + (binded ? "1" : "0") + "\" expired=\"0\" newflag=\"0\"/>";
+                // (LDJ with the pretend PASELI on, server_ldj.cpp: ecflag 1, the card may pay with it)
+                const bool paseli = g.family == Family::iidx_pc_later && setting_of(g, "paseli").rfind("1", 0) == 0;
+                return "<cardmng status=\"0\" refid=\"" + ref + "\" binded=\"" + (binded ? "1" : "0") + "\" expired=\"0\" newflag=\"0\"" +
+                       (paseli ? " ecflag=\"1\"" : "") + "/>";
             }
             if (fresh) ref = add(id);
             if (ref.empty()) return "<cardmng status=\"1\"/>";

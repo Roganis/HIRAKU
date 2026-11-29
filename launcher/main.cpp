@@ -129,6 +129,7 @@ int main(int argc, char **argv) {
         else if (what == "lights") win = new LightsDialog("iidx", &w);
         else if (what == "picture") win = new PictureDialog("bmiidx", "beatmania IIDX", true, &w);
         else if (what == "unlocks") win = new UnlocksDialog("popn12", "pop'n music 12 Iroha", false, &w);
+        else if (what.startsWith("unlocks:")) win = new UnlocksDialog(what.mid(8), what.mid(8), false, &w);   // (another game's, by id)
         else if (what == "mods") win = new ModsDialog("popn14", "pop'n music 14 FEVER!", &w);
         else if (what == "mod-settings") {   // the first of popn14's mods (the player's) that has settings
             for (const QString &f : QDir(cfg::modsDir("popn14")).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {

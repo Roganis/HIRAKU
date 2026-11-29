@@ -63,6 +63,11 @@ inline constexpr Table iidx9_ranking{"iidx9_ranking", "iidx9-ranking"};
 inline constexpr Table iidx_players{"iidx_players", "iidx-{}-players"};
 inline constexpr Table iidx_scores{"iidx_scores", "iidx-{}-scores"};
 inline constexpr Table iidx_courses{"iidx_courses", "iidx-{}-courses"};
+// a later PC beatmania IIDX's rivals (server_ldj.cpp): a line a player, chosen in the launcher's unlocks
+// (tools/unlock.py kind "rivals"): id (the IIDX ID), sp and dp (the rivals' IIDX IDs, comma-separated)
+inline constexpr Table iidx_rivals{"iidx_rivals", "iidx-{}-rivals"};
+// its pretend PASELI's payments (server_ldj.cpp): a line each
+inline constexpr Table paseli_log{"paseli_log", "paseli-log-{}"};
 
 // GuitarFreaks and DrumMania V (server_gfdmv.cpp): the cards, the next gdid's count, a player's
 // records by gdid
@@ -94,7 +99,7 @@ inline constexpr const Table *all[] = {
     &cards, &refid, &numbering, &users, &userdata_c00, &userdata, &eemall, &eemall_owned, &eemall_station, &player, &pdata, &pscore, &pplays,
     &phc, &phcs, &p24, &p24s, &p24_plays, &lobby24, &rank_score, &rank_hitasura, &rank_gamblerz, &rank_exp,
     &rank_ir, &rank_shop, &shop_phase, &iidx9_scores, &iidx9_weekly, &iidx9_ranking, &iidx_players,
-    &iidx_scores, &iidx_courses, &gfdmv_cards, &gfdmv_gdid, &gfdmv, &gfdm_cards, &gfdm, &message, &setting,
+    &iidx_scores, &iidx_courses, &iidx_rivals, &paseli_log, &gfdmv_cards, &gfdmv_gdid, &gfdmv, &gfdm_cards, &gfdm, &message, &setting,
     &phases_phc, &unlock_phc, &netvs_m39, &iidx9_weekly_song, &iidx9_courses, &arcade};
 
 // A card's <userdata> of a game: pop'n 9's (C00) is by card alone

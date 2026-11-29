@@ -1,0 +1,42 @@
+# A later PC beatmania IIDX (model LDJ): what the server inside HIRAKU can open, and the rivals
+# (tools/unlock.py; launcher: Unlocks…). These are no save's bytes but the server's settings and
+# files, in its folder beside the saves (eamuse/, docs/EAMUSE3.md "A later PC beatmania IIDX"): the
+# server reads them at each call, so a change counts from the next card read. As it ships, the game
+# keeps its songs and charts locked until its events or conditions open them; with a setting on,
+# every player gets them all, and their own flags come back when it is turned off. A server on another
+# PC (hiraku-eamuse) is set there: hiraku-eamuse --set iidx-pc-later unlock_songs 1.
+
+[[unlock]]
+id = "unlock_songs"
+kind = "setting"
+store = "eamuse"
+file = "unlock_songs-LDJ"
+default = 0
+title = "Secret songs"
+how = "With a card: each player's secret-song flags (pc get's secret) as the server gives them."
+level = [
+    { value = 0, name = "As the game ships", text = "The songs the player has opened (the game's own conditions and events)." },
+    { value = 1, name = "Every secret song open", text = "Every flag of the secret songs set, for every player." },
+]
+
+[[unlock]]
+id = "unlock_charts"
+kind = "setting"
+store = "eamuse"
+file = "unlock_charts-LDJ"
+default = 0
+title = "LEGGENDARIA charts"
+how = "With a card: each player's LEGGENDARIA flags (pc get's leggendaria) as the server gives them."
+level = [
+    { value = 0, name = "As the game ships", text = "The LEGGENDARIA charts the player has opened." },
+    { value = 1, name = "Every LEGGENDARIA chart open", text = "Every LEGGENDARIA flag set, for every player." },
+]
+
+[[rivals]]
+id = "rivals"
+store = "eamuse"
+players = "iidx-LDJ-players"
+file = "iidx-LDJ-rivals"
+max = 6
+title = "Rivals"
+how = "A player's rivals: up to six a style, from the players of this server. The game shows their scores on the music select."

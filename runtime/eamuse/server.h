@@ -14,6 +14,7 @@
 //   server_pc.cpp      pop'n music 15 to 18 (PC games)
 //   server_hc.cpp, server_p24.cpp   the two later PC pop'n games
 //   server_iidx.cpp    beatmania IIDX 9th style to EMPRESS (PC games)
+//   server_ldj.cpp     a later PC beatmania IIDX (model LDJ)
 //   server_gfdmv.cpp   GuitarFreaks and DrumMania V (Konami Python 2)
 //   server_gfdm.cpp    the System 573 GuitarFreaks and DrumMania
 //   server_rank.cpp, server_share.cpp   the rankings; one card for all
@@ -174,6 +175,8 @@ private:
     std::string answer_iidx_fdd(const Game &, const Call &call, const Request &r, const std::string &);
     // beatmania IIDX 9th style to DistorteD's player: the card's record as the game wrote it, a file a game
     std::string answer_iidx_userdata(const Game &, const Call &call, const Request &r, const std::string &);
+    // a later PC beatmania IIDX (model LDJ): its own modules, by their suffix (server_ldj.cpp)
+    std::string answer_ldj(const Game &, const Call &, const Request &r, const std::string &);
     // One card for all (docs/EAMUSE3.md): every chart's best clear mark over all the pop'n games
     // a card has played, by song (pop'n 12's word low byte: two bits a chart), and a game's own
     // player data with them put in

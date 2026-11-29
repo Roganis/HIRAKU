@@ -85,6 +85,8 @@ int main() {
         {tables::iidx_players, {"E11"}, "iidx-E11-players"},
         {tables::iidx_scores, {"I00"}, "iidx-I00-scores"},
         {tables::iidx_courses, {"FDD"}, "iidx-FDD-courses"},
+        {tables::iidx_rivals, {"LDJ"}, "iidx-LDJ-rivals"},
+        {tables::paseli_log, {"LDJ"}, "paseli-log-LDJ"},
         {tables::gfdmv_cards, {}, "gfdmv-cards"},
         {tables::gfdmv_gdid, {}, "gfdmv-gdid"},
         {tables::gfdmv, {"1234"}, "gfdmv-1234"},

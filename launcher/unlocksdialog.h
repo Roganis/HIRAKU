@@ -28,6 +28,7 @@ public:
     static QStringList macroArguments(const QString &game);
 private:
     void addMacros(class QVBoxLayout *v);
+    void addRivals(class QVBoxLayout *v, const QJsonObject &r);   // [[rivals]]: a player's rivals on the server
 
     QString save() const;          // the save Play uses with the mods on now (what the page shows)
     QStringList saves() const;     // every save of the game: the clean one and each set of mods'

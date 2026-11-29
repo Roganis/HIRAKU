@@ -20,6 +20,9 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 
+#include <array>
+#include <memory>
+
 #include "config.h"
 
 static QString gameFile(const QString &game, const QString &name) { return cfg::rootDir() + "/games/" + game + "/" + name; }
@@ -104,6 +107,91 @@ void UnlocksDialog::addMacros(QVBoxLayout *v) {
         }
     }
     v->addWidget(box);
+}
+
+// [[rivals]] (tools/unlock.py): a player chosen from the server's players of the game, and a tick box
+// for each other player in each style (SP, DP), at most `max` a style; Apply writes the player's lists
+void UnlocksDialog::addRivals(QVBoxLayout *v, const QJsonObject &r) {
+    auto *box = new QGroupBox(r["title"].toString());
+    auto *bv = new QVBoxLayout(box);
+    auto *how = new QLabel("<i>" + r["how"].toString().toHtmlEscaped() + "</i>");
+    how->setWordWrap(true);
+    bv->addWidget(how);
+    v->addWidget(box);
+    const QJsonObject state = r["state"].toObject();
+    const QJsonArray players = state["players"].toArray();
+    if (r["state"].isNull() || players.isEmpty()) {
+        auto *none = new QLabel(tr("No player yet: play a credit with a card first."));
+        none->setWordWrap(true);
+        bv->addWidget(none);
+        return;
+    }
+    const int most = r["max"].toInt(6);
+    auto *who = new QComboBox;
+    // a player as the game shows it: the ID (1000-0001) and the name
+    auto label = [this](const QJsonObject &p) {
+        const QString id = p["id"].toString();
+        // TR: %1 is a player's ID number on the server, %2 the player's name in the game
+        return tr("%1  %2").arg(id.size() == 8 ? id.left(4) + "-" + id.mid(4) : id, p["name"].toString());
+    };
+    for (const QJsonValue &pv : players) who->addItem(label(pv.toObject()), pv.toObject()["id"].toString());
+    auto *whoRow = new QHBoxLayout;
+    whoRow->addWidget(new QLabel(tr("Player:")));
+    whoRow->addWidget(who, 1);
+    bv->addLayout(whoRow);
+    auto *grid = new QHBoxLayout;
+    auto checks = std::make_shared<std::array<QList<QCheckBox *>, 2>>();
+    for (int style = 0; style < 2; style++) {
+        // TR: SP and DP are the game's own words for one player's side and both sides played by one player
+        auto *col = new QGroupBox(style ? tr("DP rivals (up to %1)").arg(most) : tr("SP rivals (up to %1)").arg(most));
+        auto *cv = new QVBoxLayout(col);
+        for (const QJsonValue &pv : players) {
+            const QJsonObject p = pv.toObject();
+            auto *c = new QCheckBox(label(p));
+            c->setProperty("rival", p["id"].toString());
+            cv->addWidget(c);
+            (*checks)[style] << c;
+            connect(c, &QCheckBox::toggled, this, [c, checks, style, most](bool on) {
+                int n = 0;
+                for (QCheckBox *x : (*checks)[style]) n += x->isChecked();
+                if (on && n > most) c->setChecked(false);   // (the game holds that many)
+            });
+        }
+        grid->addWidget(col);
+    }
+    bv->addLayout(grid);
+    // the boxes for the player chosen: its own hidden, its rivals ticked
+    auto show = [who, checks, state] {
+        const QString id = who->currentData().toString();
+        const QJsonObject mine = state["rivals"].toObject()[id].toObject();
+        for (int style = 0; style < 2; style++) {
+            const QJsonArray chosen = mine[style ? "dp" : "sp"].toArray();
+            for (QCheckBox *c : (*checks)[style]) {
+                c->setVisible(c->property("rival").toString() != id);
+                c->blockSignals(true);
+                c->setChecked(chosen.contains(c->property("rival").toString()));
+                c->blockSignals(false);
+            }
+        }
+    };
+    show();
+    connect(who, &QComboBox::currentIndexChanged, this, show);
+    auto *apply = new QPushButton(tr("Apply"));
+    apply->setEnabled(!m_running);
+    bv->addWidget(apply, 0, Qt::AlignRight);
+    const QString rid = r["id"].toString();
+    connect(apply, &QPushButton::clicked, this, [this, who, checks, rid] {
+        const QString id = who->currentData().toString();
+        QStringList lists[2];
+        for (int style = 0; style < 2; style++)
+            for (QCheckBox *c : (*checks)[style])
+                if (c->isChecked() && c->property("rival").toString() != id) lists[style] << c->property("rival").toString();
+        // (one server for all the saves: written once, through the save Play uses)
+        QString e;
+        run({rid + "=" + id + ":" + lists[0].join(",") + ":" + lists[1].join(",")}, &e, save());
+        if (!e.isEmpty()) QMessageBox::warning(this, m_title, e);
+        rebuild();
+    });
 }
 
 UnlocksDialog::UnlocksDialog(const QString &game, const QString &title, bool running, QWidget *parent)
@@ -278,14 +366,19 @@ void UnlocksDialog::rebuild() {
         };
         showText();
         connect(combo, &QComboBox::currentIndexChanged, this, showText);
-        auto *now = new QLabel(cur.isNull() ? tr("No save yet: start the game once (with its first-boot setup), quit, then come back.")
+        auto *now = new QLabel(cur.isNull() ? (u["kind"].toString() == "setting" ? tr("No server data yet: play a credit with a card first.")
+                                                                                 : tr("No save yet: start the game once (with its first-boot setup), quit, then come back."))
                                             // TR: %1 is the setting the save has now
                                             : tr("Now: <b>%1</b>").arg(combo->itemData(combo->findData(cur.toInt()), Qt::UserRole + 1).toString().toHtmlEscaped()));
         now->setWordWrap(true);
         bv->addWidget(now);
         bv->addWidget(combo);
         bv->addWidget(text);
-        auto *how = new QLabel("<i>" + u["how"].toString().toHtmlEscaped() + " " + tr("Apply writes what the game writes then.") + "</i>");
+        // (a setting of the server inside HIRAKU, kind "setting": read at each call, from the next card)
+        const bool server = u["kind"].toString() == "setting";
+        auto *how = new QLabel("<i>" + u["how"].toString().toHtmlEscaped() + " " +
+                               (server ? tr("Apply writes it to the server inside HIRAKU: it counts from the next card read.")
+                                       : tr("Apply writes what the game writes then.")) + "</i>");
         how->setWordWrap(true);
         bv->addWidget(how);
         auto *apply = new QPushButton(tr("Apply"));
@@ -322,6 +415,8 @@ void UnlocksDialog::rebuild() {
         }
         v->addWidget(box);
     }
+    for (const QJsonValue &rv : st["rivals"].toArray())   // a player's rivals, kept by the server inside HIRAKU
+        addRivals(v, rv.toObject());
     for (const QJsonValue &nv : st["notes"].toArray()) {
         QJsonObject n = nv.toObject();
         auto *box = new QGroupBox(n["title"].toString());

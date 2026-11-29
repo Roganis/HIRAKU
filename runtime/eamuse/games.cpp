@@ -97,6 +97,20 @@ const Setting COURSES_9 = {"courses", "Ranking courses", TEXT, 0, 0, "1 0 1 2 3 
                            "Seven numbers, space-separated: the ranking's number, then the six courses the attract mode's "
                            "internet ranking shows (0-11 each).",
                            &tables::iidx9_courses};
+// a later PC beatmania IIDX (model LDJ, server_ldj.cpp): what the launcher's unlocks set (games/iidx33/
+// unlocks.toml) and the pretend PASELI
+const Setting SONGS_LDJ = {"unlock_songs", "Every secret song open", NUMBER, 0, 1, "0",
+                           "1: pc get's secret flags all set for every player (the songs the game keeps locked until an "
+                           "event or a condition opens them); 0: the player's own, as the game saved them.",
+                           BY_GAME};
+const Setting CHARTS_LDJ = {"unlock_charts", "Every LEGGENDARIA chart open", NUMBER, 0, 1, "0",
+                            "1: pc get's leggendaria flags all set for every player; 0: the player's own, as the game saved them.",
+                            BY_GAME};
+const Setting PASELI_LDJ = {"paseli", "Pretend PASELI", NUMBER, 0, 1, "0",
+                            "1: the cabinets' PASELI on (pcbtracker's ecenable, the card's ecflag) and every card a pretend "
+                            "balance that never runs out: each payment is accepted and written to the data folder's "
+                            "paseli-log-LDJ; 0: no PASELI, coins only (as the game was before).",
+                            BY_GAME};
 // ee'MALL 1st Avenue (server_eemall.cpp): its songs locked until bought, and HIRAKU's rates (Konami's
 // prices and rates are lost: these are guesses)
 const Setting EEMALL_STATION = {"station", "Songs locked until bought", NUMBER, -1, 1, "-1",
@@ -232,8 +246,8 @@ const std::vector<Game> &games() {
         {"eemall", "ee'MALL 1st Avenue", "C33", Family::eemall, {&S::answer_eemall, shared, popn9},
          {EEMALL_STATION, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
         // the 64-bit PC beatmania IIDX (games/iidx33): its modules' prefix moves with each version
-        {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {later, shared, popn9},
-         {}, &IIDX_READERS, /*unlisted*/ true, "IIDX33"},
+        {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {&S::answer_ldj, later, shared, popn9},
+         {SONGS_LDJ, CHARTS_LDJ, PASELI_LDJ}, &IIDX_READERS, /*unlisted*/ true, "IIDX33"},
         // last: a model no row above names, answered as a later pop'n (its phase by the call's model: phase-Z99)
         {"", "a game the table doesn't name", "", Family::unknown, {later, shared, popn9}, {phase(-1)}},
     };

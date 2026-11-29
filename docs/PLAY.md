@@ -306,6 +306,7 @@ key of your own (**Settings > General > Game menu**).
 | Mambo a GoGo | Select left / right | the left / right conga | Start, or the centre conga |
 | Keyboardmania | the wheel, or the lowest C / D | the lowest black keys | Start |
 | ParaParaParadise | the Left / Right buttons | the outer sensor bars | Start |
+| ee'MALL station | the dial | B | A |
 
 A reader's 10-key works on any cabinet (**8**/**2** choose, **4**/**6** change shelf, **Enter**
 plays), and so do a keyboard's arrows and a plain gamepad. Escape brings the launcher back.

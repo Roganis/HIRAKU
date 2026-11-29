@@ -268,6 +268,7 @@ QColor badge(const QString &family, QColor fallback) {
     if (family == "drmn") return rainbow(4);
     if (family == "iidx") return g_look == Night ? QColor("#3a2e7a") : QColor("#2a1f5c");
     if (family == "bm3") return indigo;
+    if (family == "eemall") return QColor("#5b7fa6");
     return fallback;
 }
 

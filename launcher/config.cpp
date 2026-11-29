@@ -255,13 +255,14 @@ QString familyName(const QString &family) {
     // TR: %1 is the series' name, as written ("pop'n music"): a cabinet with two screens, of the PC games
     if (family == "pcpopnhc") return QCoreApplication::translate("cfg", "%1 (PC, two screens)").arg("pop'n music");
     if (family == "iidx") return "beatmania IIDX";
+    if (family == "eemall") return "ee'MALL";
     return family;
 }
 
 QList<QPair<QString, QStringList>> familySeries() {
     return {{"beatmania", {"djbm", "iidx", "bm3"}},
             {"pop'n music", {"djpopn", "popn", "pypopn", "pcpopn", "pcpopnhc", "djpstage"}},
-            {QCoreApplication::translate("cfg", "Other games"), {"ddr", "ddrsolo", "dmx", "drmn", "gtrf", "kbm", "mambo", "ppp"}}};
+            {QCoreApplication::translate("cfg", "Other games"), {"ddr", "ddrsolo", "dmx", "drmn", "gtrf", "kbm", "mambo", "ppp", "eemall"}}};
 }
 
 bool isBeatmania(const QString &family) { return family == "djbm" || family == "iidx" || family == "bm3"; }
@@ -326,7 +327,7 @@ QList<QPair<QString, QStringList>> controlsSeries() { return controlsSeries(beat
 
 QList<QPair<QString, QStringList>> controlsSeries(bool apart) {
     const QStringList bm = apart ? QStringList{"djbm", "iidx", "bm3"} : QStringList{"beatmania"};
-    return {{"", bm + QStringList{"popn", "djpstage", "ddr", "ddrsolo", "dmx", "drmn", "gtrf", "kbm", "mambo", "ppp"}}};
+    return {{"", bm + QStringList{"popn", "djpstage", "ddr", "ddrsolo", "dmx", "drmn", "gtrf", "kbm", "mambo", "ppp", "eemall"}}};
 }
 
 void ControlsEdits::setApart(bool on, const std::function<Bindings(const QString &)> &read) {

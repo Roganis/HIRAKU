@@ -271,6 +271,7 @@ Shelf shelf(const Game &g) {
         {"ParaParaParadise", {"ppp"}},
         {"Dance Maniax", {"dmx"}},
         {"Mambo a GoGo", {"mambo"}},
+        {"ee'MALL", {"eemall"}},   // (not a music game: Konami's e-AMUSEMENT shop station)
     };
     // the systems, by their first game's year
     static const QList<QPair<QString, QString>> systems = {
@@ -304,6 +305,7 @@ Look familyLook(const QString &family) {
            : family == "drmn" ? Look{QColor(0xc8, 0x3a, 0x2b), "DM"}
            : family == "gtrf" ? Look{QColor(0x2b, 0x8a, 0xc8), "GF"}
            : family == "iidx" ? Look{QColor(0x18, 0x18, 0x20), "IIDX"}
+           : family == "eemall" ? Look{QColor(0x4e, 0x6a, 0x84), "MALL"}
                               : Look{QColor(0x3a, 0x4c, 0xb8), "bm III"};
 }
 }  // namespace

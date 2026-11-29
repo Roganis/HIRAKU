@@ -378,6 +378,7 @@ A cabinet has no keyboard to press Escape on and no mouse for the launcher. So a
 | Mambo a GoGo | Select left / right | the left / right conga | Start, or the centre conga |
 | Keyboardmania | the wheel, or the lowest C / D | the lowest black keys | Start |
 | ParaParaParadise | the Left / Right buttons | the outer sensor bars | Start |
+| ee'MALL station | the dial | B | A |
 
 A reader's 10-key drives it on any cabinet: **8** and **2** choose, **4** and **6** change shelf, **Enter** (the readers' **00**) plays. So do a keyboard's arrows and Enter, where the cabinet's own controls don't use them. A control held keeps moving. The lamps of the controls that do something are lit, the ones that play blink, and an IIDX cabinet's ticker shows the game's name. Escape closes the menu and brings the launcher's window back.
 

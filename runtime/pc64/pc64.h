@@ -35,6 +35,9 @@ void pc64_display_install(HMODULE game);   // display.c: two screens on one adap
 void pc64_afp_names_install(void);         // display.c: the layouts' picture search with its answers kept (a 64-bit PC IIDX)
 void pc64_board_install(HMODULE game);     // board.c: the BI3A board, the AMI2000 reader, the license key
 void pc64_board_iidx_install(HMODULE game); // board_iidx.c: a 64-bit PC IIDX's BI2X TDJ board at its imports
+void pc64_board_lamps(uint32_t lamps, uint32_t led);   // board_iidx.c: the key lamps (bits 0-13) and starts/VEFX/Effect (led bits 0-3) as a whole
+void pc64_acio_install(HMODULE game);       // acio.c: the older cabinet's card readers and 10-keys (libacio) at the game's imports
+void pc64_bi2a_install(HMODULE game);       // bi2a.c: the older cabinet's serial board (BIO2, BI2A firmware) at the game's imports
 void pc64_clock_install(HMODULE game);       // clock.c: a 64-bit PC IIDX's clock record, first-boot TEST
 unsigned pc64_clock_test_held(void);         // clock.c: TEST reported held on a first boot (the board reads it)
 void pc64_clock_poll(void);                  // clock.c: the clock-set once on a new backup (the board's poll calls it)

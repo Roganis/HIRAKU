@@ -1,0 +1,48 @@
+name = "The older cabinet's mode"
+version = "0.1"
+game = "iidx33"
+author = "HIRAKU"
+description = "Runs the game in the older cabinet's mode: one screen, no touch panel, the PIN typed on the card readers' 10-keys. At 120 Hz, judge windows kept in 60ths of a second."
+
+# The cabinet's mode, set once as the game starts (the default the cabinet's model file can
+# change): the newer cabinet's (3) -> the older cabinet's (2)
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa59e24
+original = "41c70603 000000"   # mov dword [r14], 3
+replace  = "41c70602 000000"   # mov dword [r14], 2
+
+# The modes' table {mode: (screens, Hz)}: the 60 Hz modes (1 and 2) at 120 Hz
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa59b61
+original = "c745db3c 000000"   # mode 1: 60
+replace  = "c745db78 000000"   # 120
+
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa59b7e
+original = "c745db3c 000000"   # mode 2: 60
+replace  = "c745db78 000000"   # 120
+
+# The game's frames-a-second getter: no fixed 60 in mode 2 (the table's rate, as in the newer mode)
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa59d6e
+original = "83780802 b83c0000 007403"   # cmp [cfg+8], 2; mov eax, 60; je +3
+replace  = "83780802 b83c0000 009090"   # ... nop nop
+
+# The judge windows (in frames) to milliseconds: always in 60ths of a second, as the newer mode
+# does (not by the measured rate)
+[[patch]]
+module = "bm2dx.dll"
+address = 0x81fdb8
+original = "83780802 660f6ef1 0f5bf6 7513"   # cmp [cfg+8], 2; ...; jne
+replace  = "83780802 660f6ef1 0f5bf6 eb13"   # ... jmp
+
+# The game's sound level in this mode (docs/MODS.md "The game's sound level"), in place of the
+# game.toml's +14 dB: this mode's mix is 15.0 dB louder than the standard mode's (2026-12-04, the
+# core's sound, the same attract music and the same demonstration song in both: -22.0 against
+# -36.9 LUFS and -28.7 against -43.7 LUFS), so 14 - 15 = -1
+[sound]
+level_db = -1

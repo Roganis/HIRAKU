@@ -276,9 +276,10 @@ static void ICCA_EndGetCardId_(void *self) {
 // reads it NOT from the ICCA DEVSTATUS but via libacio.dll's ac_io_icca_get_status (IAT
 // 0x180c92478): key dword at out+0x10 — byte 0 the key event (bit 7 new key, bits 6-4 count,
 // bits 3-0 pad position), bytes 2-3 the held mask (position n <-> bit (n+8)&0xf); pad position n
-// is key table 0x180daa490[n] = digits 0-9, 00 (0xa), correction (0xb). This cabinet model has no
-// 10-key unit on its readers (its PIN pad is the second screen's touch pad), and the game never
-// called the import in our runs, so no stand-in code for it stays here.
+// is key table 0x180daa490[n] = digits 0-9, 00 (0xa), correction (0xb). The newer cabinet has no
+// 10-key unit on its readers (its PIN pad is the second screen's touch pad) and never calls the
+// import; the older cabinet's mode reads its readers and their 10-keys through libacio alone
+// (acio.c answers it there).
 
 // --- the lamps and outputs. The keys, starts, VEFX and Effect go onto the link's lamp words (the
 // family's lamp names, shell/cabinet.cpp make_iidx_lamps: key lamps in lamps bits 0-13, player 1
@@ -295,6 +296,12 @@ static void lamp_set(uint32_t *mirror, uint32_t bit, int on, int is_led, const c
         pc64_log("lamp: %s %s (lamps %08lx, led %02x)", what, on ? "on" : "off",
                  (unsigned long)g_lamps, (unsigned)(g_led & 0xff));
     }
+}
+// all of them at once (bi2a.c: the older cabinet's board is sent every lamp in each packet)
+void pc64_board_lamps(uint32_t lamps, uint32_t led) {
+    for (int b = 0; b < 14; b++) lamp_set(&g_lamps, 1u << b, (lamps >> b) & 1, 0, "key lamp");
+    static const char *const names[4] = {"1P start lamp", "2P start lamp", "VEFX lamp", "Effect lamp"};
+    for (int b = 0; b < 4; b++) lamp_set(&g_led, 1u << b, (led >> b) & 1, 1, names[b]);
 }
 static void SetPlayerButtonLamp_(void *s, uint32_t player, uint32_t key, uint8_t on) {
     (void)s;
@@ -374,6 +381,8 @@ void pc64_board_iidx_install(HMODULE game) {
     HOOKT("libaio.dll", "aioNodeCtl_Destroy", NCDestroy_, &r_NCDestroy);
     HOOKT("libaio.dll", "aioNodeCtl_UpdateDevicesStatus", NCUpdateDevicesStatus_, &r_NCUpdate);
     HOOK("libaio.dll", "?UpdateDevicesStatus@AIO_NCTL@@SAXXZ", NCtlUpdateDevicesStatus_);
+    pc64_bi2a_install(game);   // the older cabinet's serial board, if the game asks for it (bi2a.c)
+    pc64_acio_install(game);   // ... and its card readers with their 10-keys (acio.c)
     pc64_log("a 64-bit PC IIDX's board: the IOB2 BI2X TDJ imports answered (HIRAKU's controls in the status, lamps on the link for the keys, starts, VEFX, Effect)%s",
              g_slot_log ? " [slot log on]" : "");
 }

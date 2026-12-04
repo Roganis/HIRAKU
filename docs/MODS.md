@@ -1551,6 +1551,33 @@ patches' words only (no unpacker spreading them, pop'n 13 and 14 included). The 
 smooth-notes in all six (no patch left out). Not checked: a cabinet, a window, 5-button play, the
 modes besides NORMAL/CHALLENGE (BATTLE, EXPERT, NET TAISEN), a long song as an extra stage's song.
 
+## The 64-bit PC beatmania IIDX's older cabinet (`games/iidx33/mods/older-cabinet`)
+
+The game picks its cabinet's mode once as it starts (0xa59d90): the newer cabinet's (two screens, a
+touch panel, its I/O board through libaio, 120 Hz) unless the cabinet's model file says otherwise,
+and this data's table has the newer cabinet's two models only. The older cabinet's mode is still in
+the program: one screen, no touch panel, its board a BIO2 running BI2A firmware on a serial port
+(the game drives it itself: docs/BIO2-BI2A.md), the e-AMUSEMENT readers with their 10-keys through
+libacio (the PIN typed on the reader's keys), and 60 Hz. The mod's five patches: the default mode 3 ->
+2 (0xa59e24); the modes' table's 60 Hz for modes 1 and 2 -> 120 (0xa59b61, 0xa59b7e); the game's
+frames-a-second getter no longer a fixed 60 in mode 2 (0xa59d6e); and the judge windows, counted
+in frames, turned into milliseconds by 60ths of a second as the newer mode does, not by the
+measured rate (0x81fdb8). Each patch has its bytes before, so another program version is refused.
+
+HIRAKU answers that cabinet's hardware for any 64-bit PC IIDX that asks for it (`runtime/pc64`):
+`bi2a.c` is the BIO2 behind the serial port the game looks for (its Ports device, the port, the
+ACIO packets: HIRAKU's keys, turntables, buttons, coins and sliders in, the lamps out), and
+`acio.c` the two readers and their 10-keys (the cards held to them, the keypad controls of both
+players; Keypad Clear is the reader's correction key). Without the mod the game asks for neither and
+runs as before. Only 120 Hz is offered: HIRAKU's pacing and its answer to the game's monitor check
+are made for 120. Checked in the rig: the boot past the check (120 stored), a credit without a card
+to a song's result (the chart on the 120 Hz grid, the song ending at the same game frame as in the
+newer mode), no touch and no second screen used. Not checked on a cabinet with a real BIO2.
+
+The mode's mix is louder: the same attract music and demonstration song measured 15.0 dB louder
+than in the standard mode (the core's sound), so the mod's `[sound] level_db = -1` takes the place
+of the game's +14 dB while it's on (above, "The game's sound level").
+
 ## How the layers work
 
 - **Patches:** every frame, before the game's frame runs, each patch looks at its address: with

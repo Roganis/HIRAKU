@@ -23,6 +23,9 @@ class Font;
 namespace hk::screens {
 struct Screen;
 }
+namespace hk::gamewords {
+struct Word;
+}
 
 namespace hk::modscript {
 
@@ -106,6 +109,8 @@ void set_areas(const std::vector<Area> &areas);
 // name given as w.screen / g.screen and hk.screen(), and w.areas those of the screen now. None: no
 // screen known, the areas without one given
 void set_screens(const std::vector<hk::screens::Screen> &screens);
+// The words the game's game.toml shows its mods ([[word]], shell/gamewords.h), for hk.word(name)
+void set_words(const std::vector<hk::gamewords::Word> &words);
 const std::string &screen();   // the screen now ("" none known)
 
 // ---- Messages (host/messages.h) --------------------------------------------------------------

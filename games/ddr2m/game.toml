@@ -45,6 +45,19 @@ address = 0x800f5bdc
 size = 2
 value = 8
 
+# The words the game shows its mods (docs/MODS.md, "Words a game shows its mods"): the number of
+# the song under the music select's cursor, which stays the song's through its play (checked with
+# the select moved two songs on and the song played, and over a whole play; 255 between)
+[[word]]
+name = "song"
+address = 0x8011bc0e
+size = 2
+
+[[word]]
+name = "cursor_song"
+address = 0x8011bc0e
+size = 2
+
 # Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the right side
 # beside the dancer (player 2's arrows when two play)
 [[overlay_area]]

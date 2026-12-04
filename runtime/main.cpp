@@ -50,6 +50,7 @@ extern char **environ;   // (the run's test switches, for its log: shell/switche
 #include "shell/smoothgate.h"
 #include "shell/overlayarea.h"
 #include "shell/screens.h"
+#include "shell/gamewords.h"
 #include "menu/font.h"
 #include "shell/sys.h"
 #include "shell/switches.h"
@@ -542,6 +543,7 @@ int main(int argc, char **argv) {
     mods::offer("actions");
     mods::offer("draw");   // (scripts' drawing: over the window's picture, host/modscript.h)
     mods::offer("fonts");  // (... its text in any language: the launcher's fonts, :font_text)
+    mods::offer("volume"); // (... the game's output level: the window's volume stage, shell/mixlevel.h)
 #endif
     if (mod_api) {
         printf("%s", mods::api_text(opt.root, game).c_str());
@@ -646,6 +648,19 @@ int main(int argc, char **argv) {
         screens::declared() = declared;
         if (!given.empty() || !declared.empty())
             fprintf(stderr, "mods: the game's overlay areas: %zu, its screens: %zu (games/%s/game.toml)\n", given.size(), declared.size(), game.c_str());
+        // ... and the words it shows its mods ([[word]]: "song"..., shell/gamewords.h)
+        std::vector<gamewords::Word> words;
+        if (!gamewords::parse(text, words, why)) {
+            fprintf(stderr, "games/%s/%s (no words for the mods)\n", game.c_str(), why.c_str());
+            words.clear();
+        }
+        modscript::set_words(words);
+        gamewords::declared() = words;
+        if (!words.empty()) {
+            std::string names;
+            for (const gamewords::Word &w : words) names += (names.empty() ? "" : ", ") + w.name;
+            fprintf(stderr, "mods: the game's words for the mods: %s (games/%s/game.toml)\n", names.c_str(), game.c_str());
+        }
     }
 #ifdef HK_WITH_SDL
     // before the machine's threads start: they inherit it

@@ -33,6 +33,7 @@
 
 #include "../shell/core.h"
 #include "../shell/smoothgate.h"
+#include "../shell/mixlevel.h"
 #include "../shell/sys.h"
 #include "../lang/lang.h"
 #include "macro.h"
@@ -543,6 +544,85 @@ double g_volume_db = 0, g_level_db = 0;
 std::vector<float> g_out;   // audio_push's samples after the DC blocker and the volume
 double g_dc_x[2], g_dc_y[2];
 void volume_again() { g_volume = (float)std::pow(10.0, (g_volume_db + g_level_db) / 20.0); }
+
+// The mods' adjustment (shell/mixlevel.h: hk.volume), its gain ramped linearly over kRampMs from
+// where it is to a new one, a stereo frame at a time, so that a change never clicks
+mixlevel::Ramp g_mod_ramp;
+
+// HK_WINDOW_WAV=FILE (a test switch): the sound as it goes to the device, after the volumes and the
+// clamp, into a WAV file (32-bit float, stereo, the core's rate): what the player hears, for
+// measuring a mod's volume (--wav has the core's own sound, before the window). HK_WINDOW_WAV_IN=FILE:
+// the same sound before the volumes (after the DC blocker), sample for sample with it: a game whose
+// sound isn't the same from run to run (the PC games) is measured against itself
+struct WindowWav {
+    const char *env;
+    FILE *f = nullptr;
+    uint64_t bytes = 0;
+    bool asked = false;
+};
+WindowWav g_window_wav{"HK_WINDOW_WAV"}, g_window_wav_in{"HK_WINDOW_WAV_IN"};
+std::vector<float> g_wav_in;   // volume_block's samples before the volumes, for HK_WINDOW_WAV_IN
+void window_wav(WindowWav &g, const float *lr, int frames) {
+    if (!g.asked) {
+        g.asked = true;
+        if (const char *e = getenv(g.env); e && *e) {
+            g.f = fopen(e, "wb");
+            if (g.f) fprintf(stderr, "window: the sound %s the volumes also into %s (%s)\n", &g == &g_window_wav ? "after" : "before", e, g.env);
+        }
+    }
+    FILE *&g_window_wav_f = g.f;
+    uint64_t &g_window_wav_bytes = g.bytes;
+    if (!g_window_wav_f || frames <= 0) return;
+    auto u32 = [](uint8_t *p, uint32_t v) { for (int k = 0; k < 4; k++) p[k] = (uint8_t)(v >> (8 * k)); };
+    auto u16 = [](uint8_t *p, uint16_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8); };
+    g_window_wav_bytes += (uint64_t)frames * 8;
+    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 3, 0, 2, 0};
+    u32(h + 4, (uint32_t)std::min<uint64_t>(36 + g_window_wav_bytes, 0xffffffffu));
+    u32(h + 24, (uint32_t)g_rate);
+    u32(h + 28, (uint32_t)g_rate * 8);
+    u16(h + 32, 8);
+    u16(h + 34, 32);
+    memcpy(h + 36, "data", 4);
+    u32(h + 40, (uint32_t)std::min<uint64_t>(g_window_wav_bytes, 0xffffffffu));
+    fseek(g_window_wav_f, 0, SEEK_SET);
+    fwrite(h, 1, sizeof h, g_window_wav_f);
+    fseek(g_window_wav_f, 0, SEEK_END);
+    fwrite(lr, 4, 2 * (size_t)frames, g_window_wav_f);
+}
+
+// The DC blocker, the volumes and the clamp, a block (audio_push's and the direct path's): `in` to
+// `out`; the game's mix measured before them where a script reads it (shell/mixlevel.h)
+void volume_block(const float *in, float *out, int frames, double *dc_x, double *dc_y) {
+    const double r = 1.0 - 6.283185307179586 * 5.0 / g_rate;
+    g_mod_ramp.to(mixlevel::adjust(), g_rate);
+    const bool meter = mixlevel::g_metering.load(std::memory_order_relaxed);
+    const bool wav_in = g_window_wav_in.f || !g_window_wav_in.asked;
+    if (wav_in) g_wav_in.resize(2 * (size_t)frames);
+    mixlevel::Measure m;
+    float gain = g_volume * g_mod_ramp.gain;
+    for (int i = 0; i < 2 * frames; i++) {
+        const int c = i & 1;
+        if (!c) gain = g_volume * g_mod_ramp.next();
+        const double y = in[i] - dc_x[c] + r * dc_y[c];
+        dc_x[c] = in[i];
+        dc_y[c] = y;
+        const float v = (float)y * gain;
+        out[i] = std::clamp(v, -1.0f, 1.0f);
+        if (wav_in) g_wav_in[(size_t)i] = (float)y;
+        if (meter) {
+            const double a = std::fabs(y);
+            m.peak = std::max(m.peak, a);
+            m.sum_squares += y * y;
+            m.clipped += v > 1.0f || v < -1.0f;
+        }
+    }
+    if (meter) {
+        m.samples = 2 * (uint64_t)frames;
+        mixlevel::add(m);
+    }
+    window_wav(g_window_wav, out, frames);
+    if (wav_in) window_wav(g_window_wav_in, g_wav_in.data(), frames);
+}
 }
 void window_set_volume(double db) { g_volume_db = db, volume_again(); }
 void window_set_level(double db) { g_level_db = db, volume_again(); }
@@ -2307,15 +2387,8 @@ void audio_direct(const float *lr, int frames, double ring_ms) {
     }
     g_dir.low = g_dir.low < 0 ? q : std::min(g_dir.low, q);
     {   // DC blocker and volume, as audio_push's
-        const double r = 1.0 - 6.283185307179586 * 5.0 / g_rate;
         g_dir.out.resize(2 * (size_t)frames);
-        for (int i = 0; i < 2 * frames; i++) {
-            const int c = i & 1;
-            const double y = lr[i] - g_dir.dc_x[c] + r * g_dir.dc_y[c];
-            g_dir.dc_x[c] = lr[i];
-            g_dir.dc_y[c] = y;
-            g_dir.out[i] = std::clamp((float)y * g_volume, -1.0f, 1.0f);
-        }
+        volume_block(lr, g_dir.out.data(), frames, g_dir.dc_x, g_dir.dc_y);
     }
     SDL_PutAudioStreamData(g_audio, g_dir.out.data(), frames * 8);
     if (g_log_stalls) {
@@ -2382,16 +2455,9 @@ void audio_push(const float *lr, int frames) {
         g_last_push_end = 0;   // (the chunks' gaps are the main path's)
         return;
     }
-    {   // DC blocker, 1-pole high-pass at 5 Hz (y = x - x1 + R y1), then the volume, held to full scale
-        const double r = 1.0 - 6.283185307179586 * 5.0 / g_rate;
+    {   // DC blocker, 1-pole high-pass at 5 Hz (y = x - x1 + R y1), then the volumes, held to full scale
         g_out.resize(2 * (size_t)frames);
-        for (int i = 0; i < 2 * frames; i++) {
-            const int c = i & 1;
-            const double y = lr[i] - g_dc_x[c] + r * g_dc_y[c];
-            g_dc_x[c] = lr[i];
-            g_dc_y[c] = y;
-            g_out[i] = std::clamp((float)y * g_volume, -1.0f, 1.0f);
-        }
+        volume_block(lr, g_out.data(), frames, g_dc_x, g_dc_y);
         lr = g_out.data();
     }
     if (g_pending.empty() && frames >= 64) { push_chunk(lr, frames); return; }

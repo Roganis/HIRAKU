@@ -139,6 +139,9 @@ std::vector<std::string> capabilities();
 void offer(const std::string &capability);
 bool asked(const std::string &capability);   // a loaded mod's requires lists it
 const std::string &game();                   // the game the mods were loaded for (load()'s)
+// A mod's own folder of the player's files, beside its settings: <user data>/mod-settings/<game>/<folder>
+// (a mod for every game's: .../all/<folder>); "" before load()
+std::string data_dir(const std::string &folder);
 // --mod-api's text: the version, the capabilities, the registers, the byte order, the program
 std::string api_text(const std::string &root, const std::string &game);
 // --mod-setting NAME=VALUE (or MOD/NAME=VALUE, MOD the mod's folder's name): this run's value,

@@ -1,0 +1,26 @@
+# Song volume: each song played at its own level, from a table of song numbers and dB that a modder
+# or player fills in (a game's songs can differ by several dB), and a measuring mode to make one. A
+# mod for every game; the game must show its song's number ([[word]] "song" in its game.toml).
+# Docs: docs/MODS.md ("Song volume").
+name = "Song volume"
+version = "0.1"
+game = "*"
+author = "HIRAKU"
+description = "Plays each song at the level its table gives (song number and dB, a file per game), during the song and, where the game shows it, on the music select for the song under the cursor; the game's own sound is left as it is everywhere else. A measuring mode writes each song's peak and mean level to the run's log, for making a table. Needs a game that shows its song's number to mods (docs/MODS.md, \"Song volume\")."
+api = 1
+requires = ["script", "settings", "choose", "volume", "files"]
+script = "mod.lua"
+
+[[setting]]
+name = "on_select"
+label = "On the music select too"
+min = 0
+max = 1
+default = 1
+
+[[setting]]
+name = "measure"
+label = "Measure each song (to the log)"
+min = 0
+max = 1
+default = 0

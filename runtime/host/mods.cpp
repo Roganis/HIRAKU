@@ -1921,6 +1921,7 @@ std::vector<std::string> capabilities() {
     c.push_back("input");
     c.push_back("choose");     // ... files and patches chosen by a setting (`when`, [[files]], `choices`)
     c.push_back("messages");   // ... a message source read for the mod's script ([[messages]], host/messages.h)
+    c.push_back("files");      // ... a script's text files (hk.file: its own folder's, the player's beside its settings)
     if (core().mod_memory()) c.push_back("memory");   // ... and the machine's memory, where it's its own
     for (const std::string &o : g_offered)
         if (std::find(c.begin(), c.end(), o) == c.end()) {
@@ -1933,6 +1934,11 @@ std::vector<std::string> capabilities() {
 bool asked(const std::string &capability) { return g_asked.count(capability) > 0; }
 
 const std::string &game() { return g_game; }
+
+std::string data_dir(const std::string &folder) {
+    if (g_settings_dir.empty() || folder.empty()) return {};
+    return settings_dir_of(folder) + "/" + folder;
+}
 
 void offer(const std::string &capability) {
     if (std::find(g_offered.begin(), g_offered.end(), capability) == g_offered.end()) g_offered.push_back(capability);

@@ -737,6 +737,11 @@ add_test(NAME mods_pc_hooks COMMAND test_mod_pchooks ${CMAKE_CURRENT_BINARY_DIR}
 add_executable(test_mod_messages mods/test_mod_messages.cpp)
 target_link_libraries(test_mod_messages PRIVATE hiraku_shell)
 add_test(NAME mods_messages COMMAND test_mod_messages ${CMAKE_CURRENT_BINARY_DIR}/mod-messages-test ${CMAKE_SOURCE_DIR}/games/all/mods/twitch-chat)
+# the game's volume for mods (shell/mixlevel.h: hk.volume, hk.level), the words a game shows them
+# (shell/gamewords.h), hk.file, and the song-volume mod (docs/MODS.md)
+add_executable(test_mod_volume mods/test_mod_volume.cpp)
+target_link_libraries(test_mod_volume PRIVATE hiraku_shell)
+add_test(NAME mods_volume COMMAND test_mod_volume ${CMAKE_CURRENT_BINARY_DIR}/mod-volume-test ${CMAKE_SOURCE_DIR}/games/all/mods/song-volume)
 add_executable(test_mod_script mods/test_mod_script.cpp)
 target_link_libraries(test_mod_script PRIVATE hiraku_shell)
 add_test(NAME mods_script COMMAND test_mod_script ${CMAKE_CURRENT_BINARY_DIR}/mod-script-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-script)

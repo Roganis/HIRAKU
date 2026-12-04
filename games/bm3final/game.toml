@@ -58,3 +58,18 @@ value = 4
 name = "mode"
 address = 0x8013a82c
 value = 7
+
+# The words the game shows its mods (docs/MODS.md, "Words a game shows its mods"): the sound
+# select's cursor as its place in the list (0 the practice stage, 1 the song under it, and on), which
+# stays the song's through its play: a place in the list as the kobako mode shows it, not an index
+# of the game's music table (none was found that holds through the select and the song). Checked
+# with the cursor moved one, two and three places and the songs played; the other modes not checked
+[[word]]
+name = "song"
+address = 0x80627078
+max = 255   # (for a moment as the song is chosen it holds an address: none then)
+
+[[word]]
+name = "cursor_song"
+address = 0x80627078
+max = 255

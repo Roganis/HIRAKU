@@ -21,6 +21,8 @@
 #include "host/mods.h"
 #include "menu/font.h"
 #include "shell/screens.h"
+#include "shell/gamewords.h"
+#include "shell/mixlevel.h"
 #include "shell/core.h"
 
 // (Lua compiled as C++: cmake/lua.cmake)
@@ -54,6 +56,10 @@ struct Script {
     lua_State *L = nullptr;
     bool alive = true;
     bool memory = false;           // requires "memory": hk.read*/write*
+    bool volume = false;           // requires "volume": hk.volume, hk.level
+    bool files = false;            // requires "files": hk.file
+    double volume_db = 0;          // hk.volume's: this script's adjustment (0 once it's stopped)
+    std::string dir;               // the mod's folder (hk.file)
     bool big = false;              // core().mem()'s byte order
     std::unordered_map<std::string, int> regs;   // the core's registers by name (a hook's call)
     int on_frame = 0, on_input = 0, draw_game = 0, draw_window = 0, on_message = 0;   // references, 0 none
@@ -211,9 +217,20 @@ void close_state(Script &s) {
     s.L = nullptr;
 }
 
+// the scripts' adjustments summed, for the window's volume stage (shell/mixlevel.h); a stopped
+// script's counts no more
+void volume_again() {
+    double sum = 0;
+    for (const Script &x : g_scripts)
+        if (x.alive) sum += x.volume_db;
+    mixlevel::set_adjust(sum);
+}
+
 void stop(Script &s, const std::string &why) {
     if (!s.alive) return;
+    s.volume_db = 0;
     s.alive = false;
+    volume_again();
     s.stopped = why + " (in " + s.in + ")";
     fprintf(stderr, "mods: %s: its script is stopped, the game goes on: %s\n", s.mod.c_str(), s.stopped.c_str());
     if (g_notice) g_notice({s.mod, "Its script stopped: see the log"});
@@ -435,6 +452,96 @@ int l_has(lua_State *L) {
     lua_pushboolean(L, std::find(have.begin(), have.end(), name) != have.end());
     return 1;
 }
+// ---- the game's volume, its words, the mod's files ----------------------------------------------
+
+// hk.volume(db): this mod's adjustment of the game's output level, in dB (-24..+6; summed with the
+// other mods'), ramped by the window; its adjustment back (hk.volume() without one: as it is)
+int l_volume(lua_State *L) {
+    Script &s = live(L);
+    if (!s.volume) return luaL_error(L, "hk.volume: the mod's requires doesn't list \"volume\"");
+    if (!lua_isnoneornil(L, 1)) {
+        const lua_Number db = luaL_checknumber(L, 1);
+        luaL_argcheck(L, std::isfinite(db), 1, "a number of dB");
+        s.volume_db = std::clamp<double>(db, mixlevel::kMin, mixlevel::kMax);
+        volume_again();
+    }
+    lua_pushnumber(L, s.volume_db);
+    return 1;
+}
+// hk.level(): the game's own mix since the last call, before any volume: its peak and its mean
+// level (RMS) in dBFS, the seconds it covers, and the samples the clamp held at full scale after the
+// volumes; nil the first time (the measuring starts then) and when nothing came
+int l_level(lua_State *L) {
+    Script &s = live(L);
+    if (!s.volume) return luaL_error(L, "hk.level: the mod's requires doesn't list \"volume\"");
+    if (!mixlevel::g_metering.exchange(true)) {
+        mixlevel::take();
+        lua_pushnil(L);
+        return 1;
+    }
+    const mixlevel::Measure m = mixlevel::take();
+    if (!m.samples) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto db = [](double v) { return v > 0 ? 20.0 * std::log10(v) : -200.0; };
+    lua_pushnumber(L, db(m.peak));
+    lua_pushnumber(L, db(std::sqrt(m.sum_squares / (double)m.samples)));
+    lua_pushnumber(L, (double)m.samples / 2.0 / std::max(1, core().audio_rate()));
+    lua_pushinteger(L, (lua_Integer)m.clipped);
+    return 4;
+}
+// hk.word(name): a word the game's game.toml shows its mods ([[word]]: "song", "cursor_song"...),
+// now; nil when the game has none of that name or it can't be read now
+std::vector<gamewords::Word> g_words;
+int l_word(lua_State *L) {
+    live(L);
+    const char *name = luaL_checkstring(L, 1);
+    for (const gamewords::Word &w : g_words) {
+        if (w.name != name) continue;
+        const uint8_t *m = core().mem(w.address, (uint32_t)w.size);
+        if (!m) break;
+        const bool big = core().mod_big_endian();
+        uint32_t v = 0;
+        for (int i = 0; i < w.size; i++) v |= (uint32_t)m[i] << (8 * (big ? w.size - 1 - i : i));
+        v &= w.mask;
+        if (v > w.max) break;   // (something else for a moment: none)
+        lua_pushinteger(L, (lua_Integer)v);
+        return 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+// hk.file(name): a text file of the mod's: the player's (mods::data_dir: beside its settings), else
+// the mod's own folder's; nil when neither has it, or it isn't text. A plain name (letters, digits,
+// _ - and .), 256 KB at most
+constexpr size_t kFileMost = 256u << 10;
+int l_file(lua_State *L) {
+    Script &s = live(L);
+    if (!s.files) return luaL_error(L, "hk.file: the mod's requires doesn't list \"files\"");
+    const std::string name = luaL_checkstring(L, 1);
+    bool ok = !name.empty() && name.size() <= 64 && name[0] != '.' && name.find("..") == std::string::npos;
+    for (char c : name) ok &= std::isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.';
+    if (!ok) return luaL_error(L, "hk.file: '%s' isn't a plain file name (letters, digits, _ - and .)", name.c_str());
+    for (const std::string &dir : {mods::data_dir(s.folder), s.dir}) {
+        if (dir.empty()) continue;
+        const std::string path = dir + "/" + name;
+        std::ifstream f(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
+        if (!f) continue;
+        std::string text(kFileMost + 1, '\0');
+        f.read(text.data(), (std::streamsize)text.size());
+        text.resize((size_t)f.gcount());
+        if (text.size() > kFileMost || text.find('\0') != std::string::npos) {
+            fprintf(stderr, "mods: %s: hk.file: %s is over %zu KB or not text: not read\n", s.mod.c_str(), path.c_str(), kFileMost >> 10);
+            break;
+        }
+        lua_pushlstring(L, text.data(), text.size());
+        return 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
 // hk.screen(): the game's screen now (its game.toml's [[screen]]s), nil when none is known
 int l_screen(lua_State *L) {
     live(L);
@@ -925,6 +1032,7 @@ int open(lua_State *L) {
                            {"write16", l_write16}, {"write32", l_write32}, {"setting", l_setting},     {"set_setting", l_set_setting},
                            {"counter", l_counter}, {"frame", l_frame},     {"time", l_time},           {"log", l_log},
                            {"notice", l_notice},   {"rgb", l_rgb},         {"has", l_has},             {"screen", l_screen},
+                           {"volume", l_volume},   {"level", l_level},     {"word", l_word},           {"file", l_file},
                            {nullptr, nullptr}};
     luaL_setfuncs(L, hk, 0);
     lua_pushinteger(L, mods::API);
@@ -1014,6 +1122,12 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
     }
     auto has = [&](const char *c) { return std::find(needs.begin(), needs.end(), c) != needs.end(); };
     s.memory = has("memory");
+    s.volume = has("volume");
+    s.files = has("files");
+    {
+        const size_t slash = file.find_last_of("/\\");
+        s.dir = slash == std::string::npos ? "." : file.substr(0, slash);
+    }
     for (int k = 0; k < NKIND; k++) s.kinds[k].name = KIND_NAMES[k];
     s.big = core().mod_big_endian();
     const std::vector<std::string> regs = core().mod_registers();
@@ -1437,8 +1551,12 @@ std::vector<std::string> stopped() {
     return out;
 }
 
+void set_words(const std::vector<gamewords::Word> &words) { g_words = words; }
+
 void clear() {
     g_scripts.clear();   // (each closes its state)
+    mixlevel::set_adjust(0);   // (the mods' volume: none)
+    mixlevel::g_metering = false;
     g_game.clear();
     g_window.clear();
     g_texts.clear();

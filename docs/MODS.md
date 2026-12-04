@@ -551,6 +551,10 @@ ones; a colour is `0xRRGGBB` (opaque), `0xAARRGGBB`, or `hk.rgb(r, g, b [, a])`,
 | `hk.notice(text)` | a line on the window for three seconds, under the mod's name (and the log) |
 | `hk.rgb(r, g, b [, a])` | a colour |
 | `hk.api` | the mod API's version, 1 |
+| `hk.volume([db])` | (requires `volume`) this mod's adjustment of the game's output level, -24 to +6 dB, summed with the other mods' (below, "The game's volume"); the adjustment back |
+| `hk.level()` | (requires `volume`) the game's own mix since the last call, before any volume: its peak and mean level in dBFS, the seconds it covers, the samples held at full scale after the volumes; nil the first time and when nothing came |
+| `hk.word(name)` | a word the game shows its mods (its game.toml's `[[word]]`s: "song", "cursor_song"...), now; nil where the game has none of that name |
+| `hk.file(name)` | (requires `files`) a text file of the mod's: the player's, beside its settings, else the mod's own folder's (below, "A mod's files"); nil when neither has it |
 | `hk.game` | the game's id ("iidx16"): a mod for every game tells them apart by it |
 | `hk.screen()` | the screen the game is on (its game.toml's `[[screen]]`s: below, "Which screen the game is on"), nil when none is known |
 | `hk.has(name)` | true where this core and build have that capability (`--mod-api`'s list), else false: what a mod.toml can't ask. Older builds have no `hk.has`: `hk.has and hk.has("quiet")` |
@@ -1364,6 +1368,106 @@ or with it and no channel set: nothing (no thread, no socket, the feed never loo
 What shows where: the chat is drawn in the window's layer (`draw_window`), so it is in the window
 (and in a stream that captures the window), **not** in F5's screenshots, F6's recordings or
 `--record`'s, which are the game's own picture, nor in a run's snapshots and digests.
+
+## The game's volume (`hk.volume`, `hk.level`)
+
+A script can adjust the game's output level, in dB: `hk.volume(-6)` (with `volume` in `requires`).
+Each mod's adjustment is held to -24..+6 dB and the mods' are summed (held to -24..+6 again); a
+mod's counts until it sets another, and goes when its script is stopped or the game ends. The
+window plays it on the whole of the game's sound, whichever core: it multiplies the sound with the
+player's own volume (`--volume`) and the game's level (`--even-volume`), its gain going to a new
+adjustment in a straight line over 30 ms, so that a change never clicks. Like the player's volume,
+it is **not** in recordings (F6, `--record`), `--wav`, digests or snapshots: those keep the game's
+own sound, as they keep its own picture. A run without a window has no volume stage (`hk.volume`
+changes nothing there).
+
+Above 0 dB: the sound is held to full scale after the volumes, so a raise can clip a song whose
+peaks are already near full scale (several cores' masters are hot: the System 573's, Twinkle's).
+`hk.level` counts the samples held so. Keep a table's values at 0 or below where it can be: bring
+the loud songs down to the quiet ones rather than the quiet ones up.
+
+`hk.level()` measures the game's own mix as it comes to the window, before any volume: the peak and
+the mean level (RMS) in dBFS since the last call, the seconds that covers, and the samples held at
+full scale after the volumes. The first call starts the measuring (nil); a call with nothing new
+gives nil. It costs a comparison and a multiply-add a sample, only while a script reads it.
+
+For measuring a level by ear or by tool, `HK_WINDOW_WAV=FILE` (a test switch) writes the sound as it
+goes to the device, after the volumes and the clamp, into a WAV file (32-bit float stereo).
+
+### Words a game shows its mods (`[[word]]` in game.toml)
+
+A game can show its mods some words of its memory, read-only and by name, as `hk.word(name)` (no
+capability needed: a mod for every game reads them too):
+
+```toml
+[[word]]
+name = "song"           # letters, digits, _ and -
+address = 0x8011bc0e    # as the program has it ([[screen]]'s rule for the PC games)
+size = 2                # 1, 2 or 4 bytes (default 4), in the machine's own byte order
+# mask = 0x0fff         # (optional) only these bits
+# max = 255             # (optional) a value above it isn't one: nil (a word that holds something
+                        #   else for a moment, as THE FINAL's as a song is chosen)
+```
+
+Two names are **well-known**, the same meaning in every game that declares them:
+
+- `song`: the number of the song being played, the game's own numbering (read it while the
+  `[[screen]]` "song" holds: elsewhere it may hold the last song, the cursor's or nothing);
+- `cursor_song`: the number of the song under the music select's cursor.
+
+Any other name is the game's own. Up to 16 tables. On the PC games the words are copied out of the
+game's process each picture with the `[[screen]]`s' and the `[[rate]]`s' (8 words in all; past them,
+the first 8 are copied and the log says so: a game with a screen word and the two song words uses 2,
+being one address for both, or 3).
+
+Declared (2026-12-03), each found by moving the select's cursor in a scripted run and checked over
+a whole play:
+
+| game | `song` / `cursor_song` |
+|---|---|
+| `ddr2m` | one halfword for both: the song under the cursor, which stays the song's through its play |
+| `iidx16` | none yet: in a run moving the cursor, no word of the program's image held a song's number through the select and the song (what moved with the song is a pointer to its record, in memory the game allocates, which a `[[word]]` can't follow) |
+| `popn14` | none yet: one run searched, no word held the song's number through the select and the song |
+| `bm3final` | one word for both: the sound select's cursor as its **place in the list** (0 the practice stage, 1 the song under it...), which stays the song's through its play; checked in the kobako mode with the cursor moved one to three places and two songs played. It is a place in the list as that mode shows it, not an index of the game's music table (none was found that holds through the select and the song); the other modes not checked |
+| `bm3`, `bm3core`, `bm36th`, `bm37th` | not the same words as THE FINAL's (checked: one run each); not searched further |
+| `bm1stmix`, `bmiidx8` | not searched yet |
+
+### A mod's files (`hk.file`)
+
+`hk.file(name)` (with `files` in `requires`) reads a text file of the mod's: first the player's,
+in a folder beside the mod's settings (`<saves>/mod-settings/<game>/<mod folder>/`, a mod for every
+game's in `<saves>/mod-settings/all/<mod folder>/`), else the mod's own folder's. A plain name only
+(letters, digits, `_`, `-` and `.`; no folders), 256 KB at most, text (no zero byte); nil when
+neither place has it. Nothing is ever written: a script has no way to write a file.
+
+## Song volume (`games/all/mods/song-volume`)
+
+A mod for every game, off until ticked: each song played at the level a table gives it, during
+the song (the game's `[[screen]]` "song" and `[[word]]` "song") and, with **On the music select
+too**, on the select for the song under the cursor (`cursor_song`); everywhere else the game's
+sound is left as it is (0 dB). Where the game's word reads as none for a moment on those screens
+(above its `max`), the adjustment stays as it was rather than dropping to 0. A game needs those words for it (above: `ddr2m` and `bm3final` for
+now); in any other the log says so once and nothing changes. The numbers a table uses are the
+game's `song` word's: the measuring mode's log lines give them ("measure: song 2: ..."), so a
+table is best made by playing each song once with measuring on.
+
+The table: a text file named after the game's id (`iidx16.txt`), in the player's folder for the
+mod (`<saves>/mod-settings/all/song-volume/`; the launcher's **Mods… > Open the mods folder**
+is the mods' folder, the settings' is beside it), one song a line, its number and its adjustment in
+dB (-24 to +6), `#` for comments; a song not listed plays as it is. `example.txt` in the mod's
+folder shows the form, with made-up numbers. No table comes with HIRAKU.
+
+To make one, measure: with **Measure each song (to the log)** on, each song played (by the player,
+the game's own demo or an input script) gives a line in the run's log as it ends:
+
+```
+mods: Song volume: measure: song 16: peak -0.4 dBFS, mean -14.2 dBFS over 95 s (the game's own mix, before any volume)
+```
+
+Bring each song to the quietest one's mean (or to a level you choose): the table's value is that
+mean less the song's (for example, a song at -11.0 dBFS where the quietest is -15.5: -4.5). Peaks
+over -1 dBFS and a positive value clip: prefer lowering. The measure is the game's own mix, the same
+whatever volume, so it can be taken with the table in use.
 
 ## beatmania III's turntable (`games/bm3final/mods/iidx-turntable`)
 

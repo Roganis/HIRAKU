@@ -1,0 +1,11 @@
+# Song volume's table, an example (made-up song numbers). A game's table is a file named after the
+# game's id (iidx16.txt, popn14.txt...), in the player's folder beside the mod's settings:
+#   <saves>/mod-settings/all/song-volume/<game>.txt
+# (or in this folder: the player's wins). One song a line: its number as the game shows it (the
+# measuring mode's log lines give them), then its adjustment in dB (-24 to +6). Lines starting
+# with # are comments; a song not listed plays as it is.
+#
+# number   dB
+1001       -3.5
+1002       -6
+1017       +1.5

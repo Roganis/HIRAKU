@@ -83,6 +83,7 @@ extern char **environ;
 #include "host/macro.h"
 #include "host/mods.h"
 #include "shell/screens.h"
+#include "shell/gamewords.h"
 #include "host/modscript.h"
 #include "host/pacing.h"
 #include "host/window.h"
@@ -689,6 +690,8 @@ public:
         std::vector<uint32_t> words = hk::mods::rate_words();
         for (uint32_t w : hk::screens::words(hk::screens::declared()))
             if (std::find(words.begin(), words.end(), w) == words.end()) words.push_back(w);
+        for (const hk::gamewords::Word &w : hk::gamewords::declared())   // (and the words it shows its mods: shell/gamewords.h)
+            if (std::find(words.begin(), words.end(), w.address) == words.end()) words.push_back(w.address);
         if (words.size() > HK_PC_WATCHES) fprintf(stderr, "mods: %zu words for [[rate]]s, [[screen]]s and [[word]]s; a PC game watches %u (the first ones only)\n", words.size(), HK_PC_WATCHES);
         for (size_t i = 0; i < words.size() && i < HK_PC_WATCHES; i++) link_->watch_addr[i] = words[i];
         link_->game_hz_milli = (uint32_t)std::lround(ghz() * 1000);

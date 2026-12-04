@@ -58,7 +58,8 @@ hash  <name> <lo> <hi>                # FNV-1a of RAM [lo,hi) every frame
 at <frame> <action>
 every <n> <action>                    # from frame 0
 from <frame> every <n> <action>
-on "<event>"[#k] +<n> <action>        # HIRAKU only: n frames after the event (its k-th time, default 1st)
+on "<event>[#k]" +<n> <action>        # HIRAKU only: n frames after the event (its k-th time, default 1st;
+                                      # #k inside the quotes: a # outside them starts a comment)
 ```
 
 Events (`on`) come from the runtime, not MAME: hiraku-pc names each e-AMUSEMENT call as it reaches

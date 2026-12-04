@@ -211,6 +211,13 @@ add_executable(test_imagebase pc/test_imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc
 target_include_directories(test_imagebase PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
 add_test(NAME pc_imagebase COMMAND test_imagebase)
 
+# The PC games' hooks (docs/MODS.md, "The PC games"): the x86 decoder on hand-written instructions
+# (runtime/pc/x86dec.h), and where a hook goes in a made-up program, its covered instructions moved
+# and the places refused (runtime/pc/hookplace.h)
+add_executable(test_x86dec pc/test_x86dec.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c)
+target_include_directories(test_x86dec PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_x86dec COMMAND test_x86dec)
+
 # The libraries a PC game's DLL needs that Windows can't find, and what installs them
 # (runtime/pc/dllcheck.h: the 64-bit and 32-bit loaders' "Windows can't find" line), on made-up PE files
 add_executable(test_dllcheck pc/test_dllcheck.c ${CMAKE_SOURCE_DIR}/runtime/pc/dllcheck.c)
@@ -504,6 +511,23 @@ if(TARGET hiraku-pc-test-modfiles AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPI
   add_test(NAME pc_mod_files COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_modfiles.sh ${CMAKE_BINARY_DIR})
   set_tests_properties(pc_mod_files PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
+# The mods' [[hook]]s in a PC game's process (runtime/pc/hooks.c), under Wine: a program of HIRAKU's
+# with made-up functions loads the board's DLL, which hooks them as listed (tests/pc/test_hooks.c)
+if(TARGET hiraku-pc-test-hooks AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_mod_hooks COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_hooks.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_mod_hooks PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endif()
+# ... and a hook mod with a game script the whole way through hiraku-pc, on a made-up game that
+# draws nothing (no display needed: tests/pc/hookgame.c)
+if(TARGET hiraku-pc-test-hookgame AND TARGET hiraku-pc AND HK_WINE AND NOT WIN32)
+  add_test(NAME pc_mod_hooks_run COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_hookgame.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_mod_hooks_run PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endif()
+# ... and the mods' game scripts there (runtime/pc/gamescript.c: tests/pc/test_gamescript.c)
+if(TARGET hiraku-pc-test-gamescript AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_game_scripts COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_gamescript.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_game_scripts PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endif()
 # The 64-bit loader under Wine (tests/pc/test_loader_missing.sh): the libraries Windows can't find
 # named when a DLL won't load; the save folder's prop/ copied again when the game's changes
 if(TARGET hiraku-pc64 AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
@@ -702,6 +726,11 @@ add_test(NAME mods_choose COMMAND test_mod_choose ${CMAKE_CURRENT_BINARY_DIR}/mo
 add_executable(test_mod_api mods/test_mod_api.cpp)
 target_link_libraries(test_mod_api PRIVATE hiraku_shell)
 add_test(NAME mods_api COMMAND test_mod_api ${CMAKE_CURRENT_BINARY_DIR}/mod-api-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-hook)
+# ... and the hooks of a machine that runs them in the game's own process (the PC games): x86
+# registers, original, the list hiraku-pc hands over (runtime/pc/hooklist.h), counts told back
+add_executable(test_mod_pchooks mods/test_mod_pchooks.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c)
+target_link_libraries(test_mod_pchooks PRIVATE hiraku_shell)
+add_test(NAME mods_pc_hooks COMMAND test_mod_pchooks ${CMAKE_CURRENT_BINARY_DIR}/mod-pchooks-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-game-script)
 # ... and mods' scripts (runtime/host/modscript.h), with the sample under tests/mods/sample-script
 add_executable(test_mod_script mods/test_mod_script.cpp)
 target_link_libraries(test_mod_script PRIVATE hiraku_shell)

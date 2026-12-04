@@ -23,6 +23,11 @@ struct hk_image {
 // The headers of the image mapped at `map` (whose address is `real`): 0 when it isn't a PE image
 // (then *im moves nothing)
 int hk_image_open(struct hk_image *im, const void *map, uint64_t real);
+// The preferred base as the program's file on disk has it (path: the file's), where the mapped
+// header says otherwise: Wine writes the base it moved an EXE marked DYNAMIC_BASE to into that EXE's
+// mapped header (2026-12-01), so the header alone can't tell it moved. 1: the file read (and
+// im->preferred its base), 0 not (im as it was)
+int hk_image_file_base(struct hk_image *im, const char *path);
 // An address as the mod writes it (at the preferred base): where it is now. Outside the image's
 // preferred range: as it is
 uint64_t hk_image_move(const struct hk_image *im, uint64_t addr);

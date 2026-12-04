@@ -1,0 +1,112 @@
+# A timing panel beside the picture: each press's distance from its note as the game judges it,
+# read at one place in the game's own judging, nothing written. Docs: docs/MODS.md ("beatmania IIDX
+# EMPRESS's timing panel").
+name = "Timing panel"
+version = "0.1"
+game = "iidx16"
+author = "HIRAKU"
+description = "While you play, a panel beside the picture (or over the movie between the lanes when there is no room beside it) shows your FAST and SLOW counts, your last press's timing in frames and milliseconds, the mean, the EX score against AAA's pace, and a chart of every press of the song against the game's own judgement windows; per player. After the song the counts stay: in a 16:9 window as a small strip in the middle of the result screen, so its grade and graphs show. F8 shows or hides it. It reads the game's judging and changes nothing in it. For the program of 2009072200."
+api = 1
+requires = ["hook", "find", "settings", "actions", "choose", "script", "draw", "game-script", "game-memory"]
+program = "42e5bb0b0cb56158b0621697865d344c6880fa82"
+script = "mod.lua"            # in hiraku-pc: draws the panel from the shared store
+game_script = "game.lua"      # in the game: counts each judged press
+
+[[setting]]
+name = "panel"
+label = "Panel"
+min = 0
+max = 1
+default = 1
+
+[[setting]]
+name = "bar"
+label = "Panel's side"
+choices = ["Each player's", "Left", "Right"]   # each player's: player 1 left, player 2 right
+default = "Each player's"
+
+[[setting]]
+name = "chart"
+label = "Timing chart"
+min = 0
+max = 1
+default = 1
+
+[[action]]
+name = "panel"
+label = "Show or hide the panel"
+binding = "key:F8"
+setting = "panel"
+do = "toggle"
+
+# --- where the game judges (the routine 0x4884d0, once a chart frame for each lane pressed)
+
+[[find]]
+# after a press is judged, both ways (judged, or too early for its note) meet here: dx the
+# distance (the frame read less the note's, late positive; the turntable's one less), si the
+# judgement (4 BAD, 5 GOOD early, 6 GREAT, 10 PGREAT, 7 GOOD, 8 BAD late, 9 and 11 none), the
+# lane (key + player x 8, 7 the turntable) at [esp+0x28]; next: the lane's count of notes left
+name = "judged"
+pattern = "8b 54 24 14 8b 44 24 28 8b 7c 24 10 8b 0c 85 ?? ?? ?? ?? c1 e2 0f"
+
+[[find]]
+# ... that count's table (a lane's notes left: none, and the game shows no judgement)
+name = "notes_left"
+pattern = "8b 54 24 14 8b 44 24 28 8b 7c 24 10 8b 0c 85 ?? ?? ?? ?? c1 e2 0f"
+offset = 15
+read = "u32"
+
+[[find]]
+# the judgement windows (6 a lane kind, keys and turntable in pairs, 12 words a player): cmp
+# with the first, -15
+name = "windows"
+pattern = "8b 8d ?? ?? ?? ?? 0f bf c2 3b c1 66 be 0b 00"
+offset = 2
+read = "u32"
+
+[[find]]
+# the attract demo's autoplay (a byte: its presses aren't counted)
+name = "autoplay"
+pattern = "8a 0d ?? ?? ?? ?? 33 c0 84 c9 74 19 8b 15"
+offset = 2
+read = "u32"
+
+[[find]]
+# a chart's start: its position set to 0 (the song's, the demo's)
+name = "chart_start"
+pattern = "33 db 57 89 1d ?? ?? ?? ?? 89 1d ?? ?? ?? ?? c7 05"
+offset = 3
+
+[[find]]
+# ... that position (frames since the chart started)
+name = "position"
+pattern = "33 db 57 89 1d ?? ?? ?? ?? 89 1d ?? ?? ?? ?? c7 05"
+offset = 5
+read = "u32"
+
+[[find]]
+# the chart's frame in milliseconds (a float, set as a song loads: 16.65 or 16.68; a high frame
+# rate's mod halves it)
+name = "frame_ms"
+pattern = "c7 05 ?? ?? ?? ?? ea 38 85 41"
+offset = 2
+read = "u32"
+
+[[find]]
+# a note gone past its windows (15 frames after it), judged or not: eax its lane, [esi+0xa] 0 or 2
+# when it was judged, else a miss (the game's POOR)
+name = "passed"
+pattern = "8d 04 ca ff 0c 85 ?? ?? ?? ?? 8a 46 0a 84 c0"
+offset = 3
+
+[[hook]]
+at = "find:judged"
+call = "on_judged"
+
+[[hook]]
+at = "find:chart_start"
+call = "on_chart_start"
+
+[[hook]]
+at = "find:passed"
+call = "on_passed"

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "host/mods.h"
+#include "host/script.h"
 #include "shell/core.h"
 #include "shell/saves.h"
 #include "shell/sha1.h"
@@ -194,6 +195,23 @@ int main(int argc, char **argv) {
     g_machine.reach(0x1000, regs);
     check(regs[3] == 1095, "a negative setting: the register later (1000 + 95)");
 
+    // an input script's "Mod action NAME" (or FOLDER/NAME): the action as if its key were pressed
+    check(hk::mods::action_named("zones") == 2 && hk::mods::action_named("timing/later") == 0 && hk::mods::action_named("none") == -1 &&
+              hk::mods::action_named("other/zones") == -1,
+          "an action by its name, or its mod folder's and its name");
+    {
+        const std::string his = g_root + "/actions.his";
+        std::ofstream(his) << "game test\nat 1 press \"Mod action zones\" 2\nat 5 press \"Mod action timing/zones\" 2\n"
+                              "at 7 press \"Mod action nothing\" 2\nat 9 quit\n";
+        check(hk::script::load(his, g_root), "a script pressing mods' actions loads");
+        bool quit = false;
+        for (uint64_t f = 0; f <= 4; f++) quit |= !hk::script::frame(f, [] {});
+        check(setting("timing/zones") == 0, "the script's press: toggled, as the key does (1 -> 0)");
+        for (uint64_t f = 5; f <= 9; f++) quit |= !hk::script::frame(f, [] {});
+        check(setting("timing/zones") == 1 && setting("timing/shift") == -95 && quit, "... back by FOLDER/NAME; an unknown action changes nothing");
+        hk::script::close();
+    }
+
     // counters, with and without a condition
     for (uint32_t kind : {1u, 2u, 9u, 10u, 5u}) {
         regs[2] = kind;
@@ -296,6 +314,38 @@ int main(int argc, char **argv) {
     check(has(text_api, "mod API 1\n") && has(text_api, "capabilities: hook settings") && has(text_api, " actions quiet") && has(text_api, "registers: r0 r1 r2 r3") &&
               has(text_api, "big-endian") && has(text_api, "a9993e36"),
           "--mod-api's text");
+
+    // a value patch (value = "setting:NAME"): its bytes the setting's (big-endian here), rewritten as
+    // the setting moves, where the old ones are; a hook's when = "setting:NAME"; do = "hold"
+    {
+        g_machine.ram[0x20] = 0x00, g_machine.ram[0x21] = 0x07;
+        e = load({mod("valued", "name = \"V\"\ngame = \"test\"\napi = 1\nrequires = [\"settings\", \"actions\", \"hook\"]\n"
+                                "[[setting]]\nname = \"speed\"\nmin = 0\nmax = 100\ndefault = 3\n"
+                                "[[setting]]\nname = \"held\"\nmin = 0\nmax = 1\ndefault = 0\n"
+                                "[[action]]\nname = \"faster\"\nbinding = \"key:Keypad 6\"\nsetting = \"speed\"\ndo = \"up\"\n"
+                                "[[action]]\nname = \"hold\"\nbinding = \"key:Keypad 5\"\nsetting = \"held\"\ndo = \"hold\"\n"
+                                "[[patch]]\naddress = 0x20\noriginal = \"0007\"\nvalue = \"setting:speed\"\nsize = 2\nscale = 10\n"
+                                "[[hook]]\nat = 0x4000\nset = \"r1\"\nvalue = 9\nwhen = \"setting:held\"\nmin = 1\n")});
+        check(e.empty(), "a value patch, a hold action, a hook's when on a setting: loaded" + (e.empty() ? "" : ": " + e));
+        hk::mods::frame();
+        check(g_machine.ram[0x20] == 0x00 && g_machine.ram[0x21] == 30, "the value patch in place: 3 x 10 = 30, 2 bytes big-endian");
+        hk::mods::action(0, true);
+        hk::mods::frame();
+        check(g_machine.ram[0x21] == 40, "the setting moved (4): the patch's bytes made again, 40");
+        g_machine.ram[0x21] = 0x55;   // (someone else's bytes there: left alone)
+        hk::mods::action(0, true);
+        hk::mods::frame();
+        check(g_machine.ram[0x21] == 0x55, "... not over bytes that aren't its own");
+        uint32_t r[4] = {0, 1, 2, 3};
+        g_machine.reach(0x4000, r);
+        check(r[1] == 1, "when = \"setting:held\" at 0: the hook does nothing");
+        hk::mods::action(1, true);
+        check(setting("valued/held") == 1, "do = \"hold\": the setting at its max while held");
+        g_machine.reach(0x4000, r);
+        check(r[1] == 9, "... the hook's when holds: r1 = 9");
+        hk::mods::action(1, false);
+        check(setting("valued/held") == 0, "... let go: at its min");
+    }
 
     // the sample under tests/mods/sample-hook (made-up addresses): loads as it is
     if (argc > 2) {

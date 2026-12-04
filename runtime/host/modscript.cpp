@@ -301,6 +301,26 @@ int l_randomseed(lua_State *L) {
 
 // ---- hk -----------------------------------------------------------------------------------------
 
+// The PC games' shared store with their game scripts (set_shared): hk.shared.get/set by the mod's
+// folder and the name
+std::function<bool(const std::string &, int64_t &)> g_shared_get;
+std::function<bool(const std::string &, int64_t)> g_shared_set;
+int l_shared_get(lua_State *L) {
+    Script &s = live(L);
+    int64_t v = 0;
+    if (g_shared_get && g_shared_get(s.folder + "/" + luaL_checkstring(L, 1), v)) lua_pushinteger(L, (lua_Integer)v);
+    else lua_pushnil(L);
+    return 1;
+}
+int l_shared_set(lua_State *L) {
+    Script &s = live(L);
+    const std::string key = s.folder + "/" + luaL_checkstring(L, 1);
+    const lua_Integer v = luaL_checkinteger(L, 2);
+    if (s.drawing) return luaL_error(L, "hk.shared.set: not while drawing");
+    if (!g_shared_set || !g_shared_set(key, (int64_t)v)) return luaL_error(L, "hk.shared.set: the store is full");
+    return 0;
+}
+
 void need_memory(lua_State *L, Script &s, const char *fn) {
     if (!s.memory) luaL_error(L, "hk.%s: the mod's requires doesn't list \"memory\"", fn);
 }
@@ -621,6 +641,14 @@ int open(lua_State *L) {
     luaL_setfuncs(L, hk, 0);
     lua_pushinteger(L, mods::API);
     lua_setfield(L, -2, "api");
+    if (g_shared_get) {   // (the PC games: the store shared with the game scripts)
+        lua_newtable(L);
+        lua_pushcfunction(L, l_shared_get);
+        lua_setfield(L, -2, "get");
+        lua_pushcfunction(L, l_shared_set);
+        lua_setfield(L, -2, "set");
+        lua_setfield(L, -2, "shared");
+    }
     lua_setglobal(L, "hk");
 
     // a hook's registers: one object, its registers those of the call running
@@ -894,6 +922,10 @@ void set_view(int x, int y, int w, int h, int ww, int wh) {
 }
 
 void set_font(const uint8_t (*glyphs)[8]) { g_font = glyphs; }
+void set_shared(std::function<bool(const std::string &, int64_t &)> get, std::function<bool(const std::string &, int64_t)> set) {
+    g_shared_get = std::move(get), g_shared_set = std::move(set);
+}
+
 void set_notice(std::function<void(const std::vector<std::string> &)> fn) { g_notice = std::move(fn); }
 void notice(const std::vector<std::string> &lines) {
     if (g_notice) g_notice(lines);

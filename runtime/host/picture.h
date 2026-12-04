@@ -124,7 +124,8 @@ void shutdown();
 // FILE-<frame>-<n>.ppm: smooth motion's in-between pictures as the window shows them).
 // HK_WINDOW_SNAP=FRAME,FILE.ppm writes the window as it shows that game frame (or the first after
 // it), the overlays over the picture: the window calls after_overlays once they are drawn. For
-// checking an overlay where there is no display to look at.
+// checking an overlay where there is no display to look at. FRAME+FRAME+...: each of them, to
+// FILE-<frame>.ppm (a mod's panel through a run: playing, the result screen, switched off).
 // HK_PICTURE_PASSES=1 prints each pass's GPU time at exit (it reads the timers back every frame: for
 // finding a preset's costly passes, not for playing).
 

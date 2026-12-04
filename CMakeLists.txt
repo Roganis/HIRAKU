@@ -392,18 +392,21 @@ elseif(NOT WIN32 AND EXISTS /usr/i686-w64-mingw32/lib/libkernel32.a)
 endif()
 if(HK_PC_DLL_CC)
   set(HK_PC_DLLS "")
+  # the mods' hooks in the game's process (runtime/pc/hooks.c, docs/MODS.md), in every cabinet DLL
+  set(HK_PC_HOOK_SRC ${CMAKE_SOURCE_DIR}/runtime/pc/hooks.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c)
+  set(HK_PC_HOOK_DEPS runtime/pc/hooks.c runtime/pc/hooks.h runtime/pc/hookplace.c runtime/pc/hookplace.h runtime/pc/x86dec.c runtime/pc/x86dec.h runtime/pc/gamescript.h)
   foreach(dll ezusb libacio)
     add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/${dll}.dll
       COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc
       COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static -shared
               -o ${CMAKE_BINARY_DIR}/pc/${dll}.dll ${CMAKE_SOURCE_DIR}/runtime/pc/${dll}.c
               ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_dev.c ${CMAKE_SOURCE_DIR}/runtime/pc/c02_setup.c
-              ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
+              ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${HK_PC_HOOK_SRC} ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
               ${CMAKE_SOURCE_DIR}/runtime/pc/net.c ${CMAKE_SOURCE_DIR}/runtime/pc/vsock.c ${CMAKE_SOURCE_DIR}/runtime/pc/press.c
               ${CMAKE_SOURCE_DIR}/runtime/pc/d3d8.c ${CMAKE_SOURCE_DIR}/runtime/pc/d3d9_smooth.c
               ${CMAKE_SOURCE_DIR}/runtime/pc/${dll}.def
               -lpsapi -lgdi32 -ldxguid -lws2_32 -liphlpapi -lsetupapi
-      DEPENDS runtime/pc/${dll}.c runtime/pc/${dll}.def runtime/pc/ezusb_dev.c runtime/pc/ezusb_dev.h runtime/pc/c02_setup.c runtime/pc/c02_setup.h runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h runtime/pc/link.h runtime/shell/wintimer.h
+      DEPENDS runtime/pc/${dll}.c runtime/pc/${dll}.def runtime/pc/ezusb_dev.c runtime/pc/ezusb_dev.h runtime/pc/c02_setup.c runtime/pc/c02_setup.h runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h ${HK_PC_HOOK_DEPS} runtime/pc/link.h runtime/shell/wintimer.h
               runtime/pc/dsound.c runtime/pc/effector.c runtime/pc/net.c runtime/pc/vsock.c runtime/pc/press.c runtime/pc/d3d8.c runtime/pc/d3d9_smooth.c
       COMMENT "pc/${dll}.dll (32-bit)")
     list(APPEND HK_PC_DLLS ${CMAKE_BINARY_DIR}/pc/${dll}.dll)
@@ -413,11 +416,11 @@ if(HK_PC_DLL_CC)
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc/c02
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static -shared
             -o ${CMAKE_BINARY_DIR}/pc/c02/ezusb.dll ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_c02.c
-            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${HK_PC_HOOK_SRC} ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/net.c ${CMAKE_SOURCE_DIR}/runtime/pc/vsock.c ${CMAKE_SOURCE_DIR}/runtime/pc/press.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/d3d8.c ${CMAKE_SOURCE_DIR}/runtime/pc/d3d9_smooth.c ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_c02.def
             -lpsapi -lgdi32 -ldxguid -lws2_32 -liphlpapi
-    DEPENDS runtime/pc/ezusb_c02.c runtime/pc/ezusb_c02.def runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h runtime/pc/link.h runtime/shell/wintimer.h
+    DEPENDS runtime/pc/ezusb_c02.c runtime/pc/ezusb_c02.def runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h ${HK_PC_HOOK_DEPS} runtime/pc/link.h runtime/shell/wintimer.h
             runtime/pc/dsound.c runtime/pc/effector.c runtime/pc/net.c runtime/pc/vsock.c runtime/pc/press.c runtime/pc/d3d8.c runtime/pc/d3d9_smooth.c
     COMMENT "pc/c02/ezusb.dll (32-bit)")
   list(APPEND HK_PC_DLLS ${CMAKE_BINARY_DIR}/pc/c02/ezusb.dll)
@@ -427,11 +430,11 @@ if(HK_PC_DLL_CC)
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc/c33
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static -shared
             -o ${CMAKE_BINARY_DIR}/pc/c33/ezusb.dll ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_c33.c ${CMAKE_SOURCE_DIR}/runtime/pc/c33video.c
-            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${HK_PC_HOOK_SRC} ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/net.c ${CMAKE_SOURCE_DIR}/runtime/pc/vsock.c ${CMAKE_SOURCE_DIR}/runtime/pc/press.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/d3d8.c ${CMAKE_SOURCE_DIR}/runtime/pc/d3d9_smooth.c ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_c33.def
             -lpsapi -lgdi32 -ldxguid -lws2_32 -liphlpapi
-    DEPENDS runtime/pc/ezusb_c33.c runtime/pc/ezusb_c33.def runtime/pc/c33.h runtime/pc/c33video.c runtime/pc/c33video.h runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h runtime/pc/link.h runtime/shell/wintimer.h
+    DEPENDS runtime/pc/ezusb_c33.c runtime/pc/ezusb_c33.def runtime/pc/c33.h runtime/pc/c33video.c runtime/pc/c33video.h runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h ${HK_PC_HOOK_DEPS} runtime/pc/link.h runtime/shell/wintimer.h
             runtime/pc/dsound.c runtime/pc/effector.c runtime/pc/net.c runtime/pc/vsock.c runtime/pc/press.c runtime/pc/d3d8.c runtime/pc/d3d9_smooth.c
     COMMENT "pc/c33/ezusb.dll (32-bit)")
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/c33/ezusb_video.dll
@@ -449,15 +452,30 @@ if(HK_PC_DLL_CC)
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static -shared
             -o ${CMAKE_BINARY_DIR}/pc/c02/RtEffect.dll ${CMAKE_SOURCE_DIR}/runtime/pc/rteffect.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/ezusb_dev.c ${CMAKE_SOURCE_DIR}/runtime/pc/c02_setup.c
-            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/cabinet.c ${CMAKE_SOURCE_DIR}/runtime/pc/imagebase.c ${HK_PC_HOOK_SRC} ${CMAKE_SOURCE_DIR}/runtime/pc/dsound.c ${CMAKE_SOURCE_DIR}/runtime/pc/effector.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/net.c ${CMAKE_SOURCE_DIR}/runtime/pc/vsock.c ${CMAKE_SOURCE_DIR}/runtime/pc/press.c
             ${CMAKE_SOURCE_DIR}/runtime/pc/d3d8.c ${CMAKE_SOURCE_DIR}/runtime/pc/d3d9_smooth.c ${CMAKE_SOURCE_DIR}/runtime/pc/rteffect.def
             -lpsapi -lgdi32 -ldxguid -lws2_32 -liphlpapi -lsetupapi
     DEPENDS runtime/pc/rteffect.c runtime/pc/rteffect.def runtime/pc/ezusb_dev.c runtime/pc/ezusb_dev.h runtime/pc/c02_setup.c runtime/pc/c02_setup.h
-            runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h runtime/pc/link.h runtime/shell/wintimer.h
+            runtime/pc/cabinet.c runtime/pc/cabinet.h runtime/pc/imagebase.c runtime/pc/imagebase.h ${HK_PC_HOOK_DEPS} runtime/pc/link.h runtime/shell/wintimer.h
             runtime/pc/dsound.c runtime/pc/effector.c runtime/pc/net.c runtime/pc/vsock.c runtime/pc/press.c runtime/pc/d3d8.c runtime/pc/d3d9_smooth.c
     COMMENT "pc/c02/RtEffect.dll (32-bit)")
   list(APPEND HK_PC_DLLS ${CMAKE_BINARY_DIR}/pc/c02/RtEffect.dll)
+  # The mods' game scripts (runtime/pc/gamescript.c, docs/MODS.md "Game scripts"): Lua in the 32-bit
+  # games' process, a DLL of its own that the cabinet DLL loads only when a mod has a game script.
+  # Lua compiled as C here (its errors are longjmps: no C++ frames in this DLL), the same libraries
+  # as the host's scripts (cmake/lua.cmake: HK_LUA_SOURCES) and the same fixed seed
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -w -fuse-ld=lld -static -shared
+            "-Dluai_makeseed(L)=0x484b4d53u" -I${HK_LUA_DIR} -x c ${HK_LUA_SOURCES}
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c
+            -o ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fsyntax-only -I${HK_LUA_DIR}
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c
+    DEPENDS runtime/pc/gamescript.c runtime/pc/gamescript.h runtime/pc/link.h runtime/pc/hookplace.c runtime/pc/hookplace.h runtime/pc/x86dec.c ${HK_LUA_SOURCES}
+    COMMENT "pc/hiraku-lua32.dll (32-bit)" VERBATIM)
+  list(APPEND HK_PC_DLLS ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll)
   add_custom_target(hiraku-pc-dlls ALL DEPENDS ${HK_PC_DLLS})
   # vsock.c (NET TAISEN over the relay) as the games call it: tests/pc/test_vsock.sh runs it under Wine
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_vsock.exe
@@ -483,6 +501,37 @@ if(HK_PC_DLL_CC)
     COMMENT "pc/test_modfiles.exe (32-bit)")
   add_custom_target(hiraku-pc-test-modfiles ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_modfiles.exe)
   add_dependencies(hiraku-pc-test-modfiles hiraku-pc-dlls)
+  # the mods' hooks put in by the board DLL (runtime/pc/hooks.c) into a program's made-up functions:
+  # tests/pc/test_hooks.sh runs it under Wine
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_hooks.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -o ${CMAKE_BINARY_DIR}/pc/test_hooks.exe ${CMAKE_SOURCE_DIR}/tests/pc/test_hooks.c
+    DEPENDS tests/pc/test_hooks.c runtime/pc/link.h
+    COMMENT "pc/test_hooks.exe (32-bit)")
+  add_custom_target(hiraku-pc-test-hooks ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_hooks.exe)
+  add_dependencies(hiraku-pc-test-hooks hiraku-pc-dlls)
+  # a made-up game with a hook mod, run by hiraku-pc: tests/pc/test_hookgame.sh. At its own base, as
+  # the games' EXEs are (not DYNAMIC_BASE)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/hookgame.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -Wl,--disable-dynamicbase -o ${CMAKE_BINARY_DIR}/pc/hookgame.exe ${CMAKE_SOURCE_DIR}/tests/pc/hookgame.c
+    DEPENDS tests/pc/hookgame.c
+    COMMENT "pc/hookgame.exe (32-bit)")
+  # ... and as a DYNAMIC_BASE program, which Wine moves (imagebase.h hk_image_file_base)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/hookgame-dyn.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -Wl,--dynamicbase -o ${CMAKE_BINARY_DIR}/pc/hookgame-dyn.exe ${CMAKE_SOURCE_DIR}/tests/pc/hookgame.c
+    DEPENDS tests/pc/hookgame.c
+    COMMENT "pc/hookgame-dyn.exe (32-bit, DYNAMIC_BASE)")
+  add_custom_target(hiraku-pc-test-hookgame ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/hookgame.exe ${CMAKE_BINARY_DIR}/pc/hookgame-dyn.exe)
+  # ... and the game scripts run by the game scripts' DLL: tests/pc/test_gamescript.sh
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_gamescript.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -o ${CMAKE_BINARY_DIR}/pc/test_gamescript.exe ${CMAKE_SOURCE_DIR}/tests/pc/test_gamescript.c
+    DEPENDS tests/pc/test_gamescript.c runtime/pc/link.h runtime/pc/gamescript.h
+    COMMENT "pc/test_gamescript.exe (32-bit)")
+  add_custom_target(hiraku-pc-test-gamescript ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_gamescript.exe)
+  add_dependencies(hiraku-pc-test-gamescript hiraku-pc-dlls)
   # HIRAKU's own "game" for hiraku-pc, with no game's data (tests/pc/selfgame.c): it loads the
   # board's DLL, reads the pad, draws with Direct3D 9, plays a sound. tests/pc/test_selfgame.sh
   # runs it under hiraku-pc and Wine
@@ -714,7 +763,7 @@ if(SDL3_FOUND)
   message(STATUS "hiraku: SDL3 front end enabled")
   # hiraku-pc: the PC games, Konami's own programs, as a core of HIRAKU's shell (runtime/pc/core.cpp,
   # PLAN.md section 30); its DLLs are the hiraku-pc-dlls above
-  add_executable(hiraku-pc runtime/pc/core.cpp runtime/pc/process.cpp)
+  add_executable(hiraku-pc runtime/pc/core.cpp runtime/pc/process.cpp runtime/pc/hookplace.c runtime/pc/x86dec.c)
   target_link_libraries(hiraku-pc PRIVATE hiraku_main hiraku_built_none hiraku_eamuse hiraku_host hiraku_shell)
   target_compile_definitions(hiraku-pc PRIVATE ${HK_ROOT_DEFINE})
   if(TARGET hiraku-pc-dlls)

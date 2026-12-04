@@ -1,0 +1,77 @@
+# A sample of the PC games' hooks and game scripts (docs/MODS.md, "Game scripts"), for
+# test_mod_pchooks's made-up 32-bit PC game (game "test"): the addresses are made up, no game's.
+# An option mod for a PC game has this shape: a fixed hook following a setting, a hook that returns
+# from a function while a key is held, a game script deciding at another place and calling one of
+# the game's functions, what it found shown beside the picture by the host script.
+name = "Sample game script"
+version = "0.1"
+game = "test"
+api = 1
+requires = ["hook", "settings", "actions", "script", "draw", "game-script", "game-memory", "game-call", "find"]
+script = "mod.lua"            # beside the game, in hiraku-pc: draws what the game script found
+game_script = "game.lua"      # inside the game's process: hooks' functions, the game's memory and calls
+
+[[setting]]
+name = "offset"
+label = "Timing offset (ms)"
+min = -50
+max = 50
+default = 0
+
+[[setting]]
+name = "leave"
+label = "Leave the song"
+min = 0
+max = 1
+default = 0
+
+[[action]]
+name = "offset-up"
+binding = "key:Keypad 6"
+setting = "offset"
+do = "up"
+
+[[action]]                    # held: the setting "leave" at 1 (the song left, below)
+name = "leave"
+binding = "key:Keypad 9"
+setting = "leave"
+do = "hold"
+
+[[action]]                    # the game script's on_menu(down), at the game's next picture
+name = "menu"
+binding = "key:Keypad 7"
+call = "on_menu"
+
+[[find]]                      # the made-up song loop's start, by its bytes (another revision too)
+name = "song_loop"
+pattern = "55 8b ec 83 e4 f8 83 ec ?? 53"
+
+[[patch]]                     # a made-up base offset: the setting's value, 4 bytes
+address = 0x10016000
+original = "00 00 00 00"
+value = "setting:offset"
+
+[[hook]]                      # the judgement's offset (made up: in esi), the setting added
+at = 0x10012340
+original = "8b 45 08 89 c1"
+add = "esi"
+value = "setting:offset"
+
+[[hook]]                      # a made-up stage's word through a register: [eax+2], one byte
+at = 0x10012400
+set = 2
+base = "eax"
+size = 1
+value = 3
+
+[[hook]]                      # the made-up song loop's first instruction: return 1 (leave the song)
+at = "find:song_loop"         # while the key is held
+set = "eax"
+value = 1
+return = true
+when = "setting:leave"
+min = 1
+
+[[hook]]                      # the made-up result screen: the game script decides
+at = 0x10014000
+call = "on_result"

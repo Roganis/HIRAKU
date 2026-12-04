@@ -82,12 +82,14 @@ extern char **environ;
 #include "host/input.h"
 #include "host/macro.h"
 #include "host/mods.h"
+#include "host/modscript.h"
 #include "host/pacing.h"
 #include "host/window.h"
 #include "host/gpupicture.h"
 #include "host/popnio.h"
 #include "host/script.h"
 #include "pc/link.h"
+#include "pc/hooklist.h"
 #include "pc/c33.h"
 #include "pc/owed.h"
 #include "pc/process.h"
@@ -692,6 +694,7 @@ public:
         link_->slider[2] = 8;
         link_->slider[3] = 15;
         link_->slider[4] = 7;
+        hook_values();   // (the mods' hooks' operands, before the game starts: hand_hooks may come first)
         link_->version = HK_PC_LINK_VERSION;
         link_->magic = HK_PC_LINK_MAGIC;
         black_.assign(640 * 480, 0);
@@ -904,11 +907,66 @@ public:
     // without a jump; the DLL counts the cabinet's ticks for the patches tied to the rate
     bool frame_repeated() const override { return repeating_; }
     bool mod_memory() const override { return false; }   // (mem(): the watched words only)
+    // Hooks ([[hook]], docs/MODS.md, "The PC games"): in the game's own process, HIRAKU's DLL there
+    // putting each in place (runtime/pc/hooks.c); the 32-bit games' (x86) registers; not the 64-bit
+    // loader's game yet
+    void mod_for(const std::string &root, const std::string &game) override {
+        auto m = hk::read_kv(root + "/dumps/" + game + "/machine.txt");
+        mods_pc64_ = m["loader"] == "pc64";
+        // the host scripts' hk.shared: the store the game scripts share (link.h v20), read and
+        // written in the link (none before it's made: nil, and a set fails)
+        hk::modscript::set_shared([this](const std::string &key, int64_t &v) { return shared_get(key, v); },
+                                  [this](const std::string &key, int64_t v) { return shared_set(key, v); });
+    }
+    // a slot of the shared store by its name (made when `make`), as gamescript.c takes one
+    hk_pc_slot *shared_slot(const std::string &key, bool make) const {
+        hk_pc_mods *m = link_mods();
+        if (!m || key.size() >= sizeof m->shared[0].name) return nullptr;
+        for (hk_pc_slot &s : m->shared)
+            if (__atomic_load_n(&s.state, __ATOMIC_ACQUIRE) == 2 && key == s.name) return &s;
+        if (!make) return nullptr;
+        for (hk_pc_slot &s : m->shared) {
+            uint32_t free_ = 0;
+            if (__atomic_compare_exchange_n(&s.state, &free_, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+                snprintf(s.name, sizeof s.name, "%s", key.c_str());
+                __atomic_store_n(&s.value, 0, __ATOMIC_RELAXED);
+                __atomic_store_n(&s.state, 2u, __ATOMIC_RELEASE);
+                return &s;
+            }
+        }
+        return nullptr;
+    }
+    bool shared_get(const std::string &key, int64_t &v) const {
+        const hk_pc_slot *s = shared_slot(key, false);
+        if (s) v = __atomic_load_n(&s->value, __ATOMIC_ACQUIRE);
+        return s != nullptr;
+    }
+    bool shared_set(const std::string &key, int64_t v) {
+        hk_pc_slot *s = shared_slot(key, true);
+        if (s) __atomic_store_n(&s->value, v, __ATOMIC_RELEASE);
+        return s != nullptr;
+    }
+    // hooks and game scripts (in the game's process): the 32-bit games
+    std::vector<std::string> mod_capabilities() const override {
+        return mods_pc64_ ? std::vector<std::string>{} : std::vector<std::string>{"hook", "game-script", "game-memory", "game-call", "find"};
+    }
+    std::vector<std::string> mod_registers() const override {
+        if (mods_pc64_) return {};
+        return {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "eflags"};   // (hooks.c's numbers: their places here)
+    }
+    bool mod_hooks_elsewhere() const override { return true; }
     // The program the mods' patches are for (a mod's 'program' SHA-1, the log's name for it): the
     // game's own, where machine.txt names it (not the loaders' games, whose code is in a DLL)
     std::string mod_program_file(const std::string &root, const std::string &game) const override {
         const std::string dumps = root + "/dumps/" + game;
         auto m = hk::read_kv(dumps + "/machine.txt");
+        // the loaders' games: their code is the DLL the loader starts (popn22.dll, popn.dll), in the
+        // game's folder's modules/
+        if (m.count("loader") && !m["contents"].empty()) {
+            const std::string c = m["contents"];
+            const std::string dll = !m["exe"].empty() ? m["exe"] : m["loader"] == "pc64" ? "popn.dll" : "popn22.dll";
+            return (c[0] == '/' || (c.size() > 1 && c[1] == ':') ? c : dumps + "/" + c) + "/modules/" + dll;
+        }
         if (m.count("loader") || m["program"].empty() || m["exe"].empty()) return {};
         const std::string p = m["program"];
         return (p[0] == '/' || (p.size() > 1 && p[1] == ':') ? p : dumps + "/" + p) + "/" + m["exe"];
@@ -1170,6 +1228,14 @@ public:
                    feeder_wall_s_ > 0 ? feeder_cpu_ms_ / 10 / feeder_wall_s_ : 0.0,
                    fed_lost_ ? (", " + std::to_string(fed_lost_) + " samples lost to the main thread's consumers (held up 6 s)").c_str() : "");
         gpu_picture_report();
+        if (hooks_n_ || !scripts_.empty()) {   // the hooks' last counts (mods::report says them), and those never in place
+            hooks_said();
+            const auto specs = hk::mods::hook_specs();
+            for (size_t i = 0; i < hooks_n_ && i < specs.size(); i++)
+                if (hook_said_[i] == HK_PC_HOOK_NONE)
+                    fprintf(stderr, "mods: %s: its hook at 0x%08x was never put in: %s\n", specs[i].mod.c_str(), specs[i].at,
+                            hk::pc::hook_refusal(HK_PC_HOOK_NONE).c_str());
+        }
         if (between_drawn_ || between_late_)   // --smooth-motion (render_between)
             printf("hiraku-pc: smooth motion: %llu in-between pictures drawn by the game, %llu asked for and not answered\n",
                    (unsigned long long)between_drawn_, (unsigned long long)between_late_);
@@ -1411,6 +1477,7 @@ public:
                 wait_for_picture();
             }
             if (!patches_.empty()) patches_said();
+            if (hooks_n_ || !scripts_.empty() || !finds_.empty() || !patches_.empty()) hooks_said();
             if (getenv("HK_PC_RATE") && now - rate_from > std::chrono::seconds(10)) {   // how the game keeps up
                 const double sec = std::chrono::duration<double>(now - rate_from).count();
                 fprintf(stderr, "hiraku-pc: the game drew %.2f pictures a second, %.2f a second shown, %llu shown again\n",
@@ -2028,9 +2095,12 @@ private:
         for (size_t i = 0; i < patches_.size(); i++) {
             const auto &p = patches_[i];
             char a[32];
-            snprintf(a, sizeof a, "%08x %d ", p.address, p.once ? 1 : 0);
-            // ... then the mod's group, if it goes in whole (mods.h MemoryPatch::group; "plain": none of the rate's)
-            const std::string kind = i < plain                        ? (p.group >= 0 ? " plain" : "")
+            if (p.find >= 0) snprintf(a, sizeof a, "@%d %d ", p.find, p.once ? 1 : 0);   // (a [[find]]'s place: hooks.c)
+            else snprintf(a, sizeof a, "%08x %d ", p.address, p.once ? 1 : 0);
+            // ... then the mod's group, if it goes in whole (mods.h MemoryPatch::group; "plain": none of the rate's;
+            // "value": its bytes the link's patch_value)
+            const std::string kind = i < plain && p.value >= 0         ? " value"
+                                     : i < plain                        ? (p.group >= 0 ? " plain" : "")
                                      : rated[i - plain].per_picture   ? " picture"   // (cabinet.c: the rate's share of the float)
                                      : rated[i - plain].between_ticks ? " ticks"
                                                                       : " rate";
@@ -2038,10 +2108,151 @@ private:
         }
         std::ofstream(save_ + "/mods-patches.txt", std::ios::trunc) << text;
         set_env("HK_PC_PATCHES", text.empty() ? "" : win_path(save_ + "/mods-patches.txt"));
+        // the [[find]]s, looked for in the game's process before its patches and hooks
+        finds_ = hk::mods::find_specs();
+        if (finds_.size() > HK_PC_FINDS) {
+            fprintf(stderr, "mods: %zu [[find]]s; a PC game takes %u\n", finds_.size(), HK_PC_FINDS);
+            return false;
+        }
+        const std::string flist = hk::pc::find_list(finds_);
+        std::ofstream(save_ + "/mods-finds.txt", std::ios::trunc) << flist;
+        set_env("HK_PC_FINDS", flist.empty() ? "" : win_path(save_ + "/mods-finds.txt"));
         int ct_group = -1;   // (its mod's group: started once the mod is whole)
         const int ct = hk::mods::chart_times(&ct_group);   // IIDX 9th style to GOLD: their chart files' times (cabinet.c)
         set_env("HK_PC_CHART_TIMES", ct > 1 ? std::to_string(ct) + (ct_group >= 0 ? " " + std::to_string(ct_group) : "") : "");
+        return hand_hooks();
+    }
+
+    // The mods' hooks to the game's process (HK_PC_HOOKS: runtime/pc/hooks.c puts them in as the
+    // program is loaded; their operands that follow a setting in the link, hooks_said)
+    bool hand_hooks() {
+        const auto hooks = hk::mods::hook_specs();
+        if (hooks.size() > HK_PC_HOOKS) {
+            fprintf(stderr, "mods: %zu hooks; a PC game takes %u\n", hooks.size(), HK_PC_HOOKS);
+            return false;
+        }
+        hooks_n_ = hooks.size();
+        const std::string text = hk::pc::hook_list(hooks);
+        std::ofstream(save_ + "/mods-hooks.txt", std::ios::trunc) << text;
+        set_env("HK_PC_HOOKS", text.empty() ? "" : win_path(save_ + "/mods-hooks.txt"));
+        if (hooks_n_) printf("mods: %zu hook%s to the game\n", hooks_n_, hooks_n_ == 1 ? " goes" : "s go");
+        // the game scripts (runtime/pc/gamescript.c, in hiraku-lua32.dll beside the cabinet's DLLs):
+        // the DLL named only when a mod has one
+        scripts_ = hk::mods::game_scripts();
+        if (scripts_.size() > HK_PC_SCRIPTS) {
+            fprintf(stderr, "mods: %zu game scripts; a PC game takes %u\n", scripts_.size(), HK_PC_SCRIPTS);
+            return false;
+        }
+        const std::string list = hk::pc::game_script_list(scripts_, [&](const std::string &f) { return win_path(f); });
+        std::ofstream(save_ + "/mods-scripts.txt", std::ios::trunc) << list;
+        set_env("HK_PC_GAME_SCRIPTS", list.empty() ? "" : win_path(save_ + "/mods-scripts.txt"));
+        const std::string lua = bin_dir() + "/pc/hiraku-lua32.dll";
+        if (!scripts_.empty() && file_size(lua) == UINT64_MAX) {
+            fprintf(stderr, "mods: no %s: the game scripts can't run\n", lua.c_str());
+            return false;
+        }
+        set_env("HK_PC_LUA_DLL", scripts_.empty() ? "" : win_path(lua));
+        if (!scripts_.empty()) printf("mods: %zu game script%s to the game\n", scripts_.size(), scripts_.size() == 1 ? " goes" : "s go");
+        hook_values();
         return true;
+    }
+    // The link's area for the mods (link.h v20)
+    hk_pc_mods *link_mods() const { return link_ ? (hk_pc_mods *)((char *)link_ + HK_PC_MODS) : nullptr; }
+    // Each hook's operand that follows a setting, as it is now (before the game starts, and as an
+    // action moves it)
+    void hook_values() {
+        hk_pc_mods *m = link_mods();
+        if (!m) return;
+        // value patches' numbers, hooks' when = "setting:..." values, the actions with a call
+        for (size_t i = 0; i < patches_.size() && i < 256; i++)
+            if (patches_[i].value >= 0) m->patch_value[i] = (int32_t)(uint32_t)hk::mods::patch_value(patches_[i].value);
+        for (size_t i = 0; i < hooks_n_; i++) m->hook_when[i] = (int32_t)hk::mods::hook_when_value(i);
+        for (const hk::mods::ActionCall &c : hk::mods::take_action_calls()) {
+            const uint32_t k = m->action_seq % HK_PC_ACTIONS;
+            m->action[k].script = c.script, m->action[k].down = c.down;
+            snprintf(m->action[k].fn, sizeof m->action[k].fn, "%s", c.fn.c_str());
+            __atomic_store_n(&m->action_seq, m->action_seq + 1, __ATOMIC_RELEASE);
+        }
+        // the game scripts' mods' settings, as "<script>/<name>" (gamescript.c's hk.setting)
+        if (!scripts_.empty()) {
+            uint32_t n = 0;
+            for (const auto &[name, value] : hk::mods::settings()) {
+                const size_t slash = name.rfind('/');
+                for (size_t k = 0; k < scripts_.size() && n < HK_PC_SETTINGS; k++)
+                    if (name.compare(0, slash, scripts_[k].folder) == 0 && slash == scripts_[k].folder.size()) {
+                        const std::string key = std::to_string(k) + name.substr(slash);
+                        if (key.size() >= sizeof m->setting[0].name) continue;
+                        if (strcmp(m->setting[n].name, key.c_str())) snprintf(m->setting[n].name, sizeof m->setting[n].name, "%s", key.c_str());
+                        __atomic_store_n(&m->setting[n].value, value, __ATOMIC_RELAXED);
+                        n++;
+                    }
+            }
+            __atomic_store_n(&m->setting_n, n, __ATOMIC_RELEASE);
+        }
+        for (size_t i = 0; i < hooks_n_; i++) {
+            const int32_t v = (int32_t)(uint32_t)hk::mods::hook_operand(i);
+            if (v != hook_value_[i] || !hook_said_[i]) m->hook_value[i] = hook_value_[i] = v;
+        }
+    }
+    // What the game's process did with each hook, said once (the log), and the counts it keeps
+    void hooks_said() {
+        hk_pc_mods *m = link_mods();
+        if (!m || (!hooks_n_ && scripts_.empty() && finds_.empty() && patches_.empty())) return;
+        hook_values();
+        // the [[find]]s, said once (pc.log has where)
+        for (size_t k = 0; k < finds_.size(); k++) {
+            const uint32_t st = m->find_state[k];
+            if (!st || st == find_said_[k]) continue;
+            find_said_[k] = st;
+            if (st == HK_PC_FIND_FOUND)
+                fprintf(stderr, "mods: %s: [[find]] %s at 0x%08x\n", finds_[k].mod.c_str(), finds_[k].name.c_str(), m->find_addr[k]);
+            else
+                fprintf(stderr, "mods: %s: [[find]] %s %s: the tables naming it are left out (%s)\n", finds_[k].mod.c_str(), finds_[k].name.c_str(),
+                        st == HK_PC_FIND_NONE ? "not found" : st == HK_PC_FIND_MANY ? "found in more than one place (its nth says which)"
+                                                                                    : "found, but its read isn't there",
+                        finds_[k].where.c_str());
+        }
+        // the game scripts' lines (their hk.log, a stop), and a stop on the window too
+        for (uint32_t seq = __atomic_load_n(&m->msg_seq, __ATOMIC_ACQUIRE); msg_seen_ != seq; msg_seen_++) {
+            if (seq - msg_seen_ > HK_PC_MSGS) {
+                fprintf(stderr, "mods: (%u of the game scripts' lines lost: more than %u a frame)\n", seq - msg_seen_ - HK_PC_MSGS, HK_PC_MSGS);
+                msg_seen_ = seq - HK_PC_MSGS;
+            }
+            char line[sizeof m->msg[0] + 1] = {};
+            memcpy(line, m->msg[msg_seen_ % HK_PC_MSGS], sizeof m->msg[0]);
+            fprintf(stderr, "mods: %s\n", line);
+        }
+        for (size_t k = 0; k < scripts_.size(); k++) {
+            const uint32_t st = m->script_state[k];
+            if (st == script_said_[k]) continue;
+            script_said_[k] = st;
+            if (st == HK_PC_SCRIPT_STOPPED || st == HK_PC_SCRIPT_REFUSED)
+                hk::modscript::notice({scripts_[k].mod, st == HK_PC_SCRIPT_STOPPED ? "Its game script stopped: see the log" : "Its game script didn't start: see the log"});
+        }
+        static std::vector<hk::mods::HookSpec> specs;
+        if (specs.size() != hooks_n_) specs = hk::mods::hook_specs();
+        for (size_t i = 0; i < hooks_n_; i++) {
+            const uint8_t st = m->hook_state[i];
+            if (st != hook_said_[i] && st != HK_PC_HOOK_NONE) {
+                hook_said_[i] = st;
+                // (at a [[find]]'s place: where it was found)
+                if (specs[i].find_at >= 0 && (size_t)specs[i].find_at < finds_.size() && m->find_state[specs[i].find_at] == HK_PC_FIND_FOUND)
+                    specs[i].at = m->find_addr[specs[i].find_at];
+                if (st == HK_PC_HOOK_IN)
+                    fprintf(stderr, "mods: %s: hook at 0x%08x in place (%s)\n", specs[i].mod.c_str(), specs[i].at, specs[i].where.c_str());
+                else if (st == HK_PC_HOOK_WAITING)
+                    fprintf(stderr, "mods: %s: its hook at 0x%08x waits for its original bytes (%s; pc.log has what's there)\n", specs[i].mod.c_str(),
+                            specs[i].at, specs[i].where.c_str());
+                else
+                    fprintf(stderr, "mods: %s: its hook at 0x%08x is refused, left out: %s (at 0x%08x; %s; pc.log has the bytes)\n",
+                            specs[i].mod.c_str(), specs[i].at, hk::pc::hook_refusal(st).c_str(), m->hook_detail[i], specs[i].where.c_str());
+            }
+            if (specs[i].op == hk::mods::HookSpec::Op::count) {
+                uint32_t hi = m->hook_runs_hi[i], lo = m->hook_runs_lo[i];
+                if (hi != m->hook_runs_hi[i]) hi = m->hook_runs_hi[i], lo = m->hook_runs_lo[i];   // (the low word wrapped between)
+                hk::mods::hook_counted(i, (uint64_t)hi << 32 | lo);
+            }
+        }
     }
 
     // A patch the game's process put in place: said once (as the other cores' mods::frame says it).
@@ -3104,6 +3315,16 @@ private:
     std::vector<hk::mods::MemoryPatch> patches_;   // the mods' (hand_mods)
     bool patch_said_[256] = {};
     bool patch_fit_[256] = {};   // (told mods::patch_fits)
+    // the mods' hooks in the game's process (hand_hooks): how many, each one's state as last said,
+    // the operands last written to the link
+    size_t hooks_n_ = 0;
+    std::vector<hk::mods::GameScript> scripts_;   // the game scripts (hand_hooks)
+    std::vector<hk::mods::FindSpec> finds_;        // the [[find]]s (hand_patches)
+    uint32_t find_said_[HK_PC_FINDS] = {};
+    uint32_t msg_seen_ = 0, script_said_[HK_PC_SCRIPTS] = {};
+    uint8_t hook_said_[HK_PC_HOOKS] = {};
+    int32_t hook_value_[HK_PC_HOOKS] = {};
+    bool mods_pc64_ = false;   // (mod_for: the game's loader is the 64-bit one, which has no hooks yet)
     bool ahead_ = false;   // --game-ahead
     // --gpu-picture (host/gpupicture.h, link.h v17): asked for; the loader's textures opened (their
     // set: the link's gpu_ready then); the texture of the last picture shown (-1: its pixels); what was

@@ -121,7 +121,8 @@ struct Setting {
     bool tick() const { return choices.empty() && min == 0 && max == 1; }   // a plain on/off
 };
 struct Action {
-    std::string name, label, binding, setting, what;   // what: "up", "down" or "toggle"
+    std::string name, label, binding, setting, what;   // what: "up", "down", "toggle" or "hold" ("call" with call)
+    std::string call;                                  // the PC games: a game script's function, called (no setting)
     std::string where;
     bool notify = true;   // notify = false: no box over the game when it moves its setting (needs "quiet")
 };
@@ -226,15 +227,22 @@ inline Setting setting(const Table &t, const std::string &where) {
 
 inline Action action(const Table &t, const std::string &where) {
     using namespace detail;
-    known(t, where, {"name", "label", "binding", "setting", "do", "notify"});
+    known(t, where, {"name", "label", "binding", "setting", "do", "notify", "call"});
     Action a;
     a.where = where;
     a.name = ident(t, where, "name");
     a.label = str(t, where, "label", false);
     a.binding = str(t, where, "binding", true);
+    a.call = str(t, where, "call", false);
+    if (!a.call.empty()) {   // the game script's call(down): pressed and let go (the PC games)
+        if (t.values.count("do") || t.values.count("setting")) throw std::runtime_error(where + ": an action with 'call' has no 'do' or 'setting'");
+        a.what = "call";
+        return a;
+    }
     a.what = str(t, where, "do", true);
-    if (a.what != "up" && a.what != "down" && a.what != "toggle")
-        throw std::runtime_error(where + ": 'do' is \"up\", \"down\" (the setting by its step) or \"toggle\" (from its min to its max and back)");
+    if (a.what != "up" && a.what != "down" && a.what != "toggle" && a.what != "hold")
+        throw std::runtime_error(where + ": 'do' is \"up\", \"down\" (the setting by its step), \"toggle\" (from its min to its max and back) "
+                                         "or \"hold\" (its max while held, its min let go)");
     a.setting = str(t, where, "setting", true);
     if (auto it = t.values.find("notify"); it != t.values.end()) {
         if (t.is_string.at("notify") || (it->second != "true" && it->second != "false"))
@@ -297,6 +305,10 @@ inline Defs read(const std::string &text, const std::string &file) {
         }
     }
     for (Action &a : d.actions) {
+        if (!a.call.empty()) {
+            if (a.label.empty()) a.label = a.name;
+            continue;
+        }
         bool found = false;
         for (const Setting &s : d.settings) found |= s.name == a.setting;
         if (!found) throw std::runtime_error(a.where + ": no [[setting]] '" + a.setting + "' in this mod");

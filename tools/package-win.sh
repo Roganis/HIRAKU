@@ -52,6 +52,8 @@ for f in $ffdlls; do "$strip" -o "$d/bin/$f" "$build/$f"; done
 if [ -d "$build/pc" ]; then
   mkdir -p "$d/bin/pc"
   cp "$build"/pc/ezusb.dll "$build"/pc/libacio.dll "$d/bin/pc/"
+  # the mods' game scripts (Lua in the 32-bit games' process: runtime/pc/gamescript.c), loaded only with one
+  cp "$build"/pc/hiraku-lua32.dll "$d/bin/pc/"
   # the C02 cabinet's board (beatmania IIDX 9th style) and its later games' (RED), in a folder of their own
   for f in ezusb.dll RtEffect.dll; do if [ -f "$build/pc/c02/$f" ]; then mkdir -p "$d/bin/pc/c02" && cp "$build/pc/c02/$f" "$d/bin/pc/c02/"; fi; done
   # the C33 cabinet's (the ee'MALL station): its I/O board, video board and touch panel, and a forwarder

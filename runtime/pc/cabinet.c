@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cabinet.h"
+#include "hooks.h"
 #include "imagebase.h"
 #include "../shell/wintimer.h"
 
@@ -796,7 +797,8 @@ static void waits_report(void);
 // mod_at: the address as the mod gave it (the program's own, at its preferred base: imagebase.h)
 // group: its mod's, when that mod goes in whole (one that changes the game's rate: mods.h
 // MemoryPatch::group), else -1; fits: its original bytes (or its replace) seen at its place
-static struct patch { uint8_t *at, *original, *replace; size_t n; int once, done, rate, line; uint32_t mod_at; int group, fits; } *g_patches;
+// value: its bytes the link's patch_value[line] (a value patch, made again as its setting moves)
+static struct patch { uint8_t *at, *original, *replace; size_t n; int once, done, rate, line; uint32_t mod_at; int group, fits, value; } *g_patches;
 static int g_npatches;
 // A group's patches go in only once each of those with original bytes has been seen fitting (a mod
 // made for another revision of the program: none of it, rather than its [[rate]]'s side alone)
@@ -815,6 +817,15 @@ static void program_image(void) {
     done = 1;
     HMODULE m = (HMODULE)hk_program();
     hk_image_open(&g_img, m, (uintptr_t)m);
+    // its base as its file has it (an EXE moved by Wine has the new one in its mapped header)
+    char path[MAX_PATH];
+    if (GetModuleFileNameA(m, path, sizeof path) && hk_image_file_base(&g_img, path) && g_img.preferred != g_img.real)
+        hk_log("hiraku-pc: mods: the program at %08lx, its file's base %08lx: the mods' addresses moved with it", (unsigned long)g_img.real,
+               (unsigned long)g_img.preferred);
+}
+const struct hk_image *hk_program_image(void) {
+    program_image();
+    return &g_img;
 }
 static uintptr_t moved(uint32_t addr) { return (uintptr_t)hk_image_move(&g_img, addr); }
 static uint32_t unmoved(uintptr_t addr) { return (uint32_t)hk_image_unmove(&g_img, addr); }
@@ -852,9 +863,14 @@ static void read_patches(void) {
         const char *addr = word(&at), *once = word(&at), *orig = word(&at), *repl = word(&at), *kind = word(&at), *group = word(&at);
         if (!repl) { unread++; continue; }
         if (!kind) kind = "";
-        struct patch p = {(uint8_t *)(uintptr_t)strtoul(addr, NULL, 16), NULL, NULL, 0, atoi(once), 0,
+        uint32_t where = (uint32_t)strtoul(addr, NULL, 16);
+        if (*addr == '@' && !hk_find_address(atoi(addr + 1), &where)) {   // a [[find]]'s place, not found: left out (said with the find)
+            hk_link()->patch_done[line_no] = 0;
+            continue;
+        }
+        struct patch p = {(uint8_t *)(uintptr_t)where, NULL, NULL, 0, atoi(once), 0,
                           !strcmp(kind, "rate") ? 1 : !strcmp(kind, "ticks") ? 2 : !strcmp(kind, "picture") ? 3 : 0, line_no, 0,
-                          group && atoi(group) >= 0 && atoi(group) < HK_GROUPS ? atoi(group) : -1, 0};
+                          group && atoi(group) >= 0 && atoi(group) < HK_GROUPS ? atoi(group) : -1, 0, !strcmp(kind, "value")};
         const int n = unhex(repl, &p.replace);
         if (n <= 0 || (strcmp(orig, "-") && unhex(orig, &p.original) != n)) { unread++; continue; }
         if (p.rate && (!p.original || p.once)) continue;   // (mods.cpp refuses these)
@@ -968,11 +984,36 @@ static void groups_check(void) {
     }
 }
 
+// The mods' hooks (hooks.c), put in after the patches: none over a patch's bytes (their places here)
+static int g_hooks_waiting;
+static void start_hooks(void) {
+    const char *h = getenv("HK_PC_HOOKS"), *g = getenv("HK_PC_GAME_SCRIPTS");
+    if ((!h || !*h) && (!g || !*g)) return;
+    static uintptr_t *at;
+    static size_t *n;
+    at = calloc((size_t)g_npatches + 1, sizeof *at), n = calloc((size_t)g_npatches + 1, sizeof *n);
+    if (!at || !n) return;
+    for (int i = 0; i < g_npatches; i++) at[i] = (uintptr_t)g_patches[i].at, n[i] = g_patches[i].n;
+    hk_hooks_start(at, n, g_npatches);
+    g_hooks_waiting = 1;   // (looked at again before each picture while one waits for its bytes, or a game script runs)
+}
+
 static void apply_patches(void) {
     groups_check();
+    struct hk_pc_link *l = hk_link();
+    const struct hk_pc_mods *mods = l->magic == HK_PC_LINK_MAGIC ? (const struct hk_pc_mods *)((const char *)l + HK_PC_MODS) : NULL;
     for (int i = 0; i < g_npatches; i++) {
         struct patch *p = &g_patches[i];
         if (p->group >= 0 && !g_whole[p->group]) continue;   // its mod not whole (yet): none of it
+        if (p->value && mods && p->line < 256) {   // its setting moved: its bytes again, put where the old ones are
+            const uint32_t v = (uint32_t)mods->patch_value[p->line];
+            uint8_t now[4];
+            for (size_t k = 0; k < p->n && k < 4; k++) now[k] = (uint8_t)(v >> (8 * k));
+            if (p->n <= 4 && memcmp(now, p->replace, p->n)) {
+                if (present(p->at, p->n) && !memcmp(p->at, p->replace, p->n)) put(p->at, now, p->n);
+                memcpy(p->replace, now, p->n);
+            }
+        }
         if (p->rate == 3 && g_rate_on) {   // a cabinet frame's time: the rate's picture's
             float f;
             memcpy(&f, p->original, 4);
@@ -1446,6 +1487,7 @@ void hk_present_begin(void) {
         l->chart_frame_ns = r == 0 ? 16652800u : r == 1 ? 16680600u : 0;
     }
     if (g_npatches) apply_patches();
+    if (g_hooks_waiting) g_hooks_waiting = hk_hooks_picture();   // (a hook whose bytes weren't there yet; the game scripts' on_picture)
     dbg_records();
     dbg_watch();
     dbg_dumps();
@@ -2466,6 +2508,7 @@ void hk_cabinet_start(void) {
     }
     read_map();
     read_files();
+    hk_finds_start();   // (the mods' [[find]]s: the patches and hooks naming them need their places)
     read_patches();
     const char *w = getenv("HK_PC_WINDOW");
     if (w && !strcmp(w, "full")) g_win_full = 1;
@@ -2493,6 +2536,7 @@ void hk_cabinet_start(void) {
     hk_vsock_patch_program();
     hk_press_patch_program();
     if (g_npatches) apply_patches();   // the program's own code and data, as it's loaded
+    start_hooks();                     // ... and the mods' hooks (HK_PC_HOOKS), none over a patch
     patch_game_modules();
     // LoadLibraryA too, in the program, so modules loaded later get the same
     HMODULE exe = GetModuleHandleA(NULL);

@@ -207,6 +207,15 @@ public:
     // memory is their own process's, and mem() has only the words a [[rate]] watches)
     virtual bool mod_memory() const { return true; }
 
+    // The mod API's hooks run elsewhere than in this core (the PC games: inside the game's own
+    // process, which hiraku-pc hands them to): true, and host/mods.cpp keeps the [[hook]]s for the
+    // core to hand over (mods::hook_specs) rather than calling mod_hook. Their memory and registers
+    // are the game's; a hook's `original` bytes are checked there
+    virtual bool mod_hooks_elsewhere() const { return false; }
+    // The game the mod API's questions above are for, told first (mods::load, --mod-api): a core
+    // whose answers depend on the game (the PC games' 64-bit loader has no hooks yet)
+    virtual void mod_for(const std::string &root, const std::string &game) { (void)root, (void)game; }
+
     // New virtual functions go here, after the others: cores are also built in separate trees (the
     // Python core's), and one built against an older copy of this class keeps the ones it knows in
     // their places rather than a shifted table.

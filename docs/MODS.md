@@ -10,7 +10,7 @@ What a mod can do is the same on every board, because it works on the parts HIRA
 |---|---|---|
 | **memory** (`[[patch]]`) | code and data in the game's RAM | bytes at an address, put there whenever the bytes the mod expects are there (so a patch waits for code loaded later, and comes back if it's loaded again) |
 | **media** (`[[bytes]]`, `[[file]]`) | anything the game reads from its discs or disks | the bytes it reads at an offset, or a whole file (by its path on an ISO 9660 disc, or on a Konami Python 1 disk), served from the mod's own files |
-| **instructions** (`[[hook]]`, the mod API) | a register or word of RAM just before an instruction runs | a fixed change (by a number or a setting the player moves with a key), or a count; Firebeat for now (below) |
+| **instructions** (`[[hook]]`, the mod API) | a register or word of RAM just before an instruction runs | a fixed change (by a number or a setting the player moves with a key), or a count; Firebeat and the 32-bit PC games for now (below) |
 
 What it changes is the game's business: which file holds the song list, which function draws the
 notes. A mod for one game carries that knowledge; the layers don't need any.
@@ -30,8 +30,9 @@ the game), in order, and **Settings…** there opens the chosen mod's settings (
 line takes `--mod FOLDER`, several in order. Where two mods
 change the same thing, the first one wins, as with ifs_layeredfs (whose mods are listed by name). That
 holds for memory patches too: of two `[[patch]]`es that expect the same bytes, the first mod's goes
-in; one with no `original` (written every frame) is left out where a mod before it patches, and
-the log says so.
+in (the log warns of the two); one with no `original` (written every frame) is left out where a
+mod before it patches, and so is one over another mod's patch tied to a `[[rate]]` (put in and
+taken out each picture, the two would undo each other), and the log says so.
 
 ## Codes a mod types (`macros.txt`)
 
@@ -275,8 +276,11 @@ step = 1                        # what an action moves it by (default 1)
 name = "later"
 binding = "key:Keypad 8"        # a bindings file's spelling: key:..., joy0:button3, joy[NAME]:hat0 up...
 setting = "shift"
-do = "up"                       # "up" or "down" by its step (held: again and again), or "toggle"
-                                # (from min to max and back)
+do = "up"                       # "up" or "down" by its step (held: again and again), "toggle"
+                                # (from min to max and back), or "hold" (its max while the key is
+                                # held, its min let go)
+# call = "on_leave"             # (the PC games) in place of setting and do: the game script's
+                                # on_leave(down), at the game's next picture (needs "game-script")
 # notify = false                # (optional) no box over the game when it moves the setting: for a
                                 # mod that shows its own values (needs "quiet" in requires)
 
@@ -293,6 +297,13 @@ count = "best"                  # or: a counter (said in the log at the end)
 when = "r3"                     # (optional) only while this register (or memory: an address and
 min = 10                        # when_size) is from min to max, signed; either may be left out
 max = 10
+# original = "8b 45 08 89 c1"   # (the PC games) the bytes the hook expects at `at`: without them
+                                # there, it waits (below, "The PC games")
+# skip_to = 0x10012460          # (the PC games) after the step, the game goes on there instead
+# return = true                 # ... or returns from the function, eax as the step left it,
+# pop = 8                       #     taking `pop` bytes of arguments off (a stdcall's ret 8)
+# base = "eax"                  # ... memory at a register plus the address (set = 2: [eax+2]);
+                                #     when_base likewise for a `when` of memory
 ```
 
 The rules, which stay as they are for every HIRAKU with mod API 1 (a later one only adds keys,
@@ -305,10 +316,13 @@ tables and capabilities; one that changes a rule is API 2, and a HIRAKU says whi
   A hook's change to a register or to RAM is the game's from then on; a hook doesn't change code
   (a patch does).
 - **Registers by the machine's own names**: Firebeat (PowerPC 403) `r0`-`r31`, `cr`, `xer`,
-  `lr`, `ctr`. Values are 32 bits; `add`/`sub` wrap; `when` compares signed (a memory word by its
-  size).
-- **Memory in the machine's own order**: big-endian on Firebeat, as `[[patch]]`'s bytes. An
-  address is the program's (Firebeat's 0x80000000 and up).
+  `lr`, `ctr`; the 32-bit PC games (x86) `eax` `ecx` `edx` `ebx` `esp` `ebp` `esi` `edi` `eflags`
+  (`esp` read only, in a `when`; of `eflags` a hook changes the status flags CF, PF, AF, ZF, SF
+  and OF, the others stay). Values are 32 bits; `add`/`sub` wrap; `when` compares signed (a
+  memory word by its size).
+- **Memory in the machine's own order**: big-endian on Firebeat, little-endian on the PC games,
+  as `[[patch]]`'s bytes. An address is the program's (Firebeat's 0x80000000 and up; a PC game's
+  as a disassembler shows it, below).
 - **Settings live in the saves' folder**: `<saves>/mod-settings/<game>/<mod folder>.txt` (see
   *Where mods live*), lines of `name=value`, and each action's binding as
   `action.<name>=key:...`, which the player may change there while the game isn't running (the
@@ -321,6 +335,13 @@ tables and capabilities; one that changes a rule is API 2, and a HIRAKU says whi
   name, where two mods have the name) sets one for a run without keeping it: scripts and tests.
 - **An action never takes one of the game's controls**: where the game has the same key or button,
   the game keeps it and the log says so once.
+- **An input script fires an action by its name** (2026-12-01): `press "Mod action NAME"` (or
+  `"Mod action FOLDER/NAME"`, FOLDER the mod's folder's name, where two mods have an action of that
+  name) in a `.his` script (`--script`) does what the action's key does, pressed and let go: for
+  tests, where the window doesn't get keys (a nested session) and the key's binding is the
+  player's. The setting moves and is kept as with the key, said in the log, with no box over the
+  game; a name no mod has is said in the log and changes nothing. Mods' scripts don't see it in
+  `on_input` (it isn't one of the game's controls).
 - **Checked at start, refused with a message**: `api` above this HIRAKU's ("this mod is for mod
   API 2, this HIRAKU's is 1"); a capability in `requires` that this core or build hasn't ("this
   mod needs hook; this core/build has none (it has: settings, actions)"); a `[[hook]]`,
@@ -330,8 +351,9 @@ tables and capabilities; one that changes a rule is API 2, and a HIRAKU says whi
   whose SHA-1 is ...; this run's (...) is ..."); a register the machine hasn't; and a hook at an
   address in none of the program's functions (it would never run).
 - `program` is the SHA-1 of the whole program image the run loads (`dumps/<game>/program.bin` on
-  Firebeat, or `--image`), the same as `games/<game>/game.toml`'s `[program] sha1` and
-  `sha1sum`'s.
+  Firebeat, or `--image`; a PC game's EXE, or for the loaders' games the DLL with the game's code:
+  `popn22.dll`, the 64-bit pop'n's `popn.dll`, in the game's folder's `modules`), the same as
+  `games/<game>/game.toml`'s `[program] sha1` and `sha1sum`'s.
 
 `--mod-api` (any game's program) prints the API version, the capabilities, the registers, the
 byte order and the program's SHA-1, and exits:
@@ -347,9 +369,12 @@ program: 1b5bd916011107a82f5324558f60c1cbb144c0e3 (.../dumps/bm3final/program.bi
 
 Which programs have what: `settings`, `script`, `input` and `choose` every one; `memory` every one whose
 machine is emulated (not the PC games, whose memory is their own process's); `actions` (and
-`quiet` with it) and `draw` every one with a window (all of a release's); `hook` only `hiraku-firebeat`, the executor
+`quiet` with it) and `draw` every one with a window (all of a release's); `hook` `hiraku-firebeat`, the executor
 (PLAN.md section 27), which builds the program's functions at start and puts a hook's step in
-before its instruction. A Firebeat game's
+before its instruction, and `hiraku-pc` for the 32-bit PC games (pop'n music 15 on, the PC IIDX
+games, the ee'MALL station, the last 32-bit PC pop'n), whose hooks go into the game's own process
+(below, "The PC games"); not yet the 64-bit PC pop'n. `game-script`, `game-memory` and `game-call`
+(below, "Game scripts") `hiraku-pc` for the same 32-bit PC games. A Firebeat game's
 own binary (`hiraku-bm3final`, built from source with the game's code compiled in) has no hooks:
 given a mod that needs them, it starts `hiraku-firebeat` from its own folder in its place, with
 `--game` and the same options (on Windows, where a release has only `hiraku-firebeat` anyway, it
@@ -487,6 +512,10 @@ settings as kept: read them from `on_frame` on) refuses the mod, with the file a
 **recordings (`--record`, F6) have no mod drawing in them**: only the window's copy has it. With no
 mod nothing changes; with a script, its callbacks run on the machine's thread, between its frames
 (and before its hooked instructions), so two runs with the same input script give the same digests.
+To see the window's copy without a display (a nested session, a test), `HK_WINDOW_SNAP=FRAME,FILE.ppm`
+writes the window as it shows that frame, the mods' window layer and HIRAKU's boxes over the
+picture; `HK_WINDOW_SNAP=F1+F2+F3,FILE.ppm` each of those frames, to `FILE-<frame>.ppm`
+(2026-12-01: a panel while playing, on the result screen, switched off, in one run).
 
 At exit the log has a line for each script: its calls, the most instructions one took, its memory
 at most, and why it stopped if it did. Under it, a line for each kind of callback the script has
@@ -538,8 +567,100 @@ the work: what the graphics card does later shows in the flush, the swaps, the h
 frame"); nothing is made to wait just to time it.
 
 Not there yet (later versions of the API): hooks on the other cores (DJ Main, System 573, Twinkle,
-the Konami Python and PC games), pictures and sounds from a mod's files, files chosen again while
-the game runs (a change applies from the next start, below).
+the Konami Python games, the 64-bit PC pop'n), pictures and sounds from a mod's files, files chosen
+again while the game runs (a change applies from the next start, below).
+
+### Game scripts (the PC games)
+
+On a PC game the mod's `script` runs in hiraku-pc, beside the game: its controls, its frames, its
+drawing. What has to happen inside the game, on its own thread at one of its instructions, is a
+second file's: `game_script = "game.lua"`, a Lua 5.4 file run **inside the game's own process**
+(the 32-bit PC games, 2026-12-01). A hook's `call` names a function of it, which sees and changes
+the game's registers, reads and writes the game's memory, calls the game's functions, and may skip
+the game's code or return from its function. The two scripts share nothing but the **shared
+store** (`hk.shared`) and the mod's settings; the sample in `tests/mods/sample-game-script`
+(made-up addresses) has both.
+
+```toml
+api = 1
+requires = ["hook", "settings", "script", "game-script", "game-memory", "game-call"]
+script = "mod.lua"            # in hiraku-pc: on_frame, on_input, drawing (as above)
+game_script = "game.lua"      # in the game's process
+
+[[hook]]
+at = 0x10014000
+call = "on_result"            # the game script's function
+```
+
+```lua
+local shown = 0
+function on_result(r, at)          -- before the instruction at `at` (as the mod wrote it)
+  if r.al == 0 and shown == 0 then r.al, shown = 1, 1 end
+  -- nothing returned: the instruction and those after it run; or
+  -- return hk.skip(0x10014030)     -- the game goes on there (an address as the mod writes it)
+  -- return hk.ret(1 [, 8])         -- return from the function: eax 1, 8 bytes of arguments off
+end
+function on_load() end             -- once, when the hooks are in (before the game's code runs)
+function on_picture()              -- before each of the game's pictures, on its drawing thread
+  hk.shared.set("pressed", hk.call(hk.moved(0x10015000), "cdecl", 0x1ef))
+end
+```
+
+- **Capabilities**: `game-script` for `game_script` and a PC hook's `call`; `game-memory` for
+  `hk.read*`, `hk.write*`, `hk.write_code`; `game-call` for `hk.call`. `--mod-api` lists them for
+  the 32-bit PC games only. A function of the game script that isn't there refuses its hook (said
+  in `pc.log` and hiraku-pc's log); one used without its capability in `requires` is an error.
+- **The registers** (`r`, only during its call): `r.eax` .. `r.edi`, `r.eflags` (32 bits, 0 and up;
+  `r.eax = -1` is 0xffffffff), their parts `r.al r.ah r.ax` (and of ecx, edx, ebx; `r.sp r.bp r.si
+  r.di`), the flags as booleans `r.cf r.pf r.af r.zf r.sf r.of` (and `r.df` to read). `esp` is read
+  only (the game's, as at the instruction): a script leaves a function with `hk.ret`, or goes
+  elsewhere with `hk.skip`. Of eflags only the status flags change. The first hook at an address
+  that skips or returns ends that address's hooks for that run.
+- **hk** (the game script's): `hk.read8/16/32(a [, signed])`, `hk.readf(a)`, `hk.readd(a)`,
+  `hk.read_bytes(a, n)` (a string), `hk.write8/16/32(a, v)`, `hk.writef`, `hk.writed`,
+  `hk.write_bytes(a, s)`: the game's memory, at **this run's** addresses (a pointer the game holds,
+  as it is); `hk.moved(a)` turns an address as the mod writes it (the program's, at its preferred
+  base) into this run's, `hk.unmoved(a)` back, `hk.program()` gives the program's place, size and
+  preferred base. A bad address is nil (a read) or false (a write), never a crash; writing code
+  (read-only) is `hk.write_code(a, s)` (the program's own image only, as a patch writes it).
+  `hk.call(a, conv, ...)` calls the game's function at `a` (this run's) by its convention, `"cdecl"`,
+  `"stdcall"`, `"thiscall"` (the first argument in ecx) or `"fastcall"` (the first two in ecx and
+  edx), with up to 16 whole numbers (true, false and nil as 1, 0, 0), on the calling thread; eax and
+  edx come back. A fault in the game's function is the game's. `hk.setting(name)` (as hiraku-pc
+  has it now: an action's key reaches it the next frame), `hk.counter(name)` (the mod's `count`
+  hooks of that name), `hk.shared.get(name)` / `hk.shared.set(name, v)`, `hk.log(text)` (and
+  `print`: pc.log and hiraku-pc's log), `hk.time()` (seconds since the script started, the PC's
+  clock: the game is a real program here), `hk.has(name)`, `hk.api`, `hk.skip(a)`, `hk.ret(v [, pop])`,
+  `hk.found(name)` and `hk.find(pattern [, from, to])` (a `[[find]]`'s place, a pattern's places: as
+  the mod writes addresses). An `[[action]]` with `call = "fn"` runs the game script's `fn(down)` at
+  the game's next picture, pressed (true) and let go (false).
+  The host's `hk.read*`, drawing, `on_input`, `hk.set_setting` and `hk.notice` aren't the game
+  script's: they're the host script's.
+- **The shared store**: 64 named whole numbers (64-bit) both scripts of a mod read and write, by
+  name (`hk.shared.set("found", 3)` in one, `hk.shared.get("found")` in the other; nil before it's
+  set). The host script has `hk.shared` on the PC games only. Each mod's names are its own, but
+  the 64 places are the game's, shared by all its mods (a name is kept as `<mod folder>/<name>`,
+  59 bytes at most: a longer one is cut). Numbers only: a table (a chart of counts) is packed into
+  words by the mod (the timing panel below keeps 31 counts in 8). The host script's
+  `hk.shared.set` is an error in `draw_game`/`draw_window` (`get` is fine there).
+- **Threads**: a hook's function runs on whichever of the game's threads reaches the instruction;
+  one thread at a time is in a script (another waits), so a script's own variables need no care.
+  A function that calls the game (`hk.call`) through code with another of its hooks runs that hook
+  inside, up to 8 deep (beyond: that call is left out, said once).
+- **The game's state kept**: around a hook's call the game's x87 and SSE registers are saved and
+  given back whole (the script runs with its own: the x87 at full precision, SSE flushing nothing to
+  zero), as are
+  every general register and flag the script doesn't change.
+- **Limits and stops**: as the host's scripts (the same sandbox, a hook's call 100,000 Lua
+  instructions, `on_load` and `on_picture` a million, the file's first run ten million, 32 MB).
+  Over either, or an error, and the game script is **stopped**: `pc.log` and hiraku-pc's log say
+  why ("mods: Bad: its game script is stopped, the game goes on: game.lua:1: ... (in a hook's
+  call)"), the window says so, its calls do nothing from then on, and the mod's fixed hooks,
+  patches and host script go on. A file that fails as it first runs never starts (said).
+- **Costs**: with no game script nothing more is loaded: the game scripts' DLL
+  (`bin/pc/hiraku-lua32.dll`) is loaded into the game only when a mod has one. A hook with a call
+  costs about 0.2 µs each time its instruction runs with an empty function (measured under Wine:
+  the registers, x87 and SSE saved, the script entered); a fixed hook about 0.01 µs.
 
 ### Files and patches chosen by a setting (`choices`, `when`, `[[files]]`)
 
@@ -1578,6 +1699,84 @@ The mode's mix is louder: the same attract music and demonstration song measured
 than in the standard mode (the core's sound), so the mod's `[sound] level_db = -1` takes the place
 of the game's +14 dB while it's on (above, "The game's sound level").
 
+## beatmania IIDX EMPRESS's timing panel (`games/iidx16/mods/timing-panel`)
+
+The first mod written from this page alone (2026-12-01), for the program of 2009072200 (the
+unpacked `bm2dx.exe`, `program` its SHA-1). While a song plays, a panel shows for each player:
+FAST and SLOW (presses judged early and late that weren't a PGREAT), the last press's judgement and
+its distance from the note in frames and milliseconds, the mean distance in milliseconds, the EX
+score against AAA's pace ("AAA -12": EX, PGREAT 2 and GREAT 1, less 8/9 of twice the notes gone by
+so far, judged or missed; at the song's end, of every note it reached), how many presses were judged, a chart of every judged press of the song by its distance (-15 to +15 frames)
+over the game's own windows (PGREAT gold, GREAT blue, GOOD green, BAD purple; the mean a line), and
+each lane's FAST and SLOW (keys 1-7, S the turntable) where the panel is wide enough. The counts
+start again as each song starts (not the attract demo's, which plays on autoplay: its presses
+aren't counted), and the last song's stay on its result screen and after.
+
+Where it goes. In a 16:9 window (the usual case: the game's 640x480 is shown 16:9, as on its
+cabinet, so it fills the window) there are no bars beside the picture, and the panels go over the
+middle of it, the movie between the two lane fields (27 % to 73 % of its width), in its top two
+thirds: player 1's on the left of the middle, player 2's on the right, side by side, never over a
+lane field or the gauges and score boxes under them. Once the song is over (its chart has stopped:
+its position word still for three quarters of a second), each player's panel there becomes a
+small strip (FAST, SLOW, the mean, the pace, the judged count) in the result screen's empty middle,
+between the players' number boxes and above the song's name, player 1's above player 2's, so the
+grade and the graphs show; it stays until a chart runs again (the next song's; the attract demo's
+brings the full panel back, with the last song's counts). The screens after the result aren't told
+apart: the next music select shows the strips too, over its middle. In a window wider than 16:9 (bars of 120
+pixels or more beside the picture) each player's panel goes in a bar: player 1's in the left one,
+player 2's in the right one, or both in the bar **Panel's side** asks for (that setting is for the
+bars only: over the picture each player's panel keeps its place). A player's panel shows once
+they have pressed in the song (player 1's until then). Settings: **Panel** (on/off), **Panel's
+side** (each player's, left, right), **Timing chart** (on/off); the action **F8** shows or hides the
+panel while playing.
+
+How: a game script hook (`game.lua`) where the judging routine (0x4884d0) has judged a pressed lane
+(0x488688: the distance in dx, the judgement in si, the lane on the stack), found by its bytes
+with the tables it reads (`[[find]]`); one at the chart's start (0x4894bc, its position set to 0);
+one where a note goes past its windows, judged or not (0x488c7d: its lane in eax, the note at esi,
+whose byte at +0xa says whether it was judged: the misses, for the pace).
+It only reads. A press counts as the game counts it: not while the demo's autoplay is on, not when
+the lane has no note left (the game shows no judgement then), not a press too early for any window.
+A turntable's distance is the game's, one frame less than its keys'. Milliseconds are frames times
+the chart's frame (16.65 or 16.68 ms, the monitor check's). Distances are whole frames: the
+game judges no finer, so the mean of a player who presses on time is near +0.5 frame (PGREAT is a
+distance of 0 or 1).
+
+With HIRAKU's own judging changes: `--press-time` moves the pressed lanes' distances before the
+game judges (runtime/pc/press.c, which takes the judging routine's one call): the hook is inside
+that routine and sees the distance moved, what the game judges. With the high frame rate mod
+(`high-frame-rate`), the charts are in half frames and HIRAKU takes the distances back to the
+cabinet's whole frames before the judging: the panel shows cabinet frames, and the chart's frame
+it reads (halved by that mod) is doubled back for the milliseconds. Both mods load together (no
+byte of the one's is the other's).
+
+The other PC IIDX programs (only their files searched, nothing run): the judging place's pattern is
+in none of 10th style to GOLD nor DJ TROOPERS; DJ TROOPERS has the chart start's and the chart
+frame's patterns, the others none; 9th style not looked at. A port needs the place found again (and
+`game` and `program` are EMPRESS's anyway).
+
+Checked (Wine, a nested session at 60 Hz, scripted stages from a test card, 2026-12-01): on each
+stage's result screen the panel's count of judged presses is the game's PGREAT + GREAT + GOOD + BAD,
+and its FAST + SLOW those less the PGREATs: 66 (5/1/22/38), 71 (4/3/30/34) plain; 85 (8/5/30/42)
+with `--press-time`; 83 (6/5/34/38) with the high frame rate mod (its distances shown in the
+cabinet's frames: a BAD 10 frames late, 166.5 ms); 95 (8/4/36/47) for player 2 alone, in the right
+bar, player 1's panel not shown; two players at once in a 16:9 window (beginner mode, both
+pressing): both panels over the movie, no lane covered, 23 (2/1/6/14) and 21 (0/1/7/13), each
+side's as its own side of the result screen. The pace line: EX as the result screen's (2 x PGREAT +
+GREAT), and its notes gone by equal to the judged presses and the result screen's POORs in a
+normal-mode stage (291 = 94 + 197, a failed stage: the notes it reached, not the chart's 760) and
+for player 1 in the two-player stage (98 = 23 + 75); in beginner mode it was over by 2 (player 2)
+and by 5 (a stage nobody pressed in: 55 against 50 POORs), not understood (perhaps notes going by
+after beginner mode's stage has ended). The chart's whole note count wasn't found, so the line at a
+song's end is against the notes it reached. The attract demo and a tutorial's demonstration counted nothing;
+the panel kept the song's counts on its result screen and the next stage's music select; the action
+(fired by the script's `Mod action panel`) hid and showed it. Not shown: that the game judges the
+same with and without the mod in a like-for-like run: the test stage's song (chosen by the music
+select's timer) and its start differed from run to run with or without the mod, so no two runs
+played the same presses against the same notes. The hooks write nothing (the game script reads
+only; the hook's code puts every register and flag back). Two players at once not run. Not checked
+on Windows or a cabinet. The script's cost: about 0.05 ms a frame (hiraku-pc's log).
+
 ## How the layers work
 
 - **Patches:** every frame, before the game's frame runs, each patch looks at its address: with
@@ -1694,11 +1893,74 @@ so their memory and files are the game's own process's, not an emulated machine'
   PC games' do (its addresses as `popn22.dll` lays itself out, from 0x10000000), and `[[text]]` is
   looked for in that DLL.
 
+- **Hooks** (`[[hook]]`, the 32-bit PC games, 2026-12-01): hiraku-pc hands them to HIRAKU's DLL
+  in the game (a list in the save folder, `mods-hooks.txt`), which puts each in as the program is
+  loaded, before any of its code runs, after the patches: the instruction at `at` and those after
+  it, up to 5 bytes, become a jump to code of HIRAKU's that saves the registers and flags, runs the
+  hooks at that address in the mods' order, puts the registers back as the hooks left them, runs
+  the instructions it took the place of (moved: a jump or call among them made to land where it
+  did, a short one long) and goes on after them. The hook runs on whichever of the game's threads
+  reaches the instruction, several at once if they do (a count loses none). A hook's memory is the
+  program's own (its data, at the program's addresses: written where the program is writable); a
+  value from a setting follows it while playing (an action's key moves it at once). A hook's
+  `count`s go back to hiraku-pc and are said at the end. `original` (hex) names the bytes the hook
+  expects at `at` (one made for another revision of the program never goes in): while they aren't
+  there the hook waits, looked at again before each picture (a program that unpacks its code), and
+  the log says so. **Refused, left out** (the game plays on without it; `pc.log` says why, with the
+  bytes there, and hiraku-pc's log too): an instruction HIRAKU doesn't know among those its jump
+  would cover; code that ends (ret, jmp, int3) before 5 bytes; a loop, jecxz, a far jump or a
+  16-bit jump among them; anything in the program that jumps or points into those bytes after the
+  first (a loop's branch back, a switch's table, a call from elsewhere: found by reading the whole
+  program at start, and where the code just before can't be made out, a byte that could be a short
+  jump there is enough); a `[[patch]]` over them (the patch goes in, the hook doesn't); the bytes of
+  a hook before it in the list (another address; hooks at one address all go in); memory that isn't
+  the program's, or is read-only where the hook writes it; `esp` written (refused as the mod is
+  read). With no hook nothing is added to the game: no code, no check on the way. A hook costs a
+  few nanoseconds each time its instruction runs (about 8 ns more for a count, measured under Wine).
+  `skip_to` and `return` (with `pop`) end the instruction's run there, when the hook's `when`
+  holds (alone too: a hook that only returns); `base` and `when_base` read and write memory at a
+  register plus the address, each time (a bad address: the step does nothing, never a crash). A
+  hook's `call` runs a function of the mod's game script (below, "Game scripts"). `when =
+  "setting:NAME"` with `min`/`max` gates a hook on a setting's value (an action's `do = "hold"` holds
+  one at its max while a key is held). Not yet: the 64-bit PC pop'n. A program Wine moves takes the
+  mods' addresses with it: a DLL by its preferred base (below), an EXE marked DYNAMIC_BASE by the base
+  in its file (Wine writes the new one into its header in memory; the games' EXEs aren't so marked).
+- **Patches whose bytes are a setting's** (2026-12-01): `[[patch]]` with `value = "setting:NAME"`
+  (and `size` 1, 2 or 4 bytes, default 4; `scale`) in place of `replace`: its bytes are the setting's
+  value times its scale, rounded, little-endian (the machine's order on the emulated cores, which
+  have it too), its `original` as long as `size` (required). When the setting moves (an action's
+  key, a script), its bytes are written again before the next picture, where its own last ones are
+  (another patch's bytes there are left alone).
+- **`[[find]]`: an address by the program's bytes** (2026-12-01; the PC games for now): a place in
+  the program found by a pattern as it's loaded, in the game's process, before any patch or hook:
+  ```toml
+  [[find]]
+  name = "demo_loop"             # letters, digits, _ and -
+  pattern = "53 32 db e8 ?? ?? ?? ??"   # hex, ?? any byte; at least 4 known, the first known
+  offset = 3                     # (optional) from the place found
+  # nth = 2                      # the n-th place (left out: it must be the only one)
+  # read = "call"                # where the call or jump there goes; "u32": the address stored there
+  # from = 0x10001000            # (optional) where to look, as the mod writes addresses (default: the
+  # to = 0x10200000              #   program's code)
+  [[hook]]
+  at = "find:demo_loop"          # `at`, `skip_to` and a [[patch]]'s `address` take "find:NAME"
+  count = "frames"
+  ```
+  A find not found, found in more than one place without `nth`, or whose `read` isn't there, is
+  said in `pc.log` and hiraku-pc's log ("mods: X: [[find]] demo_loop not found: the tables naming it
+  are left out"), and every table naming it is left out: never a guess. `requires` lists `find`. A
+  game script reads one by `hk.found("demo_loop")` (nil: not found; with `read`, the address read
+  there, at the program's preferred base: `hk.moved` it before `hk.read*`; a word of the game's data
+  found this way, by the instruction that uses it, is what a script on another revision needs), or looks itself with
+  `hk.find(pattern [, from, to])` (a list of the places, as the mod writes addresses; it reads the
+  program as it is then, with the hooks' jumps and the patches in it, where `[[find]]` reads it
+  before any of them).
+
 - **Addresses in a DLL game are the DLL's own, at its preferred base** (2026-11-22): the last
   32-bit PC pop'n's `popn22.dll` (0x10000000) and the 64-bit pop'n's `popn.dll` (0x180000000) don't
   always load there (Wine 11.22 moves every DLL that has a relocation table when the program
   starting it is marked DYNAMIC_BASE, as HIRAKU's loaders are: a new place each run; Windows may
-  move one whose place is taken). A `[[patch]]` address, a `[[rate]]`'s words, `[[text]]`'s places
+  move one whose place is taken). A `[[patch]]` address, a `[[hook]]`'s and its memory's, a `[[rate]]`'s words, `[[text]]`'s places
   and the debug switches' addresses (`HK_PC_WATCH`, `HK_DBG_REC`) are written as a disassembler
   shows the DLL at its preferred base; the game's side moves each one inside the DLL by where it is
   now, and a patch's `original` and `replace` bytes at the fields the DLL's relocation table names

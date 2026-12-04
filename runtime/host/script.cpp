@@ -11,6 +11,7 @@
 
 #include "../shell/core.h"
 #include "menukey.h"
+#include "mods.h"
 #include "modscript.h"
 
 namespace hk::script {
@@ -38,7 +39,7 @@ std::string g_out;
 
 std::map<uint64_t, std::vector<std::pair<std::string, int>>> g_late;   // frame -> button changes
 
-struct On {   // on "NAME"#K +N action
+struct On {   // on "NAME#K" +N action (the #K inside the quotes: outside, a # starts a comment)
     std::string name;
     int nth;
     uint64_t after;
@@ -53,6 +54,15 @@ std::map<std::string, int> g_seen;
 std::function<bool(const std::string &, int)> g_key_input;   // (set_key_input)
 
 void set_field(const std::string &name, int64_t value) {
+    // "Mod action NAME" (or "Mod action FOLDER/NAME"): a mod's [[action]], as its key pressed and let
+    // go; not the game's, nor its mods' scripts' on_input. What it changed is in the log (no box over
+    // the game: a script's run has its log to show it)
+    if (name.rfind("Mod action ", 0) == 0) {
+        const int id = mods::action_named(name.substr(11));
+        if (id < 0) fprintf(stderr, "script: %s: %s\n", name.c_str(), id == -1 ? "no mod has that action" : "two mods have it: FOLDER/NAME");
+        else mods::action((size_t)id, value != 0);
+        return;
+    }
     host::menukey::input(name, (int)value);   // (a script holding the way out to the game menu, in a window)
     modscript::input(name, (int)value);       // (mods' scripts see it as a player's, on_input)
     if (!core().set_input(name, (int)value) && !(g_key_input && g_key_input(name, (int)value)))
@@ -139,7 +149,7 @@ bool load(const std::string &path, const std::string &out_dir) {
                 g_hash.emplace_back(t.at(1), (uint32_t)num(t.at(2)), (uint32_t)num(t.at(3)));
             } else if (t[0] == "at") {
                 g_at[(uint64_t)num(t.at(1))].push_back(parse_action(t, 2));
-            } else if (t[0] == "on") {   // on "NAME"[#K] +N action
+            } else if (t[0] == "on") {   // on "NAME[#K]" +N action
                 std::string name = t.at(1);
                 int nth = 1;
                 if (const size_t h = name.rfind('#'); h != std::string::npos && h + 1 < name.size() && isdigit((unsigned char)name[h + 1]))

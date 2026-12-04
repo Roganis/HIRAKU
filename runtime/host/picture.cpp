@@ -282,8 +282,9 @@ GLuint g_window_fbo = 0;   // the window's picture goes here (set_window_fbo: DX
 uint32_t g_draws = 0;
 uint32_t g_snap_frame = UINT32_MAX, g_snap_last = UINT32_MAX;   // HK_PICTURE_SNAP=FRAME[-LAST],FILE
 std::string g_snap_path;
-uint64_t g_wsnap_frame = UINT64_MAX;   // HK_WINDOW_SNAP=FRAME,FILE
+std::vector<uint64_t> g_wsnap_frames;   // HK_WINDOW_SNAP=FRAME[+FRAME...],FILE (the frames left, the last first)
 std::string g_wsnap_path;
+bool g_wsnap_many = false;              // ... more than one: FILE-<frame>.ppm each
 
 class Chain {
 public:
@@ -1001,7 +1002,16 @@ bool init(const std::string &shaders_dir, const std::vector<std::string> &config
         if (const char *c = strchr(e, ',')) g_snap_path = c + 1;
     }
     if (const char *e = getenv("HK_WINDOW_SNAP"))
-        if (const char *c = strchr(e, ',')) g_wsnap_frame = strtoull(e, nullptr, 10), g_wsnap_path = c + 1;
+        if (const char *c = strchr(e, ',')) {
+            for (const char *q = e; q < c;) {
+                char *end = nullptr;
+                g_wsnap_frames.push_back(strtoull(q, &end, 10));
+                if (!end || end == q) break;
+                q = *end == '+' ? end + 1 : c;
+            }
+            std::sort(g_wsnap_frames.rbegin(), g_wsnap_frames.rend());
+            g_wsnap_many = g_wsnap_frames.size() > 1, g_wsnap_path = c + 1;
+        }
     fprintf(stderr, "picture: OpenGL %s on %s\n", (const char *)gl.glGetString(GL_VERSION),
             (const char *)gl.glGetString(GL_RENDERER));
     bg_open();
@@ -1508,18 +1518,26 @@ static void overlay_draw(GLuint tex, int x, int y, int dw, int dh, float alpha, 
 }
 
 void after_overlays(int win_w, int win_h, uint64_t frame) {
-    if (!g_ok || frame < g_wsnap_frame || g_wsnap_path.empty()) return;
+    if (!g_ok || g_wsnap_frames.empty() || frame < g_wsnap_frames.back() || g_wsnap_path.empty()) return;
+    while (g_wsnap_frames.size() > 1 && frame >= g_wsnap_frames[g_wsnap_frames.size() - 2]) g_wsnap_frames.pop_back();   // (missed ones: the latest)
+    g_wsnap_frames.pop_back();
+    std::string path = g_wsnap_path;
+    if (g_wsnap_many) {
+        const size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+        const std::string tag = "-" + std::to_string(frame);
+        if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) path.insert(dot, tag);
+        else path += tag;
+    }
     std::vector<uint8_t> px((size_t)win_w * win_h * 3);
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_window_fbo);
     gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
     gl.glReadPixels(0, 0, win_w, win_h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-    if (FILE *f = fopen(g_wsnap_path.c_str(), "wb")) {
+    if (FILE *f = fopen(path.c_str(), "wb")) {
         fprintf(f, "P6\n%d %d\n255\n", win_w, win_h);
         for (int y = win_h - 1; y >= 0; y--) fwrite(&px[(size_t)y * win_w * 3], 1, (size_t)win_w * 3, f);
         fclose(f);
-        fprintf(stderr, "picture: the window at frame %llu written to %s\n", (unsigned long long)frame, g_wsnap_path.c_str());
+        fprintf(stderr, "picture: the window at frame %llu written to %s\n", (unsigned long long)frame, path.c_str());
     }
-    g_wsnap_path.clear();   // (once)
 }
 
 void shutdown() {

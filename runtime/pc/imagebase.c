@@ -2,6 +2,7 @@
 // A game's program where Windows put it: a mod's addresses and bytes moved with it (imagebase.h)
 #include "imagebase.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static uint32_t u16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
@@ -25,6 +26,24 @@ int hk_image_open(struct hk_image *im, const void *map, uint64_t real) {
         im->relocs = u32(dirs + 5 * 8), im->relocs_size = u32(dirs + 5 * 8 + 4);
         if (!im->relocs || im->relocs >= im->size || im->relocs_size > im->size - im->relocs) im->relocs = im->relocs_size = 0;
     }
+    return 1;
+}
+
+int hk_image_file_base(struct hk_image *im, const char *path) {
+    if (!im->size || !path) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    uint8_t h[0x400];
+    const size_t n = fread(h, 1, sizeof h, f);
+    fclose(f);
+    if (n < 0x40 || h[0] != 'M' || h[1] != 'Z') return 0;
+    const uint32_t pe = u32(h + 0x3c);
+    if (pe + 24 + 32 > n || memcmp(h + pe, "PE\0\0", 4)) return 0;
+    const uint8_t *opt = h + pe + 24;
+    const uint32_t magic = u16(opt);
+    if (magic == 0x10b) im->preferred = u32(opt + 28);
+    else if (magic == 0x20b) im->preferred = u32(opt + 24) | (uint64_t)u32(opt + 28) << 32;
+    else return 0;
     return 1;
 }
 

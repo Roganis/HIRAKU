@@ -43,8 +43,35 @@ struct MemoryPatch {
     // puts none of a group's patches in, and starts none of its chart_times, until each of its
     // patches with an 'original' has been seen fitting (those bytes or its 'replace' there)
     int group = -1;
+    // (the PC games) its address a [[find]]'s (find_specs()'s number; address unused), -1 none
+    int find = -1;
+    // a value patch ([[patch]] value = "setting:NAME"): its bytes are patch_value(value)'s, `replace`
+    // as they are at the start; -1 none
+    int value = -1;
 };
 std::vector<MemoryPatch> memory_patches();
+// A value patch's number now (its setting times its scale, rounded): its bytes, in the machine's order
+int64_t patch_value(int value);
+// [[find]] (the PC games: looked for in the game's process as it's loaded): a place in the program
+// by its bytes. mask[i] 0: any byte there (`??`). nth: the n-th place found (0: it must be the only
+// one); offset from the place; read: 0 the place itself, 1 the target of the call or jump there,
+// 2 the 32-bit word there (an address of the program's); from, to (0: the program's code)
+struct FindSpec {
+    std::string mod, folder, where, name;
+    std::vector<uint8_t> bytes, mask;
+    int64_t offset = 0;
+    int nth = 0, read = 0;
+    uint32_t from = 0, to = 0;
+};
+std::vector<FindSpec> find_specs();
+// [[action]] call = "fn": the game script's fn(down), on the game's thread at its next picture (the
+// PC games: the core takes them each frame and hands them over)
+struct ActionCall {
+    int script = -1;
+    std::string fn;
+    bool down = false;
+};
+std::vector<ActionCall> take_action_calls();
 // Such a core tells each patch its game's process has seen fitting (or put in place): frame() then
 // lets that patch's mod's [[rate]] on once all of the mod's are (in the emulated cores frame() sees
 // them in the machine's memory itself)
@@ -123,6 +150,10 @@ std::vector<std::string> action_bindings();
 // the game's next start", which the mod can't show)
 std::vector<std::string> action(size_t id, bool down, bool repeat = false);
 std::string action_name(size_t id);   // "mod: action", for the log
+// An action by its name in its mod.toml, "FOLDER/NAME" (the mod's folder's name) or NAME alone where
+// one mod has it: its number (above); -1 none, -2 more than one mod's (an input script's "Mod action
+// NAME", host/script.h: a test fires an action without the key, which the game's window may not get)
+int action_named(const std::string &name);
 // The settings now ("folder/name", value), the counters ("folder/name", count)
 std::vector<std::pair<std::string, int64_t>> settings();
 std::vector<std::pair<std::string, uint64_t>> counters();
@@ -132,6 +163,51 @@ std::vector<std::pair<std::string, uint64_t>> counters();
 bool setting_value(const std::string &folder, const std::string &name, int64_t &value);
 bool set_setting(const std::string &folder, const std::string &name, int64_t value, int64_t &now);
 uint64_t counter_value(const std::string &folder, const std::string &name);
+// A core whose hooks run elsewhere (Core::mod_hooks_elsewhere: the PC games, in the game's process):
+// the [[hook]]s as the core hands them over, in the order they run (the first mod's first, then each
+// mod's in its file's order). A register by its number in Core::mod_registers, or memory (reg -1):
+// an address of the program's and its size. follows: the operand is a setting's (hook_operand(i),
+// now: it moves while playing), else `value` (scaled, rounded)
+struct HookSpec {
+    std::string mod, where;   // its mod's name, its table's place in mod.toml ("file:line")
+    uint32_t at = 0;
+    std::vector<uint8_t> original;   // the bytes it expects at `at` ("original"; empty: none)
+    enum class Op { set, add, sub, count, call, none } op = Op::set;   // none: skips or returns only
+    int reg = -1;
+    uint32_t address = 0;
+    int size = 4;
+    int64_t value = 0;
+    bool follows = false;
+    bool when = false;   // only while when_reg (or memory: when_address, when_size) is from min to max, signed
+    int when_reg = -1;
+    uint32_t when_address = 0;
+    int when_size = 4;
+    int64_t min = INT64_MIN, max = INT64_MAX;
+    uint32_t skip_to = 0;     // after the step, go on there (the program's address; 0: no)
+    bool ret = false;         // ... or return from the function, eax as left, `pop` bytes of arguments off
+    uint32_t pop = 0;
+    int base = -1, when_base = -1;   // memory at this register (its number) plus `address` (an offset)
+    std::string fn;           // a call: the game script's function
+    std::string counter;      // a count: its name
+    int script = -1;          // its mod's game script (game_scripts()'s), -1 none
+    int find_at = -1, find_skip = -1;   // `at` / `skip_to` a [[find]]'s (find_specs()'s number)
+    bool when_setting = false;          // its when is a setting's value (hook_when_value(i)), min to max
+};
+std::vector<HookSpec> hook_specs();
+// The mods' game scripts (game_script = "...": Lua in the game's own process, the PC games), their
+// order is their number (HookSpec::script); the file's path, and what the mod's requires lists
+struct GameScript {
+    std::string mod, folder, file;
+    std::vector<std::string> needs;
+};
+std::vector<GameScript> game_scripts();
+// The i-th's operand now: its setting's value times its scale, rounded (or its value)
+int64_t hook_operand(size_t i);
+// ... its when's setting's value now (when_setting)
+int64_t hook_when_value(size_t i);
+// The i-th (a count) has run n times in all so far: its counter moves on by what's new
+void hook_counted(size_t i, uint64_t n);
+
 void report();   // the counters and settings, in the log (at exit)
 void clear();    // every mod forgotten (the tests; a core's hooks stay)
 

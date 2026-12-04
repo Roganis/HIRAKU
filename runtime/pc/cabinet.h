@@ -18,6 +18,10 @@
 //   HK_PC_PATCHES mods: a file of "ADDRESS ONCE ORIGINAL REPLACE [KIND [GROUP]]" lines (hex; ORIGINAL
 //                 "-": none), memory patches put in place as docs/MODS.md says, before each picture; a
 //                 GROUP's (a mod with a [[rate]]) only once all of them fit (mods.h MemoryPatch::group)
+//   HK_PC_HOOKS   mods: a file of a line a [[hook]] (runtime/pc/hooks.c has the words), put into the
+//                 program's code as it's loaded, after the patches; none over a patch's bytes
+//   HK_PC_GAME_SCRIPTS, HK_PC_LUA_DLL  mods: the game scripts' list and the DLL that runs them
+//                 (runtime/pc/gamescript.h), loaded only with them
 //   HK_PC_THREADLOG for bringing a game up: each thread the game's modules start (its routine,
 //                 and where it was started from), to the log
 //   HK_PC_DUMP    for mods: "PICTURE,PICTURE...:DIR", the program's globals (its writable sections)
@@ -44,6 +48,9 @@ void hk_log(const char *fmt, ...);
 // section 35), else the process's EXE. Its code is where the game's own routines are looked for
 void *hk_program(void);   // (an HMODULE)
 struct hk_pc_link *hk_link(void);   // never null: an empty one when hiraku-pc gave none
+// The program where it is and its preferred base, as the mods' addresses are moved by (imagebase.h)
+struct hk_image;
+const struct hk_image *hk_program_image(void);
 void hk_cabinet_start(void);        // once: the path and window hooks (DllMain, process attach)
 // The pad as the game reads it: hiraku-pc's, the keys bound to it, the test script's
 uint32_t hk_pad_now(void);

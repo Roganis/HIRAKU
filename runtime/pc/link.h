@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define HK_PC_LINK_MAGIC 0x4b50484bu   // "HKPK"
-#define HK_PC_LINK_VERSION 19u
+#define HK_PC_LINK_VERSION 20u
 #define HK_PC_WATCHES 8u                           // [[rate]]'s words of the game's memory
 
 // The pad's bits, as Konami's ezusb.dll gives them to pop'n music (usbPadRead)
@@ -237,4 +237,72 @@ struct hk_pc_quad {
 #define HK_PC_QUAD_LIST (HK_PC_AUDIO + HK_PC_AUDIO_FRAMES * 8u)   // struct hk_pc_quad[HK_PC_QUADS]
 #define HK_PC_QUAD_MOVE (HK_PC_QUAD_LIST + HK_PC_QUADS * 12u)    // int16_t [HK_PC_QUADS][2]: x, y
 #define HK_PC_BETWEEN (HK_PC_QUAD_MOVE + HK_PC_QUADS * 4u)       // the in-between picture, as the pixels
-#define HK_PC_LINK_SIZE (HK_PC_BETWEEN + HK_PC_MAX_W * HK_PC_MAX_H * 4u)
+#define HK_PC_MODS (HK_PC_BETWEEN + HK_PC_MAX_W * HK_PC_MAX_H * 4u)   // struct hk_pc_mods (v20)
+#define HK_PC_MODS_SIZE 65536u                                         // its room (it grows at its end)
+#define HK_PC_LINK_SIZE (HK_PC_MODS + HK_PC_MODS_SIZE)
+
+// (v20) The mods' side of the link, at HK_PC_MODS (docs/MODS.md, "The PC games"): their [[hook]]s in
+// the game's process (runtime/pc/hooks.c), the i-th of the list hiraku-pc hands the game
+// (HK_PC_HOOKS, mods-hooks.txt) in each array's i-th place. hiraku-pc sets hook_value[i], a hook's
+// operand now when it follows a setting (the setting's value times its scale, rounded), before the
+// game starts and again as an action moves it; the DLL reads it each time the hook runs. The DLL
+// sets hook_state[i] (HK_PC_HOOK_*) and hook_detail[i] (where it went in this run, or the address
+// of what refused it), and counts a count hook's runs in hook_runs_lo/hi[i] (the high word moved
+// on as the low one wraps)
+#define HK_PC_HOOKS 256u
+#define HK_PC_HOOK_NONE 0u      // not looked at yet
+#define HK_PC_HOOK_IN 1u        // in place
+#define HK_PC_HOOK_WAITING 2u   // its `original` bytes not there (yet): looked at again before each picture
+#define HK_PC_HOOK_REFUSED 16u  // refused: + its reason (runtime/pc/hookplace.h HK_PLACE_*, or HK_PC_HOOK_WHY_*)
+#define HK_PC_HOOK_WHY_MEMORY 64u     // its memory isn't the program's (or is read-only and it writes)
+#define HK_PC_HOOK_WHY_ROOM 65u       // no room for its code (HK_PC_HOOKS, the trampolines' memory)
+#define HK_PC_HOOK_WHY_LINE 66u       // its line in the list couldn't be read
+#define HK_PC_HOOK_WHY_ORIGINAL 67u   // its original bytes aren't there, and another hook at its address went in
+#define HK_PC_HOOK_WHY_FUNCTION 68u   // a call: its game script has no such function, or the script didn't load
+#define HK_PC_HOOK_WHY_LUA 69u        // a call: the game scripts' DLL (hiraku-lua32.dll) couldn't be loaded
+#define HK_PC_HOOK_WHY_FIND 70u       // its at (or skip_to) a [[find]] that wasn't found (once)
+// The game scripts (game_script = "...", runtime/pc/gamescript.c): the shared store, a named number
+// either side's script reads and writes (name "<mod folder>/<name>": a slot taken by setting its state
+// from 0 to 1, its name written, then 2: ready); the settings of the mods with a game script, as
+// hiraku-pc keeps them ("<script>/<name>", rewritten each frame); the game side's lines for
+// hiraku-pc's log (msg[msg_seq % HK_PC_MSGS], then msg_seq counted); each game script's state
+#define HK_PC_SHARED 64u
+#define HK_PC_SETTINGS 128u
+#define HK_PC_MSGS 16u
+#define HK_PC_SCRIPTS 16u
+#define HK_PC_FINDS 64u
+#define HK_PC_ACTIONS 16u
+#define HK_PC_FIND_FOUND 1u
+#define HK_PC_FIND_NONE 2u    // not found: the tables using it are left out
+#define HK_PC_FIND_MANY 3u    // found more than once without nth (or fewer than nth times): left out
+#define HK_PC_FIND_READ 4u    // its read ("call", "u32") isn't there: left out
+#define HK_PC_SCRIPT_RUNNING 1u
+#define HK_PC_SCRIPT_STOPPED 2u   // an error, its budget or its memory while running: its calls do nothing
+#define HK_PC_SCRIPT_REFUSED 3u   // it failed as it first ran (or its file couldn't be read)
+struct hk_pc_slot {
+    volatile uint32_t state;
+    char name[60];
+    volatile int64_t value;
+};
+struct hk_pc_mods {
+    volatile int32_t hook_value[HK_PC_HOOKS];
+    volatile uint32_t hook_runs_lo[HK_PC_HOOKS], hook_runs_hi[HK_PC_HOOKS];
+    volatile uint32_t hook_detail[HK_PC_HOOKS];
+    volatile uint8_t hook_state[HK_PC_HOOKS];
+    struct hk_pc_slot shared[HK_PC_SHARED];
+    struct { char name[56]; volatile int64_t value; } setting[HK_PC_SETTINGS];
+    volatile uint32_t setting_n;
+    volatile uint32_t msg_seq;
+    char msg[HK_PC_MSGS][200];
+    volatile uint32_t script_state[HK_PC_SCRIPTS];
+    // (stage C) hiraku-pc: a value patch's number now (the i-th patch of HK_PC_PATCHES's list), a hook's
+    // when = "setting:..."'s value now (the i-th hook); the DLL: what each [[find]] of HK_PC_FINDS's list
+    // came to (HK_PC_FIND_*) and where (the program's address as the mod would write it); hiraku-pc:
+    // the actions with a call, pressed and let go (action[action_seq % HK_PC_ACTIONS], then counted),
+    // which the game scripts' DLL runs at the game's next picture
+    volatile int32_t patch_value[256];
+    volatile int32_t hook_when[HK_PC_HOOKS];
+    volatile uint32_t find_state[HK_PC_FINDS], find_addr[HK_PC_FINDS];
+    volatile uint32_t action_seq;
+    struct { int32_t script, down; char fn[56]; } action[HK_PC_ACTIONS];
+};

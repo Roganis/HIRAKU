@@ -13,6 +13,7 @@
 #include <fstream>
 #include <set>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 
@@ -46,6 +47,7 @@ namespace {
 using modsettings::Table;
 using modsettings::parse;
 
+struct Setting;
 struct Patch {
     std::string mod;
     uint32_t address = 0;
@@ -61,6 +63,14 @@ struct Patch {
     // while the rate is on, the original times the cabinet's rate over the rate's (`replace` made so)
     bool per_picture = false;
     bool fits = false;   // its 'original' (or its 'replace') seen at its address: the program is the one it was made for
+    // value = "setting:NAME": its bytes the setting's value times scale, vsize bytes in the machine's
+    // order, made again as the setting moves (value: its number, patch_value())
+    std::string value_name;
+    Setting *value_setting = nullptr;
+    double scale = 1;
+    int vsize = 0, value = -1;
+    std::string find_name;   // address = "find:NAME" (the PC games): find, its [[find]]'s number
+    int find = -1;
 };
 
 // [[text]]: a string of the game's, found where it is (MemoryPatches once found)
@@ -180,10 +190,12 @@ struct Setting {
     std::atomic<int64_t> value{0};          // (hooks read it on the machine's thread, actions set it)
 };
 struct Action {
-    std::string mod, name, label, binding;
+    std::string mod, folder, name, label, binding;
     Setting *setting = nullptr;
-    enum class Do { up, down, toggle } what = Do::up;
+    enum class Do { up, down, toggle, hold, call } what = Do::up;
     bool notify = true;   // false (notify = false, "quiet"): no box over the game, but for what the mod can't show
+    std::string call;     // do = call: the game script's function (call = "...")
+    int script = -1;      // ... its mod's game script
 };
 struct Counter {
     std::string mod, folder, name;
@@ -198,7 +210,7 @@ struct Place {
 struct Hook {
     std::string mod, where;
     uint32_t at = 0;
-    enum class Op { set, add, sub, count, call } op = Op::set;
+    enum class Op { set, add, sub, count, call, none } op = Op::set;
     Place target;
     int64_t imm = 0;
     Setting *setting = nullptr;   // the operand: a setting's value, else imm
@@ -209,12 +221,29 @@ struct Hook {
     Counter *counter = nullptr;
     int script = -1, ref = 0;     // call: the mod's script's function (host/modscript.h)
     bool missed = false;          // its RAM wasn't there once (said once)
+    std::vector<uint8_t> original;   // (hooks that run elsewhere, the PC games': the bytes it expects at `at`)
+    uint64_t away_runs = 0;       // ... a count's runs as last told (hook_counted)
+    uint32_t skip_to = 0;         // ... go on there after the step (0: no)
+    bool ret = false;             // ... return from the function after it
+    uint32_t pop = 0;             // ... (bytes of arguments)
+    int base = -1, when_base = -1;   // ... memory at a register plus the address
+    std::string fn, count_name;   // ... a call's function (the game script's); a count's name
+    int game_script = -1;         // ... its mod's game script (game_scripts())
+    std::string find_at, find_skip;   // ... `at` / `skip_to` a [[find]]'s (by name, then its number)
+    int find_at_id = -1, find_skip_id = -1;
+    Setting *when_setting = nullptr;  // when = "setting:NAME": that setting's value from min to max
 };
 // (deques: hooks and actions point into them, and the core holds the hooks)
 std::deque<Setting> g_settings;
 std::deque<Action> g_actions;
 std::deque<Counter> g_counters;
 std::deque<Hook> g_hooks;
+std::deque<Hook> g_away;   // the hooks a core runs elsewhere (Core::mod_hooks_elsewhere), in the order they run
+std::vector<GameScript> g_game_scripts;   // the mods' game scripts (game_script = "...")
+std::vector<FindSpec> g_finds;            // [[find]]s (the PC games), in the order read
+std::vector<std::pair<Setting *, double>> g_values;   // value patches: their setting and scale (patch_value)
+std::vector<ActionCall> g_action_calls;   // [[action]] call = "...": pressed and let go, for the core to take
+std::mutex g_action_calls_lock;
 std::vector<std::string> g_offered;                       // offer(): the shell's own capabilities
 std::vector<std::pair<std::string, std::string>> g_overrides;   // --mod-setting: name (or folder/name), value
 std::string g_hand_over;                                  // the program to hand the run to (hand_over())
@@ -243,7 +272,10 @@ int64_t signed_of(uint32_t v, int size) {
 void run_hook(void *ctx, uint32_t *regs) {
     Hook &h = *static_cast<Hook *>(ctx);
     bool ok;
-    if (h.when) {
+    if (h.when && h.when_setting) {
+        const int64_t v = h.when_setting->value.load(std::memory_order_relaxed);
+        if (v < h.min || v > h.max) return;
+    } else if (h.when) {
         const int64_t v = signed_of(read_place(h.when_at, regs, h, ok), h.when_at.reg >= 0 ? 4 : h.when_at.size);
         if (!ok || v < h.min || v > h.max) return;
     }
@@ -617,6 +649,7 @@ void lay_files(const std::string &dir, const std::string &name, const std::set<s
 
 bool load(const std::vector<std::string> &dirs, const std::string &game, const std::string &root, std::string &err) {
     g_root = root, g_game = game;
+    core().mod_for(root, game);
     try {
         const auto medium_paths = media(root, game);
         std::map<std::string, std::unique_ptr<pythondisk::Files>> python_disks;   // [[file]]s on Konami Python disks
@@ -642,9 +675,10 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
             int api = 0;
             std::vector<std::string> needs;
             bool needs_given = false;
-            std::string program, script;
+            std::string program, script, game_script;
             std::map<std::string, std::string> used;   // capability -> the first table of it ("[[hook]]")
-            struct PendingHook { Hook h; std::string setting, count, call; };
+            struct PendingHook { Hook h; std::string setting, count, call, when_setting; };
+            std::vector<FindSpec> finds;   // its [[find]]s
             struct PendingAction { Action a; std::string setting, where; };
             std::vector<PendingHook> hooks;
             std::vector<PendingAction> actions;
@@ -738,6 +772,16 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                         fail(std::string("'") + k + "' is a name of letters, digits, _ and - (\"" + s + "\")");
                     return s;
                 };
+                // an address by a [[find]] of the mod's ("find:NAME", the PC games'), else "" (a number)
+                auto find_ref = [&](const char *k) -> std::string {
+                    if (!t.values.count(k) || !t.is_string.at(k)) return {};
+                    const std::string v = t.values.at(k);
+                    if (v.rfind("find:", 0) != 0 || v.size() == 5) fail(std::string("'") + k + "' is an address, or \"find:NAME\" (one of the mod's [[find]]s)");
+                    if (!core().mod_hooks_elsewhere())
+                        fail(std::string("'") + k + "' by a [[find]] is the PC games' for now (their program is searched in the game's process)");
+                    used.try_emplace("find", "a \"find:\" address");
+                    return v.substr(5);
+                };
                 // a register by the machine's own name ("r3"), or memory: an address and its size
                 auto place = [&](const char *k, const char *size_key) {
                     Place p;
@@ -805,7 +849,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 // `when = "SETTING=VALUE"` (not a [[hook]]'s, whose `when` is a register): the table is
                 // read and checked as any, and used only while the mod's setting has that value at start
                 bool off = false;
-                if (!t.kind.empty() && t.kind != "hook" && t.kind != "setting" && t.kind != "action" && t.values.count("when")) {
+                if (!t.kind.empty() && t.kind != "hook" && t.kind != "setting" && t.kind != "action" && t.kind != "find" && t.values.count("when")) {
                     used.try_emplace("choose", "'when'");
                     std::vector<modsettings::Setting> defs;
                     std::vector<Setting *> mine;
@@ -821,7 +865,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 }
                 if (t.kind.empty()) {
                     if (text.empty()) continue;
-                    known({"name", "version", "game", "author", "description", "api", "requires", "program", "script"});
+                    known({"name", "version", "game", "author", "description", "api", "requires", "program", "script", "game_script"});
                     mod.name = str("name", true);
                     mod.version = str("version", false);
                     mod.says = program_sentence(str("description", false));
@@ -859,6 +903,18 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                         named.insert(script);
                         used.try_emplace("script", "script = \"" + script + "\"");
                     }
+                    if (t.values.count("game_script")) {   // its Lua script inside the game's own process (the PC games)
+                        if (!api) fail("'game_script' is the mod API's: api = 1 goes with it");
+                        game_script = str("game_script", true);
+                        const std::filesystem::path sp = fs_path(game_script);
+                        if (game_script.empty() || sp.is_absolute() || sp.has_root_name() || game_script.find("..") != std::string::npos ||
+                            game_script.find(':') != std::string::npos)
+                            fail("'game_script' is a file in the mod's folder (\"game.lua\")");
+                        std::error_code ec;
+                        if (!std::filesystem::is_regular_file(fs_path(dir + "/" + game_script), ec)) fail("'game_script' file " + game_script + " not found");
+                        named.insert(game_script);
+                        used.try_emplace("game-script", "game_script = \"" + game_script + "\"");
+                    }
                     if (t.values.count("program")) {   // the SHA-1 of the program it was made for
                         if (!api) fail("'program' is the mod API's: api = 1 goes with it");
                         program = str("program", true);
@@ -882,6 +938,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     if (!d.notify) used.try_emplace("quiet", "an [[action]] with notify = false");
                     PendingAction p;
                     p.a.mod = mod.name;
+                    p.a.folder = folder;
                     p.a.name = d.name;
                     for (const PendingAction &q : actions)
                         if (q.a.name == p.a.name) fail("a second action '" + p.a.name + "'");
@@ -891,36 +948,95 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     p.a.notify = d.notify;
                     p.setting = d.setting;
                     p.where = where;
+                    if (d.what == "hold") p.a.what = Action::Do::hold;
+                    if (!d.call.empty()) {   // the game script's function, at the game's next picture
+                        if (!core().mod_hooks_elsewhere()) fail("an action's 'call' is a game script's: the PC games' for now");
+                        p.a.what = Action::Do::call;
+                        p.a.call = d.call;
+                        used.try_emplace("game-script", "an [[action]] with call");
+                    }
                     actions.push_back(std::move(p));
                 } else if (t.kind == "hook") {
                     used.try_emplace("hook", "[[hook]]");
-                    known({"at", "set", "add", "sub", "count", "call", "value", "size", "scale", "when", "when_size", "min", "max"});
+                    known({"at", "set", "add", "sub", "count", "call", "value", "size", "scale", "when", "when_size", "min", "max", "original",
+                           "skip_to", "return", "pop", "base", "when_base"});
                     PendingHook p;
                     Hook &h = p.h;
                     h.mod = mod.name;
                     h.where = where;
-                    h.at = (uint32_t)num("at");
+                    h.find_at = find_ref("at");
+                    if (h.find_at.empty()) h.at = (uint32_t)num("at");
                     const char *does = nullptr;
                     for (const char *k : {"set", "add", "sub", "count", "call"})
                         if (t.values.count(k)) {
                             if (does) fail("a hook does one thing: set, add, sub, count or call");
                             does = k;
                         }
+                    // (the PC games': after the step, go on elsewhere or return from the function; alone too)
+                    const bool skips = t.values.count("skip_to"), returns = t.values.count("return");
+                    if ((skips || returns || t.values.count("pop") || t.values.count("base") || t.values.count("when_base")) && !core().mod_hooks_elsewhere())
+                        fail("'skip_to', 'return', 'pop', 'base' and 'when_base' are the PC games' hooks' (this core's hooks don't move code)");
+                    if (skips && returns) fail("a hook skips (skip_to) or returns (return), not both");
+                    if (skips) {
+                        h.find_skip = find_ref("skip_to");
+                        if (h.find_skip.empty()) h.skip_to = (uint32_t)num("skip_to");
+                        else h.skip_to = 1;   // (a find's: given when it's found)
+                    }
+                    if (returns) {
+                        h.ret = flag("return");
+                        if (!h.ret) fail("'return' is true (or left out)");
+                    }
+                    if (t.values.count("pop")) {
+                        if (!returns) fail("'pop' goes with 'return'");
+                        const int64_t n = inum("pop");
+                        if (n < 0 || n > 1024 || n % 4) fail("'pop' is the bytes of arguments the function's ret takes off: 0 to 1024, a multiple of 4");
+                        h.pop = (uint32_t)n;
+                    }
+                    if (!does && (skips || returns)) does = "none";
                     if (!does) fail("a hook does one thing: set, add, sub (a register or memory, by a value), count or call (a function of the mod's script)");
-                    if (!strcmp(does, "call")) {
+                    if (t.values.count("original")) {   // the bytes it expects at `at` (the PC games': its code is moved)
+                        if (!core().mod_hooks_elsewhere())
+                            fail("'original' is for hooks over the program's own code (the PC games'); this core's hooks don't move code");
+                        h.original = hex("original");
+                        if (h.original.empty() || h.original.size() > 64) fail("'original' is 1 to 64 bytes");
+                    }
+                    auto base_reg = [&](const char *k) {   // a register's name, its number in mod_registers
+                        const std::string name = str(k, true);
+                        const std::vector<std::string> regs = core().mod_registers();
+                        for (size_t i = 0; i < regs.size() && i < 8; i++)
+                            if (regs[i] == name) return (int)i;
+                        fail("'" + std::string(k) + "' is a general register (eax ecx edx ebx esp ebp esi edi), not '" + name + "'");
+                        return -1;
+                    };
+                    if (!strcmp(does, "none")) {
+                        h.op = Hook::Op::none;
+                        for (const char *k : {"value", "scale", "size", "base"})
+                            if (t.values.count(k)) fail(std::string("'") + k + "' goes with set, add or sub");
+                    } else if (!strcmp(does, "call")) {
                         h.op = Hook::Op::call;
                         p.call = ident("call");
-                        used.try_emplace("script", "[[hook]] with call");
-                        for (const char *k : {"value", "scale", "size"})
+                        if (core().mod_hooks_elsewhere()) {   // the game script's (in the game's process)
+                            h.fn = p.call;
+                            used.try_emplace("game-script", "[[hook]] with call");
+                            if (skips || returns) fail("a call skips or returns from its function (hk.skip, hk.ret), not by 'skip_to' or 'return'");
+                        } else {
+                            used.try_emplace("script", "[[hook]] with call");
+                        }
+                        for (const char *k : {"value", "scale", "size", "base"})
                             if (t.values.count(k)) fail(std::string("'") + k + "' isn't a call's");
                     } else if (!strcmp(does, "count")) {
                         h.op = Hook::Op::count;
                         p.count = ident("count");
-                        for (const char *k : {"value", "scale", "size"})
+                        h.count_name = p.count;
+                        for (const char *k : {"value", "scale", "size", "base"})
                             if (t.values.count(k)) fail(std::string("'") + k + "' isn't a counter's");
                     } else {
                         h.op = !strcmp(does, "set") ? Hook::Op::set : !strcmp(does, "add") ? Hook::Op::add : Hook::Op::sub;
                         h.target = place(does, "size");
+                        if (h.target.reg >= 0) {   // the stack pointer: read (when), never changed (the hook's own frame is on it)
+                            const std::string r = core().mod_registers()[(size_t)h.target.reg];
+                            if (r == "esp" || r == "rsp") fail("'" + r + "' can be read (a hook's when), not changed: the stack is the game's and the hook's");
+                        }
                         if (!t.values.count("value")) fail("'value' is missing (a number, or \"setting:NAME\")");
                         if (t.is_string.at("value")) {
                             const std::string v = t.values.at("value");
@@ -933,28 +1049,67 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                             h.scale = real("scale");
                             if (!std::isfinite(h.scale)) fail("'scale' is a number");
                         }
+                        if (t.values.count("base")) {   // memory at a register plus the address (an offset)
+                            if (h.target.reg >= 0) fail("'base' goes with memory (an address: the offset from the register)");
+                            h.base = base_reg("base");
+                        }
                     }
-                    if (t.values.count("when")) {
+                    if (t.values.count("when") && t.is_string.at("when") && t.values.at("when").rfind("setting:", 0) == 0) {
+                        // a setting's value from min to max (an action's do = "hold" holds it at its max)
+                        h.when = true;
+                        p.when_setting = t.values.at("when").substr(8);
+                        if (p.when_setting.empty()) fail("'when' is a register, an address or \"setting:NAME\"");
+                        if (!t.values.count("min") && !t.values.count("max")) fail("'when' goes with 'min', 'max' or both");
+                        if (t.values.count("min")) h.min = inum("min");
+                        if (t.values.count("max")) h.max = inum("max");
+                        for (const char *k : {"when_size", "when_base"})
+                            if (t.values.count(k)) fail(std::string("'") + k + "' goes with a 'when' of memory");
+                        used.try_emplace("settings", "a hook's when = \"setting:\"");
+                    } else if (t.values.count("when")) {
                         h.when = true;
                         h.when_at = place("when", "when_size");
                         if (!t.values.count("min") && !t.values.count("max")) fail("'when' goes with 'min', 'max' or both");
                         if (t.values.count("min")) h.min = inum("min");
                         if (t.values.count("max")) h.max = inum("max");
-                    } else if (t.values.count("min") || t.values.count("max") || t.values.count("when_size")) {
-                        fail("'min', 'max' and 'when_size' go with 'when'");
+                        if (t.values.count("when_base")) {
+                            if (h.when_at.reg >= 0) fail("'when_base' goes with a 'when' of memory (an address: the offset from the register)");
+                            h.when_base = base_reg("when_base");
+                        }
+                    } else if (t.values.count("min") || t.values.count("max") || t.values.count("when_size") || t.values.count("when_base")) {
+                        fail("'min', 'max', 'when_size' and 'when_base' go with 'when'");
                     }
                     hooks.push_back(std::move(p));
                 } else if (t.kind == "patch") {
-                    known({"address", "module", "original", "replace", "once", "while_rate", "between_ticks", "per_picture", "when"});
+                    known({"address", "module", "original", "replace", "once", "while_rate", "between_ticks", "per_picture", "when", "value", "size",
+                           "scale"});
                     Patch p;
                     p.mod = mod.name;
-                    p.address = (uint32_t)num("address");
+                    p.find_name = find_ref("address");
+                    if (p.find_name.empty()) p.address = (uint32_t)num("address");
                     p.module = str("module", false);
                     if (!p.module.empty() && (p.while_rate || flag("while_rate") || flag("between_ticks") || flag("per_picture")))
                         fail("a patch in a module (the PC games) can't be tied to a [[rate]]");
                     if (t.values.count("original")) p.original = hex("original");   // none: written every frame (a cheat)
                     p.per_picture = flag("per_picture");
-                    if (p.per_picture) {   // its replace is the rate's: made as the rate comes on
+                    if (t.values.count("value")) {   // its bytes a setting's value (the machine's order)
+                        const std::string v = t.values.at("value");
+                        if (!t.is_string.at("value") || v.rfind("setting:", 0) != 0 || v.size() == 8)
+                            fail("a patch's 'value' is \"setting:NAME\" (one of the mod's [[setting]]s): its bytes that setting's value");
+                        if (t.values.count("replace") || flag("per_picture") || flag("while_rate") || flag("between_ticks"))
+                            fail("a patch's 'value' takes the place of 'replace' (and isn't tied to a [[rate]])");
+                        p.value_name = v.substr(8);
+                        p.vsize = t.values.count("size") ? (int)inum("size") : 4;
+                        if (p.vsize != 1 && p.vsize != 2 && p.vsize != 4) fail("'size' is 1, 2 or 4 (bytes)");
+                        if (t.values.count("scale")) {
+                            p.scale = real("scale");
+                            if (!std::isfinite(p.scale)) fail("'scale' is a number");
+                        }
+                        if (p.original.size() != (size_t)p.vsize) fail("a value patch has its 'original', as many bytes as its 'size'");
+                        p.replace = p.original;   // (made from the setting once the mod's settings are known)
+                        used.try_emplace("settings", "a patch's value = \"setting:\"");
+                    } else if (t.values.count("size") || t.values.count("scale")) {
+                        fail("'size' and 'scale' go with 'value'");
+                    } else if (p.per_picture) {   // its replace is the rate's: made as the rate comes on
                         if (p.original.size() != 4 || t.values.count("replace") || flag("between_ticks"))
                             fail("a per_picture patch is a float (4 bytes of 'original'), without 'replace' or between_ticks");
                         p.replace = p.original;
@@ -1080,6 +1235,47 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                         if (modsettings::same_name(o, f)) fail("a second [[files]] for " + f);
                     files_folders.push_back(f);
                     if (!off) chosen.emplace_back(f, t.values.count("when") ? t.values.at("when") : std::string());
+                } else if (t.kind == "find") {
+                    // a place in the program by its bytes (the PC games: looked for in the game's process)
+                    known({"name", "pattern", "offset", "nth", "read", "from", "to"});
+                    if (!core().mod_hooks_elsewhere()) fail("[[find]] is the PC games' for now (their program is searched in the game's process)");
+                    used.try_emplace("find", "[[find]]");
+                    FindSpec f;
+                    f.mod = mod.name, f.folder = folder, f.where = where, f.name = ident("name");
+                    for (const FindSpec &o : finds)
+                        if (o.name == f.name) fail("a second [[find]] '" + f.name + "'");
+                    std::string pat = str("pattern", true);
+                    for (size_t i = 0; i < pat.size();) {
+                        if (std::isspace((unsigned char)pat[i])) {
+                            i++;
+                            continue;
+                        }
+                        if (i + 1 >= pat.size()) fail("'pattern' is bytes in hex, and ?? for any byte (\"84 c0 74 ?? 80\")");
+                        if (pat[i] == '?' && pat[i + 1] == '?') f.bytes.push_back(0), f.mask.push_back(0);
+                        else if (std::isxdigit((unsigned char)pat[i]) && std::isxdigit((unsigned char)pat[i + 1]))
+                            f.bytes.push_back((uint8_t)std::stoul(pat.substr(i, 2), nullptr, 16)), f.mask.push_back(0xff);
+                        else fail("'pattern' is bytes in hex, and ?? for any byte (\"84 c0 74 ?? 80\")");
+                        i += 2;
+                    }
+                    size_t sure = 0;
+                    for (uint8_t m : f.mask) sure += m != 0;
+                    if (f.bytes.size() > 256 || sure < 4 || !f.mask.front())
+                        fail("'pattern' has at least 4 known bytes, the first one known, 256 at most");
+                    if (t.values.count("offset")) f.offset = inum("offset");
+                    if (t.values.count("nth")) {
+                        f.nth = (int)inum("nth");
+                        if (f.nth < 1) fail("'nth' is 1 or more (the n-th place found; left out: it must be the only one)");
+                    }
+                    const std::string rd = str("read", false);
+                    if (rd == "call") f.read = 1;
+                    else if (rd == "u32") f.read = 2;
+                    else if (!rd.empty()) fail("'read' is \"call\" (where the call or jump there goes) or \"u32\" (the address there)");
+                    if (t.values.count("from") != t.values.count("to")) fail("'from' and 'to' go together");
+                    if (t.values.count("from")) {
+                        f.from = (uint32_t)num("from"), f.to = (uint32_t)num("to");
+                        if (f.to <= f.from) fail("'to' is after 'from'");
+                    }
+                    finds.push_back(std::move(f));
                 } else {
                     fail("unknown table [[" + t.kind + "]]");
                 }
@@ -1133,14 +1329,25 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
             } else if (used.count("script")) {
                 fail("a [[hook]] calls a function of the mod's script, and the mod has no script = \"...\"");
             }
+            int game_script_id = -1;
+            if (!game_script.empty()) {
+                game_script_id = (int)g_game_scripts.size();
+                g_game_scripts.push_back({mod.name, folder, dir + "/" + game_script, needs});
+            } else {
+                for (const PendingHook &p : hooks)
+                    if (!p.h.fn.empty()) fail("a [[hook]] calls a function of the mod's game script, and the mod has no game_script = \"...\"");
+            }
             mod_hooks.emplace_back();
             for (PendingHook &p : hooks) {
-                if (!p.call.empty()) {
+                p.h.game_script = game_script_id;
+                if (!p.call.empty() && !p.h.fn.empty()) {   // (a game script's: looked for in the game's process)
+                } else if (!p.call.empty()) {
                     p.h.script = script_id;
                     p.h.ref = modscript::function_ref(script_id, p.call);
                     if (!p.h.ref) throw std::runtime_error(p.h.where + ": its script has no function " + p.call + " (a global one)");
                 }
                 if (!p.setting.empty()) p.h.setting = setting_of(p.setting, p.h.where);
+                if (!p.when_setting.empty()) p.h.when_setting = setting_of(p.when_setting, p.h.where);
                 if (!p.count.empty()) {
                     for (Counter &c : g_counters)
                         if (c.folder == folder && c.name == p.count) p.h.counter = &c;
@@ -1153,9 +1360,38 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 mod_hooks.back().push_back(std::move(p.h));
             }
             for (PendingAction &p : actions) {
-                p.a.setting = setting_of(p.setting, p.where);
+                if (p.a.what == Action::Do::call) {
+                    if (game_script_id < 0) throw std::runtime_error(p.where + ": an action's call is a function of the mod's game script, and the mod has no game_script = \"...\"");
+                    p.a.script = game_script_id;
+                    if (!p.setting.empty()) p.a.setting = setting_of(p.setting, p.where);
+                } else {
+                    p.a.setting = setting_of(p.setting, p.where);
+                }
                 if (p.a.label.empty()) p.a.label = p.a.name;
                 g_actions.push_back(std::move(p.a));
+            }
+            // its [[find]]s, numbered among all mods', and the tables naming them
+            const int find_base = (int)g_finds.size();
+            for (FindSpec &f : finds) g_finds.push_back(f);
+            auto find_id = [&](const std::string &name, const std::string &where) {
+                for (size_t k = 0; k < finds.size(); k++)
+                    if (finds[k].name == name) return find_base + (int)k;
+                throw std::runtime_error(where + ": no [[find]] '" + name + "' in this mod");
+            };
+            for (Hook &h : mod_hooks.back()) {
+                if (!h.find_at.empty()) h.find_at_id = find_id(h.find_at, h.where);
+                if (!h.find_skip.empty()) h.find_skip_id = find_id(h.find_skip, h.where);
+            }
+            for (size_t k = patches_before; k < g_patches.size(); k++) {
+                Patch &q = g_patches[k];
+                if (!q.find_name.empty()) q.find = find_id(q.find_name, file);
+                if (!q.value_name.empty()) {   // its bytes from its setting, now; and its number for the core
+                    q.value_setting = setting_of(q.value_name, file);
+                    q.value = (int)g_values.size();
+                    g_values.emplace_back(q.value_setting, q.scale);
+                    const int64_t v = patch_value(q.value);
+                    for (int i = 0; i < q.vsize; i++) q.replace[(size_t)i] = (uint8_t)(v >> (8 * (g_big_endian ? q.vsize - 1 - i : i)));
+                }
             }
             // the actions' bindings as the player changed them in its settings file
             for (Action &a : g_actions)
@@ -1181,14 +1417,27 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
         // A patch with no 'original' is written every frame whatever is there: over a patch of a mod
         // before it in the list it would win (and the two be written in turn, the code translated
         // again each time). It is left out, and said
+        // Two with 'original' over the same bytes: the first that finds its bytes goes in (said, as a
+        // warning). One of them tied to a [[rate]] (put in and taken out each picture): the two would
+        // undo each other every picture, so the one after is left out, and said
         for (size_t i = 0; i < g_patches.size(); i++)
             for (size_t j = 0; j < i && !g_patches[i].under; j++) {
                 Patch &a = g_patches[j], &b = g_patches[i];
-                if (a.mod == b.mod || a.module != b.module || !b.original.empty()) continue;
-                if ((uint64_t)a.address < (uint64_t)b.address + b.replace.size() && (uint64_t)b.address < (uint64_t)a.address + a.replace.size()) {
+                if (a.mod == b.mod || a.module != b.module || a.under || a.find >= 0 || b.find >= 0) continue;
+                if (!((uint64_t)a.address < (uint64_t)b.address + b.replace.size() && (uint64_t)b.address < (uint64_t)a.address + a.replace.size()))
+                    continue;
+                if (b.original.empty()) {
                     b.under = true;
                     fprintf(stderr, "mods: %s: its patch at 0x%08x is left out: %s, before it in the list, changes the same bytes\n",
                             b.mod.c_str(), b.address, a.mod.c_str());
+                } else if (a.while_rate || b.while_rate) {
+                    b.under = true;
+                    fprintf(stderr, "mods: %s: its patch at 0x%08x is left out: %s, before it in the list, changes the same bytes and one of the two "
+                                    "is put in and taken out with a [[rate]] (they would undo each other every picture)\n",
+                            b.mod.c_str(), b.address, a.mod.c_str());
+                } else {
+                    fprintf(stderr, "mods: %s: its patch at 0x%08x overlaps %s's (before it in the list): where both fit, %s's goes in\n", b.mod.c_str(),
+                            b.address, a.mod.c_str(), a.mod.c_str());
                 }
             }
         // the mods that change the game's rate: each goes in whole or not at all (Gate)
@@ -1201,8 +1450,12 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
         for (const Patch &p : g_patches)
             if (p.while_rate) gate(p.mod);
         for (auto &d : python_disks) d.second->finish();
-        // the hooks, in the list's order (its first mod's first): several at one instruction run so
-        if (!mod_hooks.empty())
+        // the hooks, in the list's order (its first mod's first): several at one instruction run so.
+        // Where the core runs them elsewhere (the PC games' process), kept for it (hook_specs)
+        if (!mod_hooks.empty() && core().mod_hooks_elsewhere())
+            for (auto m = mod_hooks.rbegin(); m != mod_hooks.rend(); ++m)
+                for (Hook &h : *m) g_away.emplace_back(std::move(h));
+        else if (!mod_hooks.empty())
             for (auto m = mod_hooks.rbegin(); m != mod_hooks.rend(); ++m)
                 for (Hook &h : *m) {
                     Hook &kept = g_hooks.emplace_back(std::move(h));
@@ -1383,6 +1636,20 @@ void frame() {
     for (Patch &p : g_patches) {
         if (p.done || p.under || !p.module.empty()) continue;   // (a module's: the PC games' process puts it in)
         if (held(p.mod)) continue;                              // its mod not whole yet (Gate): nothing of it
+        if (p.find >= 0) continue;                              // (a find's: the PC games' process)
+        if (p.value >= 0) {   // its setting moved: its bytes made again, rewritten where the old ones are
+            const int64_t v = patch_value(p.value);
+            std::vector<uint8_t> now(p.replace.size());
+            for (int i = 0; i < p.vsize; i++) now[(size_t)i] = (uint8_t)(v >> (8 * (g_big_endian ? p.vsize - 1 - i : i)));
+            if (now != p.replace) {
+                auto *m = const_cast<uint8_t *>(core().mem(p.address, (uint32_t)p.vsize));
+                if (m && memcmp(m, p.replace.data(), p.replace.size()) == 0) {
+                    memcpy(m, now.data(), now.size());
+                    core().code_changed(p.address, (uint32_t)p.vsize);
+                }
+                p.replace = now;
+            }
+        }
         if (p.per_picture && rate_on) {   // a cabinet frame's time: the rate's picture's
             float f;
             memcpy(&f, p.original.data(), 4);
@@ -1429,14 +1696,14 @@ int gate_group(const std::string &mod) {
 std::vector<MemoryPatch> memory_patches() {
     std::vector<MemoryPatch> out;
     for (const Patch &p : g_patches)
-        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once, gate_group(p.mod)});
+        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once, gate_group(p.mod), p.find, p.value});
     return out;
 }
 
 std::vector<RatePatch> rate_patches() {
     std::vector<RatePatch> out;
     for (const Patch &p : g_patches)
-        if (p.while_rate && p.module.empty())
+        if (p.while_rate && p.module.empty() && !p.under)
             out.push_back({{p.mod, p.address, p.module, p.original, p.replace, false, gate_group(p.mod)}, p.between_ticks, p.per_picture});
     return out;
 }
@@ -1559,6 +1826,7 @@ void offer(const std::string &capability) {
 }
 
 std::string api_text(const std::string &root, const std::string &game) {
+    core().mod_for(root, game);
     std::string s = "mod API " + std::to_string(API) + "\ncapabilities:";
     for (const std::string &c : capabilities()) s += " " + c;
     std::string regs;
@@ -1621,13 +1889,34 @@ std::vector<std::string> action_bindings() {
 
 std::string action_name(size_t id) { return id < g_actions.size() ? g_actions[id].mod + ": " + g_actions[id].name : std::string(); }
 
+int action_named(const std::string &name) {
+    int found = -1, n = 0;
+    for (size_t k = 0; k < g_actions.size(); k++) {
+        if (g_actions[k].folder + "/" + g_actions[k].name == name) return (int)k;
+        if (g_actions[k].name == name) found = (int)k, n++;
+    }
+    return n == 1 ? found : n ? -2 : -1;
+}
+
 std::vector<std::string> action(size_t id, bool down, bool repeat) {
-    if (id >= g_actions.size() || !down) return {};
+    if (id >= g_actions.size()) return {};
     const Action &a = g_actions[id];
+    if (a.what == Action::Do::call) {   // the game script's fn(down), at the game's next picture
+        if (repeat) return {};
+        std::lock_guard<std::mutex> lock(g_action_calls_lock);
+        if (g_action_calls.size() < 64) g_action_calls.push_back({a.script, a.call, down});
+        return {};
+    }
+    if (!down && a.what != Action::Do::hold) return {};
     Setting &s = *a.setting;
     const int64_t was = s.value.load();
     int64_t v = was;
     switch (a.what) {
+    case Action::Do::hold:
+        if (repeat) return {};
+        v = down ? s.max : s.min;
+        break;
+    case Action::Do::call: break;
     case Action::Do::up: v = std::min(s.max, was + s.step); break;
     case Action::Do::down: v = std::max(s.min, was - s.step); break;
     case Action::Do::toggle:
@@ -1694,6 +1983,65 @@ uint64_t counter_value(const std::string &folder, const std::string &name) {
     return 0;
 }
 
+std::vector<HookSpec> hook_specs() {
+    std::vector<HookSpec> out;
+    for (const Hook &h : g_away) {
+        HookSpec s;
+        s.mod = h.mod, s.where = h.where, s.at = h.at, s.original = h.original;
+        s.op = h.op == Hook::Op::add ? HookSpec::Op::add : h.op == Hook::Op::sub ? HookSpec::Op::sub : h.op == Hook::Op::count ? HookSpec::Op::count
+                                                                                                                                  : HookSpec::Op::set;
+        s.reg = h.target.reg, s.address = h.target.addr, s.size = h.target.size;
+        s.follows = h.setting != nullptr;
+        s.value = h.setting ? 0 : (h.scale != 1 ? std::llround((double)h.imm * h.scale) : h.imm);
+        s.when = h.when;
+        s.when_reg = h.when_at.reg, s.when_address = h.when_at.addr, s.when_size = h.when_at.size;
+        s.min = h.min, s.max = h.max;
+        if (h.op == Hook::Op::call) s.op = HookSpec::Op::call;
+        if (h.op == Hook::Op::none) s.op = HookSpec::Op::none;
+        s.skip_to = h.skip_to, s.ret = h.ret, s.pop = h.pop, s.base = h.base, s.when_base = h.when_base;
+        s.fn = h.fn, s.counter = h.count_name, s.script = h.game_script;
+        s.find_at = h.find_at_id, s.find_skip = h.find_skip_id, s.when_setting = h.when_setting != nullptr;
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+std::vector<GameScript> game_scripts() { return g_game_scripts; }
+
+std::vector<FindSpec> find_specs() { return g_finds; }
+
+int64_t patch_value(int value) {
+    if (value < 0 || (size_t)value >= g_values.size()) return 0;
+    const auto &[s, scale] = g_values[(size_t)value];
+    const int64_t v = s->value.load(std::memory_order_relaxed);
+    return scale != 1 ? std::llround((double)v * scale) : v;
+}
+
+std::vector<ActionCall> take_action_calls() {
+    std::lock_guard<std::mutex> lock(g_action_calls_lock);
+    std::vector<ActionCall> out;
+    out.swap(g_action_calls);
+    return out;
+}
+
+int64_t hook_when_value(size_t i) {
+    if (i >= g_away.size() || !g_away[i].when_setting) return 0;
+    return g_away[i].when_setting->value.load(std::memory_order_relaxed);
+}
+
+int64_t hook_operand(size_t i) {
+    if (i >= g_away.size()) return 0;
+    const Hook &h = g_away[i];
+    const int64_t v = h.setting ? h.setting->value.load(std::memory_order_relaxed) : h.imm;
+    return h.scale != 1 ? std::llround((double)v * h.scale) : v;
+}
+
+void hook_counted(size_t i, uint64_t n) {
+    if (i >= g_away.size() || !g_away[i].counter || n <= g_away[i].away_runs) return;
+    g_away[i].counter->n.fetch_add(n - g_away[i].away_runs, std::memory_order_relaxed);
+    g_away[i].away_runs = n;
+}
+
 void report() {
     modscript::report();
     for (const Counter &c : g_counters)
@@ -1719,6 +2067,14 @@ void clear() {
     g_overrides.clear();
     g_hand_over.clear();
     g_gates.clear();
+    g_away.clear();
+    g_game_scripts.clear();
+    g_finds.clear();
+    g_values.clear();
+    {
+        std::lock_guard<std::mutex> lock(g_action_calls_lock);
+        g_action_calls.clear();
+    }
     g_shown = 0;
     modscript::clear();
     // (g_hooks: the core may still hold them; kept)

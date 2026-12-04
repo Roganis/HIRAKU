@@ -79,6 +79,11 @@ void paint(const std::vector<Piece> &pieces, uint32_t *argb, int cw, int ch);
 // the on-screen line of hk.notice (nothing: the log only)
 void set_font(const uint8_t (*glyphs)[8]);
 void set_notice(std::function<void(const std::vector<std::string> &)> fn);
+// The PC games: the store shared with the mods' game scripts in the game's process (runtime/pc/
+// link.h, hk_pc_mods.shared), as hk.shared.get(name) / hk.shared.set(name, value) in a script, by
+// "<the mod's folder>/<name>": get false (nil) when there's none, set false when it's full. Before
+// the scripts load; none given: scripts have no hk.shared
+void set_shared(std::function<bool(const std::string &key, int64_t &value)> get, std::function<bool(const std::string &key, int64_t value)> set);
 void notice(const std::vector<std::string> &lines);   // a line on the window through it (the mods' own: host/mods.cpp)
 
 // For the window's account of a frame (host/window.cpp): the callbacks' time so far, all scripts

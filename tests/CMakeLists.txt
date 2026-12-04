@@ -775,6 +775,9 @@ endif()
 # tools/ingest.py: a System 573 game's disks without its MAME set (kept for it), then a disk alone
 if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11 AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME ingest_disks COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_disks.py $<TARGET_FILE:hiraku-chdcat>)
+  # a clone's split set (its parent's archive beside it, given with it, in the parent game's folder; alone: the
+  # error names it), a merged set, a disk shared with the parent; Firebeat: two versions' program CDs in one folder
+  add_test(NAME ingest_sets COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_sets.py $<TARGET_FILE:hiraku-chdcat>)
 endif()
 
 # The XT446's MEG programs made into the host's code at run time (runtime/jit/, PLAN.md section 45)

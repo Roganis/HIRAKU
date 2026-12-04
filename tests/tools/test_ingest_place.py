@@ -73,7 +73,7 @@ try:
         ingest.undo_moves()
         return 1
 
-    ingest.ingest_auto, ingest.split_by_game = add, lambda inputs: [[f] for f in inputs]
+    ingest.ingest_auto, ingest.split_by_game = add, lambda inputs: [(None, [f]) for f in inputs]
     sys.argv = ["ingest.py", "--out", out3, "--place", "move", a, b]
     rc = ingest.main()
     check(rc == 1 and os.path.exists(b) and not os.path.exists(os.path.join(out3, "b.chd")),

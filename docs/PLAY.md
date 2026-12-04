@@ -17,6 +17,11 @@ folder**). Give them all at once, in any order:
 HIRAKU recognises the game. Several games can go at once, a whole MAME `roms` folder too. CHDs
 given without their MAME set are kept, and the error names the set to add.
 
+- **Versions of a game** (MAME's clones: beatstage 4th MIX is a version of beatmania 4th MIX): a
+  split set holds a version's own ROMs only, and those it shares with its parent are in the
+  parent's archive (`bs4thmix.zip` needs `bm4thmix.zip`). Add the two together or keep them in
+  one folder; a parent added before is found too. The error names the archive when it is missing.
+  A merged set (one archive for a game and its versions) adds each version whose disk is given.
 - **Move or leave:** the launcher asks whether to move the files into the HIRAKU folder or leave
   them where they are (**Settings > General > Games' files when added** answers for good). Files
   left where they are must stay there to play.

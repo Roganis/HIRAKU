@@ -257,6 +257,35 @@ def own_roms(name: str) -> list[tuple[str, int, str]]:
     return [(r[0], r[1], r[2]) for r in load()[name].get("roms", []) if len(r) < 4]
 
 
+def kept_in(name: str, rom: str) -> tuple[str, str] | None:
+    """Where a split set keeps a ROM this set needs but doesn't hold: (the set, the ROM's name
+    there). A ROM a clone shares with its parent is in the parent's archive under the parent's
+    name for it (bm3rdmixa's 825jaa03.19a is bm3rdmix's 825_a03.19a), a BIOS's or a device's in
+    that set's. None for the set's own ROMs, and for a ROM it doesn't have."""
+    sets = load()
+    if name not in sets:
+        return None
+    mine = next((r for r in sets[name].get("roms", []) if r[0] == rom), None)
+    if mine is not None and len(mine) < 4:
+        return None
+    if mine is not None:
+        for p in chain(name)[1:]:
+            for f, s, c in own_roms(p):
+                if (s, c) == (mine[1], mine[2]):
+                    return p, f
+    todo = [d for p in chain(name) for d in sets[p].get("refs", [])]
+    seen = set()
+    while todo:
+        d = todo.pop()
+        if d in seen or d not in sets:
+            continue
+        seen.add(d)
+        if any(r[0] == rom for r in sets[d].get("roms", [])):
+            return d, rom
+        todo += sets[d].get("refs", [])
+    return None
+
+
 # ---------------------------------------------------------------- files
 
 def archive_crcs(path: str) -> dict[str, tuple[int, str]]:

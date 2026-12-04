@@ -98,7 +98,25 @@ XT446_ROMS = ["xu50710-m27c160.bin", "sx518b0.ic34", "sx743b0.ic35", "xt445a0-82
               "xt461a0-829.ic37", "xt462a0.ic39", "xt463a0.ic38"]
 
 
-def copy_romset(romset: str, romdir: str) -> list[str]:
+def flat_order(members: list[str], prefer: str | None) -> list[str]:
+    """An archive's members in the order they are written flat into rom/. A merged set keeps each
+    clone's own ROMs in a folder of the clone's name, and two versions can have a ROM of the same
+    name (a dongle, an RTC): the files at the top (the parent's) win over the other folders', and
+    the folder of the set asked for (`prefer`) over those. With a set asked for, the folders of
+    MAME's other sets (the other versions' own ROMs) are left out."""
+    sets = mameset.load() if prefer else {}
+
+    def folder(m: str) -> str:
+        return os.path.dirname(m.replace("\\", "/")).rsplit("/", 1)[-1]
+
+    def rank(m: str) -> int:
+        return 2 if prefer and folder(m) == prefer else 1 if not folder(m) else 0
+    return sorted((m for m in members if not (folder(m) in sets and folder(m) != prefer)), key=rank)
+
+
+def copy_romset(romset: str, romdir: str, prefer: str | None = None, quiet: bool = False) -> list[str]:
+    """The set's files (an archive's or a folder's) copied flat into romdir: their names.
+    prefer: the set wanted from a merged archive (flat_order)."""
     os.makedirs(romdir, exist_ok=True)
     names = []
     if os.path.isdir(romset):
@@ -123,27 +141,31 @@ def copy_romset(romset: str, romdir: str) -> list[str]:
                 names.append(n)
     elif romset.lower().endswith(".7z"):
         # 7-Zip sets (e.g. standalone/non-merged): the 7z tool, or bsdtar (libarchive) when 7z is missing
-        if sz := mameset.seven_zip():
-            listing = subprocess.run([sz, "l", "-slt", romset], check=True, capture_output=True, text=True).stdout
-            names = [os.path.basename(l[7:]) for l in listing.splitlines()[1:]
-                     if l.startswith("Path = ") and l[7:] != romset and not l[7:].endswith(".7z")]
-            subprocess.run([sz, "e", "-y", f"-o{romdir}", romset], check=True, capture_output=True)
-        elif shutil.which("bsdtar"):
-            listing = subprocess.run(["bsdtar", "-tf", romset], check=True, capture_output=True, text=True).stdout
-            names = [os.path.basename(l) for l in listing.splitlines() if l and not l.endswith("/")]
-            # flat, as 7z e: every file straight into romdir
-            subprocess.run(["bsdtar", "-xf", romset, "-C", romdir, "-s", ",.*/,,"], check=True, capture_output=True)
-        else:
-            sys.exit(f"{romset}: a .7z set needs 7-Zip (7-zip.org; on Linux the 7zip or p7zip package) or bsdtar (libarchive)")
+        # unpacked with its folders beside romdir, then written flat in flat_order (a merged set)
+        tree = romdir + ".unpack"
+        shutil.rmtree(tree, ignore_errors=True)
+        os.makedirs(tree)
+        try:
+            if sz := mameset.seven_zip():
+                subprocess.run([sz, "x", "-y", f"-o{tree}", romset], check=True, capture_output=True)
+            elif shutil.which("bsdtar"):
+                subprocess.run(["bsdtar", "-xf", romset, "-C", tree], check=True, capture_output=True)
+            else:
+                sys.exit(f"{romset}: a .7z set needs 7-Zip (7-zip.org; on Linux the 7zip or p7zip package) or bsdtar (libarchive)")
+            found = sorted(os.path.relpath(os.path.join(base, n), tree) for base, _, fs in os.walk(tree) for n in fs)
+            for m in flat_order(found, prefer):
+                os.replace(os.path.join(tree, m), os.path.join(romdir, os.path.basename(m)))
+                names.append(os.path.basename(m))
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
     else:
         with zipfile.ZipFile(romset) as z:
-            for name in z.namelist():
-                if name.endswith("/"):
-                    continue
+            for name in flat_order([n for n in z.namelist() if not n.endswith("/")], prefer):
                 with open(os.path.join(romdir, os.path.basename(name)), "wb") as fh:
                     fh.write(z.read(name))
                 names.append(os.path.basename(name))
-    for name in names:
+    names = list(dict.fromkeys(names))
+    for name in [] if quiet else names:
         print(f"rom      {name}")
     return names
 
@@ -170,9 +192,32 @@ def set_roms(args, outdir: str, set_name: str) -> set[str]:
     romdir = os.path.join(outdir, "rom")
     if not args.romset:
         return set(os.listdir(romdir)) if os.path.isdir(romdir) else set()
-    names = set(copy_set_with_parents(args.romset, romdir, set_name))
+    names = set(copy_set_with_parents(args.romset, romdir, set_name, args.out, getattr(args, "sets_given", ())))
     check_dumps(set_name, romdir)
     return names
+
+
+def lacking_roms(set_name: str | None, missing: list[str]) -> str:
+    """The error for ROMs a set given doesn't hold: which, and for those MAME keeps in another
+    set's archive (a clone's shared with its parent, a BIOS's, a device's: a split or merged set),
+    which archive to add."""
+    where: dict[str, list[tuple[str, str]]] = {}
+    if set_name and set_name in mameset.load():
+        for f in missing:
+            if k := mameset.kept_in(set_name, f):
+                where.setdefault(k[0], []).append((f, k[1]))
+    said = f"the set lacks {', '.join(missing)}"
+    if not where:
+        return said
+    sets = mameset.load()
+    for o, fs in where.items():
+        kind = ("the BIOS's set" if sets[o].get("bios") else "a device's set" if sets[o].get("device")
+                else f"the set {set_name} is a version of")
+        which = "them" if len(where) == 1 and len(fs) == len(missing) else ", ".join(m for m, _ in fs)
+        there = f" (there {', '.join(t for _, t in fs)})" if any(m != t for m, t in fs) else ""
+        said += f". MAME keeps {which} in {o}.zip, {kind}{there}"
+    return said + (f": add {' and '.join(o + '.zip' for o in where)} together with {set_name}.zip "
+                   "(or keep them in one folder)")
 
 
 def disk_names(game: dict) -> list[str]:
@@ -205,11 +250,15 @@ def kept_disks(outdir: str, game: dict, given: set[str]) -> list[str]:
     return out
 
 
-def copy_set_with_parents(romset: str, romdir: str, set_name: str) -> list[str]:
+def copy_set_with_parents(romset: str, romdir: str, set_name: str, out: str | None = None,
+                          given: tuple | list = ()) -> list[str]:
     """The set's files, and those of the sets MAME also looks in (its parent, its BIOS, its
-    devices: the multi-session unit's, the network unit's) when they sit beside it, as in a MAME
-    rompath: a split or merged set keeps its BIOS in sys573.zip, gq863.zip, ..."""
-    names = copy_romset(romset, romdir)
+    devices: the multi-session unit's, the network unit's): a split or merged set keeps its BIOS
+    in sys573.zip, gq863.zip, ..., and a clone's ROMs shared with its parent in the parent's.
+    Those sets are looked for beside the set, as in a MAME rompath; among the other sets given
+    with it (`given`); and, for a set that is a game added before, in that game's folder under
+    `out` (its set moved there by --place move, else its rom/)."""
+    names = copy_romset(romset, romdir, prefer=set_name)
     if set_name not in mameset.load():
         return names
     sets = mameset.load()
@@ -218,18 +267,34 @@ def copy_set_with_parents(romset: str, romdir: str, set_name: str) -> list[str]:
         others += sets[c].get("refs", [])
     here = os.path.dirname(os.path.abspath(romset))
     have = set(names)
+    game_of = {g["mame"]: g["id"] for g in all_games() if g.get("mame")} if out else {}
     for o in dict.fromkeys(others):
-        for cand in (os.path.join(here, o + ".zip"), os.path.join(here, o + ".7z"), os.path.join(here, o)):
-            if not os.path.exists(cand) or os.path.abspath(cand) == os.path.abspath(romset):
+        cands = [os.path.join(here, o + ".zip"), os.path.join(here, o + ".7z"), os.path.join(here, o)]
+        cands += [g for g in given if os.path.basename(os.path.normpath(g)).lower() in (o + ".zip", o + ".7z", o)]
+        if o in game_of:
+            base = os.path.join(out, game_of[o])
+            cands += [os.path.join(base, "set", o + ".zip"), os.path.join(base, "set", o + ".7z"),
+                      os.path.join(base, "set", o), os.path.join(base, "rom")]
+        for cand in cands:
+            if not os.path.exists(cand) or os.path.abspath(cand) == os.path.abspath(romset) or \
+                    os.path.abspath(cand) == os.path.abspath(romdir):
                 continue
+            beside = os.path.dirname(os.path.abspath(cand)) == here
             tmp = romdir + ".parent"
             shutil.rmtree(tmp, ignore_errors=True)
-            for n in copy_romset(cand, tmp) if os.path.isfile(cand) or os.listdir(cand) else []:
+            took = []
+            held = copy_romset(cand, tmp, prefer=o, quiet=not beside) if os.path.isfile(cand) or os.listdir(cand) else []
+            for n in held:
                 if n not in have:
                     shutil.move(os.path.join(tmp, n), os.path.join(romdir, n))
                     have.add(n)
                     names.append(n)
+                    took.append(n)
             shutil.rmtree(tmp, ignore_errors=True)
+            if not held:   # (a folder of the set's name holding its CHDs only: the set is elsewhere)
+                continue
+            if not beside and took:   # (beside the set: as MAME finds it, nothing to say)
+                print(f"set      {o}: {len(took)} of its ROMs taken from {cand} ({set_name} shares them)")
             break
     # ROMs under an older MAME's file names ("803k a01.bin" is now "803k_a01.bin"): a copy under the
     # current name, found by size and CRC
@@ -253,11 +318,14 @@ def ingest_djmain(args, hint: dict | None = None) -> int:
     gid = game["id"]
     print(f"game     {gid}: {game['title']} (DJ Main)")
     outdir = os.path.join(args.out, gid)
+    # a clone from its parent's merged set: the clone's own ROM list, so that what it shares with
+    # its parent is found by size and CRC (kept once, under the parent's name)
+    set_name = game.get("mame") or set_name
     names = set_roms(args, outdir, set_name)
     roms = game["roms"]
     missing = [f for k in ("program", "sprites", "tiles") for f in roms[k] if f not in names]
     if missing:
-        print(f"ERROR    the set lacks {', '.join(missing)}")
+        print(f"ERROR    {lacking_roms(set_name, missing)}")
         return 1
     machine_path = os.path.join(outdir, "machine.txt")
     machine: dict[str, str] = {}
@@ -306,7 +374,7 @@ def ingest_sys573(args, hint: dict | None = None) -> int:
             "msu_flash", "msu_rtc")
     missing = [roms[k] for k in keys if roms.get(k) and roms[k] not in names]
     if missing:
-        print(f"ERROR    the set lacks {', '.join(missing)}")
+        print(f"ERROR    {lacking_roms(set_name, missing)}")
         return 1
     machine_path = os.path.join(outdir, "machine.txt")
     machine: dict[str, str] = {}
@@ -321,7 +389,7 @@ def ingest_sys573(args, hint: dict | None = None) -> int:
         machine["preload"] = ",".join(roms["preload"])
         missing = [p.split(":", 1)[1] for p in roms["preload"] if p.split(":", 1)[1] not in names]
         if missing:
-            print(f"ERROR    the set lacks {', '.join(missing)}")
+            print(f"ERROR    {lacking_roms(set_name, missing)}")
             return 1
     board = game.get("board", {})
     for k in ("io_board", "cassette", "install_kind", "pccard1", "pccard2"):
@@ -393,7 +461,7 @@ def ingest_twinkle(args, hint: dict | None = None) -> int:
     keys = ("bios", "spu", "dongle")
     missing = [roms[k] for k in keys if roms.get(k) and roms[k] not in names]
     if missing:
-        print(f"ERROR    the set lacks {', '.join(missing)}")
+        print(f"ERROR    {lacking_roms(game.get('mame') or set_name, missing)}")
         return 1
     machine_path = os.path.join(outdir, "machine.txt")
     machine: dict[str, str] = {}
@@ -437,6 +505,9 @@ def ingest_twinkle(args, hint: dict | None = None) -> int:
     return 0
 
 
+UNKNOWN_PROGRAM = 3   # ingest_firebeat: the disc's program is no game's (nothing written)
+
+
 def ingest_firebeat(args) -> int:
     """A Firebeat game: the program disc (or a loose exe), and its other media."""
     if args.exe:
@@ -469,6 +540,9 @@ def ingest_firebeat(args) -> int:
             return 1
 
     game = known_games().get(sha1)
+    if game is None and not getattr(args, "keep_unknown", False):
+        print(f"ERROR    {unknown_program(args, sha1)}")
+        return UNKNOWN_PROGRAM
     if game is None:
         print("game     unknown - no games/*/game.toml has this program sha1")
         gid = "unknown-" + sha1[:8]
@@ -528,8 +602,8 @@ def ingest_firebeat(args) -> int:
                 fh.write(f"{k}={machine[k]}\n")
     print(f"wrote    {os.path.relpath(machine_path, ROOT)}")
 
-    if args.romset:
-        copy_romset(args.romset, os.path.join(outdir, "rom"))
+    if args.romset:   # (a merged set: the game's own files before another version's of the same name)
+        copy_romset(args.romset, os.path.join(outdir, "rom"), prefer=(game or {}).get("mame"))
     # what is still missing for this game to run
     if game:
         need = [f for f in (board.get("dongle"), spu.get("rom")) if f]
@@ -542,8 +616,13 @@ def ingest_firebeat(args) -> int:
                   f"(a split or merged set keeps them there) ({', '.join(lacking)})")
         elif lacking:
             what = "the security dongle" + (" and the XT446 synth's ROMs (the keyboard's sounds)" if game.get("family") == "kbm" else "")
-            print(f"NEXT     add the MAME set too ({game.get('mame', gid)}.zip or .7z), on its own is fine: it holds {what} "
-                  f"({', '.join(lacking)})")
+            if args.romset:   # (a set was given: an older MAME's, or another version's with another dongle)
+                print(f"NEXT     {os.path.basename(os.path.normpath(args.romset))} has no {', '.join(lacking)} ({what}): it is "
+                      f"an older MAME's set, or another version's. Add the current MAME set too ({game.get('mame', gid)}.zip "
+                      f"or .7z, MAME {mameset.load_build()}'s), on its own is fine")
+            else:
+                print(f"NEXT     add the MAME set too ({game.get('mame', gid)}.zip or .7z), on its own is fine: it holds {what} "
+                      f"({', '.join(lacking)})")
     return 0
 
 
@@ -650,6 +729,8 @@ def move_set(args, gid: str) -> None:
     beside it, which other games share) moved into dumps/<game>/set/ once the game is added"""
     if args.place != "move" or not args.romset or not os.path.exists(args.romset):
         return
+    if os.path.abspath(args.romset) in getattr(args, "sets_later", ()):
+        return   # (a merged set: a game added after this one reads it too)
     to = os.path.join(args.out, gid, "set", os.path.basename(os.path.normpath(args.romset)))
     print(f"set      {os.path.basename(to)} ({move_file(args.romset, to)} into {gid}/set/)")
 
@@ -1151,37 +1232,63 @@ def gather(paths: list[str], set_names: set[str]) -> list[str]:
     return [f for f in files if os.path.abspath(f) not in named]
 
 
-def split_by_game(inputs: list[str]) -> list[list[str]]:
+def merged_games(path: str, name: str, known: set[str]) -> list[str]:
+    """The other games a merged set's archive holds: MAME's merged form keeps a parent's ROMs and
+    each clone's own in one archive under the parent's name. The clones of `name` that are games
+    of HIRAKU's and have all their own ROMs in it (by size and CRC), when `name`'s own are there
+    too; none for any other archive."""
+    sets = mameset.load()
+    if name not in sets:
+        return []
+    try:
+        have = set(mameset.archive_crcs(path).values())
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return []
+    whole = lambda n: bool(mameset.own_roms(n)) and all((s, c) in have for _, s, c in mameset.own_roms(n))
+    if not whole(name):
+        return []
+    return [n for n in sorted(known) if n in sets and name in mameset.chain(n)[1:] and whole(n)]
+
+
+def split_by_game(inputs: list[str]) -> list[tuple[str | None, list[str]]]:
     """Several games' files given at once (a drop of many sets, or a whole rompath), one list per
-    game: a set's archive or folder by its name, a CHD by its folder or by the sets MAME has its
-    disk in. Sets that are no game of HIRAKU's (a BIOS, a parent) go with every game; what names no
+    game: a set's archive or folder by its name, a CHD by the sets MAME has its disk in or by its
+    folder. Sets that are no game of HIRAKU's (a BIOS, a parent) go with every game; what names no
     game (a renamed image, a disc) makes a list of its own, told by its contents. One game (or
-    none named): the inputs as they are."""
-    known = {g["mame"] for g in all_games() if g.get("mame")}
+    none named): the inputs as they are.
+
+    With each list, the game to add it as when the files' names don't say (else None): a merged
+    set's archive is its parent's by name, and each clone's whose own ROMs it holds; of those,
+    the ones with a disk among the files are added (all of them when no disk is given)."""
+    by_set = {g["mame"]: g["id"] for g in all_games() if g.get("mame")}
+    known = set(by_set)
     files = gather(inputs, known)
     keyed, support, loose, chds = {}, [], [], []
+    merged = {}   # a merged archive -> the games it holds (its own name's first)
     for f in files:
         if f.lower().endswith(ARCHIVES) or os.path.isdir(f):
             base = os.path.basename(os.path.normpath(f))
             name = base if os.path.isdir(f) else base.rsplit(".", 1)[0]
-            if name not in known:
-                try:
-                    name = mameset.current_name(name, f) or name
-                except (OSError, ValueError, zipfile.BadZipFile):
-                    pass
+            try:   # (an older MAME's name: told by its ROMs, as set_name_of does)
+                name = mameset.current_name(name, f) or name
+            except (OSError, ValueError, zipfile.BadZipFile):
+                pass
+            more = merged_games(f, name, known)
             if name in known:
                 keyed.setdefault(name, []).append(f)
-            else:
+            elif not more:
                 support.append(f)
+            if more:
+                merged[f] = ([name] if name in known else []) + more
+                for n in more:
+                    keyed.setdefault(n, []).append(f)
         elif f.lower().endswith(".chd"):
             chds.append(f)
         else:
             loose.append(f)
+    disked = set()   # the games with a disk of their own among the files
     for c in chds:
         folder = os.path.basename(os.path.dirname(os.path.abspath(c)))
-        if folder in known:
-            keyed.setdefault(folder, []).append(c)
-            continue
         try:
             sha1 = mameset.chd_sha1(c)
         except OSError:
@@ -1190,23 +1297,56 @@ def split_by_game(inputs: list[str]) -> list[list[str]]:
         if not owners:   # another dump than MAME's: the sets with a disk of its name
             stem = os.path.splitext(os.path.basename(c))[0]
             owners = sorted(s for s, m in mameset.load().items() if any(d[0] == stem for d in m.get("disks", [])))
+        disked |= set(owners)
+        # in a folder named after a game: that game's, unless MAME knows the disk as other games'
+        # (a clone's disk in its parent's folder, as merged sets and MAME itself keep it)
+        if folder in known and (folder in owners or not any(s in known for s in owners)):
+            keyed.setdefault(folder, []).append(c)
+            disked.add(folder)
+            continue
         given = [s for s in owners if s in keyed]
         mine = given or [s for s in owners if s in known]
+        if folder in known and not given:   # another version's disk in this game's folder, its set not given: left
+            print(f"note     {os.path.basename(c)} is {' and '.join(mine)}'s disk, not {folder}'s: left "
+                  f"(add {mine[0]}.zip with it for that version)")
+            continue
         if len(set(mine)) == 1 or given:
             keyed.setdefault(mine[0], []).append(c)
         else:
             loose.append(c)
-    if len(keyed) + (1 if loose else 0) <= 1:
-        return [inputs]
+    # a merged archive: its games with a disk given (all of them when none has: each then says what it needs)
+    for f, names in merged.items():
+        left = [n for n in names if n not in disked and keyed.get(n) == [f]] if any(n in disked for n in names) else []
+        for n in left:
+            del keyed[n]
+        if left:
+            disks = sorted({d[0] + ".chd" for n in left for d in mameset.needed_disks(n)})
+            print(f"note     {os.path.basename(f)} is a merged set: it holds {', '.join(left)} too, not added "
+                  f"(no disk of {'its' if len(left) == 1 else 'theirs'} among the files: {', '.join(disks)})")
+    forced = {n for f, names in merged.items() for n in names if n in keyed and set_name_plain(f) != n}
+    if len(keyed) == 1 and loose:   # one game named, and images that name none (raw images, a .cue): its own
+        next(iter(keyed.values())).extend(loose)
+        loose = []
+    if len(keyed) + (1 if loose else 0) <= 1 and not forced:
+        return [(None, inputs)]
     # a clone reads its parent's disks (MAME looks in the parent's folder): given with the parent,
     # they go with the clone too (its parent's ROMs are found beside its set: copy_set_with_parents)
     sets = mameset.load()
     groups = []
+    disk_of = lambda c: (mameset.chd_sha1(c) if c.lower().endswith(".chd") else None, os.path.splitext(os.path.basename(c))[0])
     for name, fs in keyed.items():
+        # (those of the parent's disks the clone reads: by MAME's SHA-1 for it, else by name)
+        mine = {x for d in (mameset.needed_disks(name) if name in sets else []) for x in (d[0], d[1])}
         disks = [c for p in (mameset.chain(name)[1:] if name in sets else []) for c in keyed.get(p, [])
-                 if c.lower().endswith(IMAGES)]
-        groups.append(fs + [c for c in disks if c not in fs] + support)
-    return groups + ([loose + support] if loose else [])
+                 if c.lower().endswith(IMAGES) and (not mine or set(disk_of(c)) & mine)]
+        groups.append((by_set[name] if name in forced else None, fs + [c for c in disks if c not in fs] + support))
+    return groups + ([(None, loose + support)] if loose else [])
+
+
+def set_name_plain(romset: str) -> str:
+    """The set name an archive's or folder's own name gives."""
+    base = os.path.basename(os.path.normpath(romset))
+    return base if os.path.isdir(romset) else base.rsplit(".", 1)[0]
 
 
 def has_program(path: str) -> bool:
@@ -1289,12 +1429,76 @@ def python_from_set(args, hint: dict, inputs: list[str]) -> int:
     return 1
 
 
+def disc_program(path: str) -> tuple[str, dict | None] | None:
+    """A CD image's Firebeat program: (the SHA-1 of its unpacked image, the game that has it or
+    None); None for a CD without one."""
+    try:
+        with fbexe.Disc(path) as disc:
+            iso = fbexe.Iso9660(disc)
+            sha1 = hashlib.sha1(fbexe.unpack_exe(iso.read_file(fbexe.find_exe(iso))).image).hexdigest()
+    except Exception:
+        return None
+    return sha1, known_games().get(sha1)
+
+
+def mame_disk_sets(name: str | None) -> list[str]:
+    """The MAME sets with a disk of this name, parents first."""
+    sets = mameset.load()
+    found = [s for s, m in sets.items() if name and any(d[0] == name for d in m.get("disks", []))]
+    return sorted(found, key=lambda s: (bool(sets[s].get("parent")), s))
+
+
+def unknown_program(args, sha1: str) -> str:
+    """The error for a program CD whose program no game.toml has: whose disc it is, when MAME
+    knows it (another version of a game HIRAKU has: a clone's disc in its parent's folder), and
+    which disc the game named by the set wants."""
+    name = getattr(args, "disc_name", None) or os.path.splitext(os.path.basename(args.disc or args.exe or ""))[0]
+    sets, owners = mameset.load(), mame_disk_sets(getattr(args, "disc_name", None))
+    hint = getattr(args, "hint_game", None)
+    if owners:
+        said = (f"{name} is the program CD of MAME's {' and '.join(owners)} ({sets[owners[0]]['title']}), "
+                "a version HIRAKU has no game for")
+    else:
+        said = f"{name}: its program (SHA-1 {sha1}) is no game HIRAKU has (no games/*/game.toml has it)"
+    if hint and hint.get("mame") in sets:
+        mine = next((d[0] for d in mameset.needed_disks(hint["mame"]) if d[2].endswith("ata:0:cdrom")), None)
+        if mine and mine != name:
+            said += (f". {hint['title']} is MAME's {hint['mame']} ({sets[hint['mame']]['title']}): "
+                     f"its program CD is {mine}.chd, add that one")
+    return said + ". Nothing was added"
+
+
+def shared_disk(out: str, game: dict, name: str, games: list[dict]) -> str | None:
+    """A disk of this game that another game added before has (a clone reads its parent's disk:
+    MAME looks in the parent's folder; several versions share one): where that game keeps it,
+    in its folder under dumps/ or where its machine.txt says."""
+    for g in games:
+        if g["id"] == game["id"] or name not in disk_names(g):
+            continue
+        base = os.path.join(out, g["id"])
+        for e in (".chd", ".img", ".iso", ".cue"):
+            if os.path.isfile(os.path.join(base, name + e)):
+                return os.path.join(base, name + e)
+        try:
+            with open(os.path.join(base, "machine.txt")) as fh:
+                values = [l.rstrip("\n").split("=", 1)[1] for l in fh if "=" in l]
+        except OSError:
+            continue
+        for v in values:
+            full = v if os.path.isabs(v) else os.path.join(base, v)
+            if os.path.splitext(os.path.basename(v))[0] == name and v.lower().endswith(IMAGES) and os.path.isfile(full):
+                return full
+    return None
+
+
 def ingest_auto(args, inputs: list[str]) -> int:
     games = all_games()
     files = gather(inputs, {g["mame"] for g in games if g.get("mame")})
     romsets = [f for f in files if f.lower().endswith(ARCHIVES) or os.path.isdir(f)]
     if args.romset:
         romsets.insert(0, args.romset)
+    # (the sets given in this run: a clone's parent, a BIOS set may be among them, anywhere)
+    args.sets_given = list(dict.fromkeys(list(getattr(args, "sets_given", ())) + romsets))
     chds = [f for f in files if f.lower().endswith(".chd")]
     images = [f for f in files if f.lower().endswith(IMAGES) and not f.lower().endswith(".chd")]
     if not romsets and not chds and not images:
@@ -1335,7 +1539,22 @@ def ingest_auto(args, inputs: list[str]) -> int:
     # --copy-chd (the launcher's): the same, from the CHD's copy in dumps/<game>/ (a hard link
     # where it can be: no copying on the same disk), so the files given can go afterwards
     keep = (args.keep_chd or args.copy_chd or args.place) and hint is not None and hint.get("core") in ("djmain", "sys573", "twinkle")
+    unpacked = []   # the images this run extracted
+    if not keep:    # CDs first: a Firebeat program CD that is no game's stops the run before a DVD is unpacked
+        kinds = {}
+        for c in chds:
+            try:
+                kinds[c] = chd.info(c).kind
+            except (chd.ChdError, OSError):
+                kinds[c] = "?"
+        chds.sort(key=lambda c: kinds[c] != "cd")
     for c in chds:
+        if not keep and kinds[c] != "cd" and (hint is None or hint.get("core") in (None, "", "firebeat")):
+            # (the CDs are out: is one's program a game's?)
+            progs = [(p, disc_program(p)) for p, k in media if k == "cd"]
+            progs = [(p, f) for p, f in progs if f]
+            if progs and not any(f[1] for _, f in progs) and not args.keep_unknown:
+                break   # (said below, where the program CD is chosen)
         if keep and args.place == "move":
             p, kind = os.path.join(dest, os.path.basename(c)), chd.info(c).kind
             print(f"image    {os.path.basename(p)} ({kind}, {move_file(c, p)} into {os.path.basename(dest)}/, read there)")
@@ -1367,8 +1586,11 @@ def ingest_auto(args, inputs: list[str]) -> int:
             media.append((p, kind))
             continue
         try:
+            fresh = not os.path.isdir(dest) or set(os.listdir(dest))
             p, kind = chd.extract(c, dest)
             disk_of[p] = disk_name(c)
+            if fresh is True or os.path.basename(p) not in fresh:
+                unpacked.append(p)
         except chd.ChdError as e:
             print(f"ERROR    {e}")
             return 1
@@ -1402,17 +1624,69 @@ def ingest_auto(args, inputs: list[str]) -> int:
             media.append((p, kind))
             if p.lower().endswith(".chd"):
                 chds.append(p)
+        # a disk not given that another game added before has (a clone's parent, another version):
+        # linked into this game's folder, or read where that game reads it
+        have = {disk_of.get(p) or os.path.splitext(os.path.basename(p))[0] for p, _ in media}
+        for n in dict.fromkeys(disk_names(hint)):
+            src = shared_disk(args.out, hint, n, games) if n not in have and (romsets or has_set(args.out, hint["id"])) else None
+            if not src:
+                continue
+            p = src
+            inside = os.path.abspath(src).startswith(os.path.abspath(args.out) + os.sep)
+            if inside and not src.lower().endswith(".cue") and args.place != "stay":
+                to = os.path.join(outdir, os.path.basename(src))
+                try:
+                    os.makedirs(outdir, exist_ok=True)
+                    os.link(os.path.realpath(src), to)
+                    p = to
+                except OSError:
+                    pass   # (another drive, or no links there: read where it is)
+            kind = chd.info(p).kind if p.lower().endswith(".chd") else image_kind(p)
+            owner = os.path.basename(os.path.dirname(os.path.abspath(src)))
+            print(f"have     {os.path.basename(p)} ({kind}, {'linked from' if p != src else 'read in'} {owner}/: "
+                  f"the disk {hint['id']} shares with it)")
+            disk_of[p] = n
+            media.append((p, kind))
+            if p.lower().endswith(".chd"):
+                chds.append(p)
 
-    # Firebeat: a program CD decides the game
+    # Firebeat: a program CD decides the game. Several (a set's folder holding two versions' CDs:
+    # MAME keeps a clone's disc in its parent's folder): the one the set given names, else the
+    # first that is a game's; the others are another version's, not the game's second disc
     cds = [p for p, k in media if k == "cd"]
-    program = next((p for p in cds if has_program(p)), None)
+    programs = {p: found for p in cds if (found := disc_program(p))}
+    program = next((p for p, f in programs.items() if hint and f[1] is hint), None) or \
+        next((p for p, f in programs.items() if f[1]), None) or next(iter(programs), None)
     if program:
+        for p, f in programs.items():
+            if p != program and programs[program][1] is not None:
+                whose = mame_disk_sets(disk_of.get(p))
+                print(f"note     {os.path.basename(p)} is another program CD ("
+                      + (f"MAME's {' and '.join(whose)}" if whose else f"{f[1]['title']}" if f[1] else "a program no game has")
+                      + f"): not used for {programs[program][1]['title']}")
+                if p in unpacked:   # (its extraction: nothing reads it)
+                    for f2 in [p] + [os.path.join(os.path.dirname(p), n) for n in fbexe_cue_files(p)]:
+                        if os.path.isfile(f2):
+                            os.remove(f2)
         args.disc = program
+        args.disc_name = disk_of.get(program)
+        args.hint_game = hint
         args.romset = romsets[0] if romsets else None
         args.hdd = args.hdd or next((p for p, k in media if k == "hd"), None)
         args.dvd = args.dvd or next((p for p, k in media if k == "dvd"), None)
-        args.cd2 = args.cd2 or next((p for p in cds if p != program), None)
+        args.cd2 = args.cd2 or next((p for p in cds if p not in programs), None)
         rc = ingest_firebeat(args)
+        if rc == UNKNOWN_PROGRAM:   # nothing added: what this run unpacked goes
+            for p in unpacked:
+                for f2 in [p] + ([os.path.join(os.path.dirname(p), n) for n in fbexe_cue_files(p)] if p.lower().endswith(".cue") and os.path.isfile(p) else []):
+                    if os.path.isfile(f2):
+                        os.remove(f2)
+            for d in (dest, os.path.join(args.out, INCOMING)):
+                try:
+                    os.rmdir(d)   # only if empty
+                except OSError:
+                    pass
+            return 1
         if args.place == "move":
             print("note     a Firebeat game's discs are unpacked into HIRAKU's folder: the files given are left where they are")
         try:
@@ -1428,7 +1702,12 @@ def ingest_auto(args, inputs: list[str]) -> int:
     core = hint.get("core")
     args.romset = romset_for or (romsets[0] if romsets else None)
     if core == "djmain":
-        args.hdd = args.hdd or next((p for p, k in media if k == "hd"), None)
+        # its own disk by MAME's name; else one MAME doesn't know as another game's (a renamed image, another dump)
+        want = hint.get("hdd", {}).get("chd")
+        stem = lambda p: disk_of.get(p) or os.path.splitext(os.path.basename(p))[0]
+        other = {d[0] for m in mameset.load().values() for d in m.get("disks", [])} - {want}
+        args.hdd = args.hdd or next((p for p, k in media if k == "hd" and stem(p) == want), None) or \
+            next((p for p, k in media if k == "hd" and stem(p) not in other), None)
         rc = ingest_djmain(args, hint)
         move_set(args, hint["id"]) if rc == 0 else undo_moves()
         return rc
@@ -1507,6 +1786,8 @@ def main() -> int:
     ap.add_argument("--keys", metavar="DIR", help="Konami Python: the folder with the MagicGate key files (default: a keys/ near the .py1)")
     ap.add_argument("--game", metavar="ID", help="install as this game (games/ID): a clone from its parent's merged set, "
                     "whose name is the parent's")
+    ap.add_argument("--keep-unknown", action="store_true", help="Firebeat: a program no games/*/game.toml has is kept "
+                    "as dumps/unknown-<sha1>/ (bringing a new game up) instead of being refused")
     ap.add_argument("--keep-chd", action="store_true", help="DJ Main, System 573, Twinkle: read the CHDs where they are "
                     "instead of extracting them (the game then needs them there)")
     ap.add_argument("--copy-chd", action="store_true", help="DJ Main, System 573, Twinkle: link or copy the CHDs into "
@@ -1524,7 +1805,7 @@ def main() -> int:
             args.nvram_seed = args.nvram_seed or f
     args.disc = None
     if args.exe:
-        return ingest_firebeat(args)
+        return min(ingest_firebeat(args), 1)
     if not args.inputs and not args.romset:
         ap.error("give the game's files (ROM set, CHDs, images), or --exe")
     # Konami Python: the arcade BIOS and the MagicGate keys, loose or in their folders, kept for
@@ -1844,13 +2125,20 @@ def ingest_rest(args) -> int:
     # several games at once: each on its own (a set given or forced by hand: all of it is one game)
     if not (args.romset or args.game or args.hdd or args.dvd or args.cd2):
         groups = split_by_game(args.inputs)
-        if len(groups) > 1:
-            print(f"games    {len(groups)} given: each added in turn")
+        if len(groups) > 1 or groups[0][0]:
+            if len(groups) > 1:
+                print(f"games    {len(groups)} given: each added in turn")
+            # every set given, for each game: a clone's parent may be another game's set, anywhere
+            args.sets_given = [f for _, g in groups for f in g if f.lower().endswith(ARCHIVES) or os.path.isdir(f)]
             rc = 0
-            for g in groups:
+            for i, (gid, g) in enumerate(groups):
                 print()
                 MOVED.clear()   # the games before are added, or have put their own files back: theirs stay
-                rc |= ingest_auto(copy.copy(args), g)
+                one = copy.copy(args)
+                one.game = gid   # (a merged set's clone: its archive's name is its parent's)
+                # --place move: an archive several of these games read moves with the last of them
+                one.sets_later = {os.path.abspath(f) for _, later in groups[i + 1:] for f in later}
+                rc |= ingest_auto(one, g)
             return rc
     return ingest_auto(args, args.inputs)
 

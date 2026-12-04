@@ -1,0 +1,46 @@
+name = "Long songs"
+version = "0.1"
+game = "popn13"
+description = "A LONG version of a song costs one stage of the credit, like any other song, instead of two, and can be chosen on any stage, the last one included. Two settings, both on by default: either can be turned off to keep that rule of the cabinet's. The music select's own mark on a long song (two stages) stays as it is."
+api = 1
+requires = ["settings", "choose"]
+
+# The game (pop'n music 13 Carnival): each stage of the credit has a record (from 0x018ebf20, 0x78 bytes each; the stage
+# being played is the byte at 0x018ec280). The music select, as it ends, sets the record's word +0x30 when
+# the song chosen is a long one (bit 0x20000 of the song's flags) and the mode has more than one stage
+# (0x01747870): that word makes the stage count twice everywhere the stages are counted (0x017475a8: this
+# stage and the ones before it reach the mode's number, the last stage; 0x01747618: the stages before
+# it reach it, an extra stage). A long song is offered (0x01811928) only where this stage isn't the
+# last one, and never in an extra stage, nor in the modes that have none.
+
+[[setting]]
+name = "one_stage"
+label = "A long song costs one stage"
+min = 0
+max = 1
+default = 1
+
+[[setting]]
+name = "last_stage"
+label = "Long songs on the last stage"
+min = 0
+max = 1
+default = 1
+
+[[patch]]                       # the music select's end: the record's word +0x30 set to 0, not 1, for a long
+address = 0x01790700            # song (addiu v0, zero, 1 -> addiu v0, zero, 0; the sw after it is to the record's +0x18 + 0x18)
+original = "01000224 180002ae"
+replace  = "00000224 180002ae"
+when = "one_stage=1"
+
+[[patch]]                       # the long songs' offer: "is this the last stage?" answered no (the extra
+address = 0x01811990            # stage's check after it stays) (jal 0x017475a8 -> move v0, zero)
+original = "6a1d5d0c 00000000"
+replace  = "2d100000 00000000"
+when = "last_stage=1"
+
+[[patch]]                       # the music select's end: a long song chosen on the last stage doesn't
+address = 0x017906c8            # count twice (there is no stage after it): its word +0x30 is set only when
+original = "1c1e5d0c 1c0002ae 02004228"   # 0x017475a8 says this isn't the last stage (jal 0x01747870 -> jal 0x017475a8;
+replace  = "6a1d5d0c 1c0002ae 00000000"   # slti v0, v0, 2 -> nop)
+when = "last_stage=1"

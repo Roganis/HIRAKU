@@ -1489,6 +1489,68 @@ priority taken where the machine found a free one: 58 such takes against the mac
 After test mode (a sound played in the sound test, then its EXIT: the game starts again) the mod
 works as before. Not checked on a cabinet; nobody has listened.
 
+## pop'n music 9-14's long songs (`games/<id>/mods/long-songs`)
+
+pop'n music 9 to 14 (the Konami Python games) have LONG versions of songs, marked by one bit of a
+song's flags in the program's song table. On the cabinet a long song takes two stages of the credit,
+and it isn't offered on the last stage. The mod (off by default) makes a long song cost
+one stage, like any other song, and offers it on any stage, the last one included.
+
+The six programs do it the same way (2026-12-02). Each stage of the credit has a record (0x68 bytes
+in pop'n 9, 0x78 in 10-14) and the program keeps the number of the stage being played. As the music
+select ends, it sets the record's word +0x30 when the song chosen is a long one and the mode has
+more than one stage. That word makes the stage count twice wherever the stages are counted: one
+function answers "this stage and the ones before it reach the mode's number" (the last stage), another
+"the stages before it reach it" (an extra stage, and the credit's end). The long songs' offer (the
+function the music select's lists ask for each long song) answers no in two of the modes (battle among
+them), yes where the mode has a single stage, and otherwise no when it's the last stage or an extra
+stage.
+
+Two settings, both on by default; either can be turned off to keep that rule of the cabinet's:
+
+- **A long song costs one stage** (`one_stage`): the music select's end sets the word to 0 instead of
+  1 (one instruction).
+- **Long songs on the last stage** (`last_stage`): the offer no longer asks "is this the last stage?"
+  (the extra stage's check after it stays, so an extra stage offers what it always did), and the music
+  select's end sets the word only when the stage isn't the last one (it asks the same function in
+  place of the mode's number of stages), so a long song chosen on the last stage, with the first
+  setting off, doesn't count past the credit's end.
+
+Three patches a game, each with the program's own bytes as `original` (8 to 12 bytes). The music
+select's own mark on a long song (pop'n 9's "this is two stages" bubble, the "x2" and "2" marks of
+10-14) is left as it is.
+
+| game | set | select's end (one stage) | offer (last stage) | select's end (last stage) |
+|---|---|---|---|---|
+| pop'n music 9 | popn9 | 0x0014fbcc | 0x00166988 | 0x0014fb88 |
+| pop'n music 10 | popn10 | 0x001576f8 | 0x00161230 | 0x001576bc |
+| pop'n music 11 | popn11 | 0x0014a304 | 0x001be528 | 0x0014a2c8 |
+| pop'n music 12 Iroha | popn12 | 0x00149754 | 0x001b4310 | 0x0014971c |
+| pop'n music 13 Carnival | popn13 | 0x01790700 | 0x01811990 | 0x017906c8 |
+| pop'n music 14 FEVER! | popn14 | 0x017835e8 | 0x01801fc8 | 0x017835b0 |
+
+Where the rule applies: the modes with the full music select. pop'n music 9 to 11's NORMAL, 12 to 14's
+CHALLENGE (pop'n 10's NORMAL shows a short list of 14 songs on its first stage by default; the test
+chose its long song on the second stage, where the category break offers every song). pop'n music 12's ENJOY offers a fixed list of 13 songs a stage,
+none of them long, and its music select doesn't set the word; 13's and 14's ENJOY don't use the full
+select's lists either (not looked at further). The expert courses keep their own songs and are left
+as they are.
+
+Checked headless (2026-12-02, `--autoplay`, a test aid putting the music select's cursor on a long
+song where its list has one): in each of the six, the same input script with and without the mod. A
+long song chosen on the first stage (pop'n 10: the second) is followed by STAGE 2 (10: FINAL STAGE,
+the third) with the mod, by FINAL STAGE (10: the credit's end) without it; with the mod, a long song
+is in the last stage's list, chosen, played and cleared, and the credit ends as usual (the results
+of every stage, the ending, the attract); without it (or with only `one_stage` on), the last stage's
+lists have no long song. With `one_stage` off and `last_stage` on (pop'n 11), a long song costs two
+stages and a long song on the last stage leaves the word at 0; the credit ends as usual. A credit
+with an e-AMUSEMENT card in pop'n 13 and 14, long songs in it (14: on all three stages, and the
+extra stage that its points then opened): the credit's save (playerdata set) sent and answered
+status 0, the scores kept. The code in memory with the mod differs from the program's in the
+patches' words only (no unpacker spreading them, pop'n 13 and 14 included). The mod loads beside
+smooth-notes in all six (no patch left out). Not checked: a cabinet, a window, 5-button play, the
+modes besides NORMAL/CHALLENGE (BATTLE, EXPERT, NET TAISEN), a long song as an extra stage's song.
+
 ## How the layers work
 
 - **Patches:** every frame, before the game's frame runs, each patch looks at its address: with

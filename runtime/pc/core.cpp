@@ -96,6 +96,7 @@ extern char **environ;
 #include "pc/owed.h"
 #include "pc/process.h"
 #include "pc/readahead.h"
+#include "shell/logall.h"
 #include "eamuse/server.h"
 #include "eamuse/lobby.h"
 #include "eamuse/netrelay.h"
@@ -1215,19 +1216,28 @@ public:
                    "up: the game couldn't keep the rate (the rate steps down when its pictures take too long)\n",
                    (unsigned long long)not_made_up_rate_);
         if (!late_runs_.empty()) {   // when (a loading screen's is the game's own; one in a song shows)
+            // (HK_LOG_ALL_SLOW=1: all of them, kept up to logall::kMost, 50 to a line: shell/logall.h)
+            const bool all = hk::logall::on();
+            const size_t kept = all ? (size_t)hk::logall::kMost : 400;
             std::string l;
             size_t shown = 0;
             for (const LateRun &r : late_runs_) {
-                if (shown++ == 60) {
+                if (!all && shown == 60) {
                     l += " ...";
                     break;
                 }
+                if (all && shown && shown % 50 == 0) {
+                    printf("hiraku-pc: the game's hold-ups (the second of the run: frames shown again): %s,\n", l.c_str());
+                    l.clear();
+                }
+                shown++;
                 char b[48];
                 snprintf(b, sizeof b, "%s%.1f s: %u", l.empty() ? "" : ", ", r.t, r.n);
                 l += b;
             }
-            printf("hiraku-pc: the game's hold-ups (the second of the run: frames shown again): %s%s\n", l.c_str(),
-                   late_runs_.size() >= 400 ? " (the first 400 kept)" : "");
+            char first[48] = "";
+            if (late_runs_.size() >= kept) snprintf(first, sizeof first, " (the first %zu kept)", kept);
+            printf("hiraku-pc: the game's hold-ups (the second of the run: frames shown again): %s%s\n", l.c_str(), first);
         }
         if (feeder_starts_)   // (stop_feeder has run: shutdown comes first)
             printf("hiraku-pc: the sound by a thread of its own: started %llu time%s, %.2f s of CPU in %.0f s (%.2f %% of a core)%s\n",
@@ -1466,7 +1476,7 @@ public:
                 if (sound_on_) {
                     const double t = std::chrono::duration<double>(now - run_start_).count();
                     if (!late_runs_.empty() && late_runs_.back().last + 1 == frame_) late_runs_.back().last = frame_, late_runs_.back().n++;
-                    else if (late_runs_.size() < 400) late_runs_.push_back({t, frame_, frame_, 1});
+                    else if (late_runs_.size() < (hk::logall::on() ? (size_t)hk::logall::kMost : 400)) late_runs_.push_back({t, frame_, frame_, 1});
                 }
                 next_slot(std::chrono::steady_clock::now(), true);
             } else if (sound_on_ && !feeder_on_ && !ahead_ && now - go_at_ > std::chrono::microseconds((long long)(5e5 * per_frame_ / ghz())) &&

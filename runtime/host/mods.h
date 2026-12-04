@@ -103,6 +103,17 @@ std::vector<std::pair<std::string, std::string>> folder_files();
 //   mod's, the first mod winning; the core takes them or leaves them out (the 32-bit PC games)
 std::vector<std::pair<std::string, std::string>> added_files();
 std::vector<std::string> folders();   // the mods' folders, in the list's order (the first wins)
+// The game's sound level the mods state (mod.toml [sound] level_db: docs/MODS.md "The game's sound
+// level"), for --even-volume (shell/level.h): it replaces the game's own while the mod is on. The one
+// that's used first (the first in the mods' list, laid on last: it wins as its patches do), then the
+// others it replaced; empty when no mod states one (or its `when` doesn't hold)
+struct SoundLevel {
+    double db = 0;
+    std::string mod;    // its name
+    std::string file;   // its mod.toml
+    int line = 0;       // ... the [sound] table's line
+};
+std::vector<SoundLevel> sound_levels();
 // For a loader that lays the mods' folders over the game's data itself (the 64-bit and the last
 // 32-bit PC pop'n): the folders to lay, in order (the first wins): each mod's [[files]] folders whose
 // `when` holds (the first table's first), then the mod's own folder; and in each, the folders that

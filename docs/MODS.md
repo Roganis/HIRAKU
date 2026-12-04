@@ -261,6 +261,9 @@ from = "files/title.bin"        # as long as the original, or shorter (the rest 
 medium = "hdd"
 path = "image/256_title/0.gzz"  # the game's name for it (tools/popnfs.py list), or #hash
 from = "files/0.gzz"            # the file as the game uses it (tools/popnfs.py extract): any length
+
+[sound]                         # (once) how loud the game is with the mod: below, "The game's sound level"
+level_db = 1                    # dB, -20 to 20: in place of game.toml's [sound] level_db while the mod is on
 ```
 
 Numbers are decimal or `0x` hex. A mod is checked when it's loaded: an unknown key, a `game` other
@@ -1393,6 +1396,32 @@ gives nil. It costs a comparison and a multiply-add a sample, only while a scrip
 
 For measuring a level by ear or by tool, `HK_WINDOW_WAV=FILE` (a test switch) writes the sound as it
 goes to the device, after the volumes and the clamp, into a WAV file (32-bit float stereo).
+
+### The game's sound level (`[sound]` in mod.toml)
+
+`--even-volume` (on by default; docs/PLAY.md, "Sound levels") plays each game at about one loudness:
+a trim for its machine's family, or the game's own `[sound] level_db` in its game.toml, measured
+from its songs. A mod that changes how loud the game makes its sound (a mode of the game's with
+another mix: the 64-bit PC IIDX's older cabinet's mode, `games/iidx33/mods/older-cabinet`, is 15 dB
+louder than its standard mode, and has `level_db = -1` for the game's +14) says so the same way,
+with no script:
+
+```toml
+[sound]
+level_db = 1     # dB, -20 to 20: the level for the game's songs as it makes them with this mod
+```
+
+While the mod is on its level is used in place of the game's (or its family's); the run log says
+so and names the mod's file: `audio: level evened out: +1.0 dB with the mod "..." (games/<id>/mods/
+<folder>/mod.toml:N [sound] level_db, in place of this game's own +14.0 dB)`. When several mods
+have one, the first in the mods' list wins, as its patches do (the list is laid on from its last
+mod to its first), and each one left out has a line of its own. `when = "SETTING=VALUE"` chooses it
+as any table (below, "Files and patches chosen by a setting"). `[sound]` is the one plain table a
+mod.toml has, once at the most, with `level_db` (and `when`) only; a mod for every game (game = "*")
+has none. With `--even-volume off` neither the game's level nor a mod's is used. Measure it as the
+game's own: the core's sound (`--wav`) of the same song with the mod and without, in LUFS (ffmpeg's
+`ebur128` filter), and set it so the mod's songs land where the game's do after its own level.
+HIRAKU 0.16.1 and before refuse a mod with `[sound]` ("only [[patch]], ... tables").
 
 ### Words a game shows its mods (`[[word]]` in game.toml)
 

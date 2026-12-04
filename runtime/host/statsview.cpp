@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -11,6 +12,7 @@
 
 #include "../shell/core.h"
 #include "../shell/kvfile.h"
+#include "../shell/logall.h"
 #include "../shell/sys.h"
 #include "lang/fit.h"
 #include "lang/lang.h"
@@ -70,7 +72,9 @@ struct {
 bool g_slow_shown = false;   // ... its lines are in the text as drawn
 uint64_t g_started = 0, g_logged_at = 0, g_unsaid = 0;
 int g_logged = 0;
-constexpr int LOG_MOST = 40;
+constexpr int LOG_MOST = 40;   // (HK_LOG_ALL_SLOW=1: every one, up to logall::kMost: shell/logall.h)
+// the run's start, for a line's second of the run (as the PC games' hold-ups count theirs)
+const std::chrono::steady_clock::time_point g_run_start = std::chrono::steady_clock::now();
 
 // presses waiting for their frame's start, and the last ones' delays
 uint64_t g_pressed[16];
@@ -578,8 +582,10 @@ void frame(const Frame &f) {
     // a frame that didn't fit: on the panel for a while (the worst of them), and in the log
     if (f.period_ms > 0 && !f.again && (work > f.period_ms || (f.late && f.sync) || f.breaks)) {
         if (!g_slow.at || now - g_slow.at >= 6 * SEC || work >= g_slow.f.game_ms + g_slow.f.draw_ms) g_slow = {f, now}, g_dirty = true;
-        if (now - g_started >= 10 * SEC && g_logged < LOG_MOST) {   // (not the start-up's)
-            if (g_logged_at && now - g_logged_at < 5 * SEC) {
+        const bool all = logall::on();
+        const int most = all ? logall::kMost : LOG_MOST;
+        if (now - g_started >= 10 * SEC && g_logged < most) {   // (not the start-up's)
+            if (!all && g_logged_at && now - g_logged_at < 5 * SEC) {
                 g_unsaid++;
             } else {
                 std::string more;
@@ -587,10 +593,12 @@ void frame(const Frame &f) {
                 const std::string where = parts(f);
                 std::string clock;   // (a power plan that lets the processors slow between a frame's bursts of work)
                 if (f.cpu_mhz && f.cpu_mhz * 10 < f.cpu_nominal_mhz * 9) clock = fmt("; the CPU at %d of its %d MHz", f.cpu_mhz, f.cpu_nominal_mhz);
-                fprintf(stderr, "slow frame %llu: %.1f ms of work for a %.1f ms frame%s%s%s%s%s%s\n", (unsigned long long)f.number, work,
+                const double at = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_run_start).count();
+                fprintf(stderr, "slow frame %llu (%.1f s into the run): %.1f ms of work for a %.1f ms frame%s%s%s%s%s%s\n",
+                        (unsigned long long)f.number, at, work,
                         f.period_ms, where.empty() ? "" : (" (" + where + ")").c_str(), f.late && f.sync ? "; shown late" : "",
                         diagnosis(f).c_str(), clock.c_str(),
-                        more.c_str(), ++g_logged == LOG_MOST ? "; no more of these lines in this run" : "");
+                        more.c_str(), ++g_logged == most ? "; no more of these lines in this run" : "");
                 g_logged_at = now, g_unsaid = 0;
             }
         }

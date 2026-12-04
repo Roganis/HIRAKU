@@ -18,6 +18,10 @@
 //
 // Older programs read no [sound] table (they look for their own keys and tables only), so a newer
 // games folder plays as before in them.
+//
+// A mod that changes how loud the game makes its sound (a mode with another mix) states the level
+// with it the same way, in its mod.toml's [sound] level_db; while the mod is on it replaces the
+// game's (host/mods.h sound_levels; main.cpp says which in the log).
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -87,6 +91,16 @@ inline std::string top_value(const std::string &text, const std::string &key) {
     return {};
 }
 
+// A level_db value (game.toml's, or a mod's mod.toml [sound]: host/mods.h sound_levels) into `db`:
+// false unless a number of dB from -20 to +20
+inline bool db_value(const std::string &val, double &db) {
+    char *e = nullptr;
+    const double v = std::strtod(val.c_str(), &e);
+    if (val.empty() || *e || !std::isfinite(v) || v < -20 || v > 20) return false;
+    db = v;
+    return true;
+}
+
 // A game.toml's [sound] level_db into `db` (`has`: it's there). false with `err` (a line for the log)
 // when the table has what can't be used: a key it doesn't know, a value not a number or out of
 // -20..+20 dB; the family's trim then stays
@@ -119,10 +133,8 @@ inline bool parse_override(const std::string &text, double &db, bool &has, std::
         key.erase(key.find_last_not_of(" \t") + 1);
         val.erase(0, val.find_first_not_of(" \t"));
         if (key != "level_db") return fail("unknown key '" + key + "' (level_db)");
-        char *e = nullptr;
-        const double v = std::strtod(val.c_str(), &e);
-        if (val.empty() || *e || !std::isfinite(v) || v < -20 || v > 20)
-            return fail("level_db is a number of dB, -20 to 20");
+        double v;
+        if (!db_value(val, v)) return fail("level_db is a number of dB, -20 to 20");
         db = v, has = true;
     }
     return true;

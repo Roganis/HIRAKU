@@ -624,8 +624,14 @@ the panel is the game's as before.
 with a break in the sound) stays on the panel in red for a few seconds, with where its time went
 (`cpu 14.1, gpu 5.0, disk 2.1, window 0.8`: the parts of the exit report's `frametime:` lines).
 The same goes into the log, overlay or not, as a `slow frame` line: the first of each five
-seconds, forty a run at most, none in the game's first ten seconds. A report of a stutter then
-says what it was. On Windows the line ends with the CPU's clock when Windows ran it slower than
+seconds, forty a run at most, none in the game's first ten seconds, each with its second of the
+run (`slow frame 41230 (512.3 s into the run): ...`, counted as the PC games' hold-ups at exit
+count theirs). A report of a stutter then says what it was. For a run whose stutters must all be
+placed (a long session on a cabinet), `HK_LOG_ALL_SLOW=1` (a test switch) lifts both limits: every
+slow frame after the first ten seconds gets its line, and the PC games' exit list of `the game's
+hold-ups` keeps and writes all of them (50 to a line) instead of the first 400 kept and 60 written;
+each list stops at 20,000 so a run gone wrong can't fill a disk (about 5 MB of log at the most for
+each). On Windows the line ends with the CPU's clock when Windows ran it slower than
 its nominal one (`the CPU at 800 of its 3001 MHz`): a power plan that lets the processors slow
 down between a frame's bursts of work makes each burst take longer. Windows' High performance
 plan keeps them at speed, and the exit report's `system:` line says when that would help.

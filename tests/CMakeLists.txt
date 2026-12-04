@@ -721,6 +721,10 @@ add_test(NAME mods_files COMMAND test_mod_files ${CMAKE_CURRENT_BINARY_DIR}/mod-
 add_executable(test_mod_choose mods/test_mod_choose.cpp)
 target_link_libraries(test_mod_choose PRIVATE hiraku_shell)
 add_test(NAME mods_choose COMMAND test_mod_choose ${CMAKE_CURRENT_BINARY_DIR}/mod-choose-test)
+# ... a mod's sound level (mod.toml [sound] level_db), and the games folder's mods that state one
+add_executable(test_mod_sound mods/test_mod_sound.cpp)
+target_link_libraries(test_mod_sound PRIVATE hiraku_shell)
+add_test(NAME mods_sound COMMAND test_mod_sound ${CMAKE_CURRENT_BINARY_DIR}/mod-sound-test ${CMAKE_SOURCE_DIR}/games)
 # ... and the mod API's tables (api, requires, program, [[hook]], [[setting]], [[action]]) on a
 # made-up machine, with the sample mod under tests/mods/sample-hook
 add_executable(test_mod_api mods/test_mod_api.cpp)

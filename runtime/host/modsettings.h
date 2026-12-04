@@ -22,7 +22,8 @@ namespace hk::modsettings {
 
 // ---- mod.toml: the TOML a mod needs -----------------------------------------------------------
 // key = "string" | number (decimal, 0x hex, _ separators) | true | false | ["a", "b"] (on one line),
-// # comments, and [[name]] tables. Values keep their text; the readers convert.
+// # comments, [[name]] tables and one plain table, [sound] (kind "sound"). Values keep their text;
+// the readers convert.
 struct Table {
     std::string kind;   // "" for the top, else patch / bytes / file / setting...
     int line = 0;
@@ -55,8 +56,17 @@ inline std::vector<Table> parse(const std::string &text, const std::string &file
             out.push_back(t);
             continue;
         }
+        if (line == "[sound]") {   // the one plain table: the game's sound level with the mod (once)
+            for (const Table &o : out)
+                if (o.kind == "sound") fail("[sound] given twice");
+            Table t;
+            t.kind = "sound";
+            t.line = n;
+            out.push_back(t);
+            continue;
+        }
         if (line[0] == '[')
-            fail("only [[patch]], [[text]], [[bytes]], [[file]], [[files]], [[rate]], [[hook]], [[setting]] and [[action]] tables");
+            fail("only [[patch]], [[text]], [[bytes]], [[file]], [[files]], [[rate]], [[hook]], [[setting]] and [[action]] tables, and [sound]");
         const size_t eq = line.find('=');
         if (eq == std::string::npos) fail("expected key = value");
         std::string key = line.substr(0, eq), val = line.substr(eq + 1);

@@ -32,6 +32,7 @@
 #include "host/ratestep.h"
 #include "shell/core.h"
 #include "shell/kvfile.h"
+#include "shell/level.h"
 #include "shell/overlay.h"
 #include "shell/saves.h"
 #include "shell/sha1.h"
@@ -177,6 +178,7 @@ std::vector<Patch> g_patches;
 std::vector<Text> g_texts;
 std::vector<Rate> g_rates;
 std::vector<Mod> g_mods;
+std::vector<SoundLevel> g_sound_levels;   // the mods' [sound] level_db, as laid on (the last laid wins)
 std::map<std::string, std::string> g_folder_files;   // a folder medium's file -> the mod's (folder_files())
 // the files a mod adds to the folder medium "data" (added_files()): its path there in lower case ->
 // (that path, the mod's file); one entry for two mods' spellings of one path, the first mod's
@@ -1181,6 +1183,13 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     }
                     x.t.every = flag("every");
                     if (!off) g_texts.push_back(std::move(x));
+                } else if (t.kind == "sound") {   // the game's sound level with the mod (shell/level.h)
+                    known({"level_db", "when"});
+                    double db = 0;
+                    if (!t.values.count("level_db")) fail("[sound] has level_db = N (dB)");
+                    if (t.is_string.at("level_db") || !hk::level::db_value(t.values.at("level_db"), db))
+                        fail("level_db is a number of dB, -20 to 20");
+                    if (!off) g_sound_levels.push_back({db, mod.name, file, t.line});
                 } else if (t.kind == "rate") {
                     known({"hz", "while_changing", "while_equal", "value", "chart_times", "when"});
                     Rate r;
@@ -1892,6 +1901,8 @@ std::vector<std::string> folders() {
     return f;
 }
 
+std::vector<SoundLevel> sound_levels() { return {g_sound_levels.rbegin(), g_sound_levels.rend()}; }
+
 std::vector<Layer> layers() {
     std::vector<Layer> out;
     for (const Mod &m : g_mods) {
@@ -2188,6 +2199,7 @@ void clear() {
     g_texts.clear();
     g_rates.clear();
     g_mods.clear();
+    g_sound_levels.clear();
     g_folder_files.clear();
     g_added_files.clear();
     g_listed.clear();

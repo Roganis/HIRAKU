@@ -814,11 +814,31 @@ int main(int argc, char **argv) {
         std::string err;
         const hk::level::Trim t = hk::level::for_game(game_toml(), even_volume, err);
         if (!err.empty()) fprintf(stderr, "games/%s/%s; its family's level instead\n", game.c_str(), err.c_str());
-        host::window_set_level(t.db);
-        char b[512];
+        // ... or a mod's ([sound] level_db: a mode of the game's with another mix), in place of both
+        const std::vector<mods::SoundLevel> by_mod = even_volume ? mods::sound_levels() : std::vector<mods::SoundLevel>();
+        host::window_set_level(by_mod.empty() ? t.db : by_mod[0].db);
+        auto shown = [&](const mods::SoundLevel &m) {   // its mod.toml, from the games folder's root where it's there
+            std::string f = m.file;
+            for (const char sep : {'/', '\\'})
+                if (f.size() > opt.root.size() + 1 && f.compare(0, opt.root.size(), opt.root) == 0 && f[opt.root.size()] == sep)
+                    f = f.substr(opt.root.size() + 1);
+            return f + ":" + std::to_string(m.line);
+        };
+        char b[1024];
         if (!even_volume)
             snprintf(b, sizeof b, "audio: the machine's own level (--even-volume off: no trim for its family)");
-        else if (t.own)
+        else if (!by_mod.empty()) {
+            char instead[160];
+            if (t.own) snprintf(instead, sizeof instead, "this game's own %+.1f dB", t.db);
+            else if (t.known) snprintf(instead, sizeof instead, "%s's games' %+.0f dB", t.what.c_str(), t.db);
+            else snprintf(instead, sizeof instead, "no trim");
+            snprintf(b, sizeof b, "audio: level evened out: %+.1f dB with the mod \"%s\" (%s [sound] level_db, in place of %s); "
+                     "--even-volume off for the machine's own level (the launcher: Settings > Audio)", by_mod[0].db,
+                     by_mod[0].mod.c_str(), shown(by_mod[0]).c_str(), instead);
+            for (size_t i = 1; i < by_mod.size(); i++)
+                printf("audio: the level %+.1f dB with the mod \"%s\" (%s) left out: the mod \"%s\"'s is used, the first in the mods' list\n",
+                       by_mod[i].db, by_mod[i].mod.c_str(), shown(by_mod[i]).c_str(), by_mod[0].mod.c_str());
+        } else if (t.own)
             snprintf(b, sizeof b, "audio: level evened out: this game's own %+.1f dB (games/%s/game.toml [sound] level_db); "
                      "--even-volume off for the machine's own level (the launcher: Settings > Audio)", t.db, game.c_str());
         else if (t.known) {

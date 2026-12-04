@@ -40,4 +40,12 @@ void bio2_lamps(hk::Core &core);
 void bio2_frame(hk::Core &core);
 void bio2_stop();
 
+// How the cabinet's controls and lamps go to a game of another cabinet (for the tests too).
+// The game's control for the board's `name` ("P2 Button 3"): "" the same name, "-" none. A five-key
+// game (beatmania III, DJ Main's beatmania) has its keys beside the turntable on each side: player
+// 1's on the cabinet's keys 1 to 5, player 2's on 3 to 7; the other two are beatmania III's pedal
+std::string bio2_other_name(const std::string &family, const std::string &name);
+// The byte of the board's lamps for the game's lamp `name`, or -1
+int bio2_lamp_byte(const std::string &family, const std::string &name);
+
 }  // namespace hk::host

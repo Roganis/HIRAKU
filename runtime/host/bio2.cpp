@@ -116,14 +116,31 @@ std::vector<Button> buttons() {
     return b;
 }
 
-// An IIDX cabinet's controls a game has no use for, as another of the game's: beatmania III has five
-// keys a side, a foot pedal and its service panel's A and B (the test mode's buttons), so a side's
-// keys 6 and 7 are its pedal, and EFFECT and VEFX are A and B. "" if the game takes `name` itself
-// or the family has nothing for it.
-std::string other_name(const std::string &family, const std::string &name) {
-    if (family == "bm3") {
-        if (name == "P1 Button 6" || name == "P1 Button 7") return "P1 Foot";
-        if (name == "P2 Button 6" || name == "P2 Button 7") return "P2 Foot";
+// A game with five keys a side on this cabinet's seven (beatmania III; DJ Main's beatmania)
+bool five_keys(const std::string &family) { return family == "bm3" || family == "djbm"; }
+
+}  // namespace
+
+// An IIDX cabinet's controls a game has no use for, as another of the game's. A five-key game's keys
+// are the five beside the turntable, as on its own cabinet: player 1's 1 to 5 (the turntable on
+// their left), player 2's 3 to 7 (the turntable on their right), in the game's order. The two left
+// over, away from the turntable, are beatmania III's foot pedal, and nothing in DJ Main's beatmania.
+// beatmania III's service panel has A and B (the test mode's buttons): EFFECT and VEFX. "" if the
+// game takes `name` itself or the family has nothing for it; "-" if the control is nothing here.
+std::string bio2_other_name(const std::string &family, const std::string &name) {
+    const bool bm3 = family == "bm3";
+    if (five_keys(family)) {
+        static const std::regex key(R"(P([12]) Button ([1-7]))");
+        std::smatch m;
+        if (std::regex_match(name, m, key)) {
+            const bool p2 = m[1] == "2";
+            const int k = std::stoi(m[2]), game_key = p2 ? k - 2 : k;   // 1 to 5: a key of the game's
+            if (game_key >= 1 && game_key <= 5) return p2 ? "P2 Button " + std::to_string(game_key) : "";
+            if (!bm3) return "-";
+            return p2 ? "P2 Foot" : "P1 Foot";
+        }
+    }
+    if (bm3) {
         if (name == "Effect") return "A";
         if (name == "VEFX") return "B";
     }
@@ -131,10 +148,14 @@ std::string other_name(const std::string &family, const std::string &name) {
 }
 
 // Where a lamp of the game's goes: its byte of the board's 0x30, or -1
-int lamp_byte(const std::string &name) {
+// (a five-key game's player 2 key lamps: under its keys, the cabinet's 3 to 7)
+int bio2_lamp_byte(const std::string &family, const std::string &name) {
     static const std::regex key(R"(P([12]) (Key|Button) Lamp ([1-7]))"), spot(R"(Spotlight ([1-8]))");
     std::smatch m;
-    if (std::regex_match(name, m, key)) return 0x07 + (m[1] == "2" ? 7 : 0) + std::stoi(m[3]) - 1;
+    if (std::regex_match(name, m, key)) {
+        const bool p2 = m[1] == "2";
+        return 0x07 + (p2 ? 7 : 0) + std::stoi(m[3]) - 1 + (p2 && five_keys(family) ? 2 : 0);
+    }
     if (std::regex_match(name, m, spot)) {
         const int k = std::stoi(m[1]);
         return k <= 4 ? 0x20 + k - 1 : 0x25 + k - 5;
@@ -152,8 +173,6 @@ int lamp_byte(const std::string &name) {
     if (name.compare(0, 4, "Neon") == 0) return 0x24;
     return -1;
 }
-
-}  // namespace
 
 bool bio2_option(const std::string &name, const std::function<std::string()> &val) {
     if (name != "--bio2") return false;
@@ -185,7 +204,7 @@ void bio2_lamps(hk::Core &core) {
     if (family != core.family()) {
         family = core.family();
         where.clear();
-        for (auto &l : cab::lamps(family)) where.push_back(lamp_byte(l.name));
+        for (auto &l : cab::lamps(family)) where.push_back(bio2_lamp_byte(family, l.name));
     }
     uint8_t out[OUT] = {};
     const auto &lit = core.lamp_state();
@@ -221,8 +240,8 @@ void bio2_frame(hk::Core &core) {
     for (auto &b : all)
         if (bit(in, b.bit) != bit(last, b.bit)) {
             menukey::input(b.name, bit(in, b.bit));   // (Test and Service held: the way out to the game menu)
-            const std::string other = other_name(core.family(), b.name);
-            core.set_input(other.empty() ? b.name : other, bit(in, b.bit));
+            const std::string other = bio2_other_name(core.family(), b.name);
+            if (other != "-") core.set_input(other.empty() ? b.name : other, bit(in, b.bit));
             if (bit(in, b.bit)) warp::pressed();   // the fast start-up ends (host/warp.h)
         }
     for (int p = 0; p < 2; p++)

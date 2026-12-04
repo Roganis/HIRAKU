@@ -154,7 +154,31 @@ static bool has(const std::vector<std::string> &v, const std::string &s) {
     return false;
 }
 
+// A five-key game on the cabinet's seven keys: its keys beside the turntable on each side
+static void five_keys() {
+    using hk::host::bio2_lamp_byte;
+    using hk::host::bio2_other_name;
+    // beatmania III: player 1 turntable, keys 1-5, pedal (6, 7); player 2 pedal (1, 2), keys 3-7, turntable
+    CHECK(bio2_other_name("bm3", "P1 Button 1") == "" && bio2_other_name("bm3", "P1 Button 5") == "");
+    CHECK(bio2_other_name("bm3", "P1 Button 6") == "P1 Foot" && bio2_other_name("bm3", "P1 Button 7") == "P1 Foot");
+    CHECK(bio2_other_name("bm3", "P2 Button 1") == "P2 Foot" && bio2_other_name("bm3", "P2 Button 2") == "P2 Foot");
+    CHECK(bio2_other_name("bm3", "P2 Button 3") == "P2 Button 1" && bio2_other_name("bm3", "P2 Button 7") == "P2 Button 5");
+    CHECK(bio2_other_name("bm3", "Effect") == "A" && bio2_other_name("bm3", "VEFX") == "B");
+    // DJ Main's beatmania: the same keys, the two left over nothing
+    CHECK(bio2_other_name("djbm", "P1 Button 5") == "" && bio2_other_name("djbm", "P1 Button 6") == "-");
+    CHECK(bio2_other_name("djbm", "P2 Button 2") == "-" && bio2_other_name("djbm", "P2 Button 3") == "P2 Button 1");
+    CHECK(bio2_other_name("djbm", "P2 Button 7") == "P2 Button 5" && bio2_other_name("djbm", "Effect") == "");
+    // IIDX: its own seven
+    CHECK(bio2_other_name("iidx", "P2 Button 1") == "" && bio2_other_name("iidx", "P2 Button 7") == "");
+    // the key lamps under those keys
+    CHECK(bio2_lamp_byte("iidx", "P2 Key Lamp 1") == 0x07 + 7 && bio2_lamp_byte("iidx", "P1 Key Lamp 7") == 0x07 + 6);
+    CHECK(bio2_lamp_byte("bm3", "P1 Key Lamp 1") == 0x07 && bio2_lamp_byte("bm3", "P1 Key Lamp 5") == 0x07 + 4);
+    CHECK(bio2_lamp_byte("bm3", "P2 Key Lamp 1") == 0x07 + 7 + 2 && bio2_lamp_byte("bm3", "P2 Key Lamp 5") == 0x07 + 13);
+    CHECK(bio2_lamp_byte("djbm", "P2 Button Lamp 1") == 0x07 + 9 && bio2_lamp_byte("djbm", "P1 Button Lamp 5") == 0x07 + 4);
+}
+
 int main() {
+    five_keys();
     int master = posix_openpt(O_RDWR | O_NOCTTY);
     if (master < 0 || grantpt(master) || unlockpt(master)) {
         perror("posix_openpt");

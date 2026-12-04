@@ -36,6 +36,7 @@
 #include "config.h"
 #include "fit.h"
 #include "mainwindow.h"
+#include "scriptfont.h"
 #include "nvidia.h"
 #include "dipsdialog.h"
 #include "modsdialog.h"
@@ -121,6 +122,13 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!fromUpdate && upd::cutShort() && upd::resume(true, nullptr)) return 0;
+    // hiraku --script-font FILE: the mods' scripts' font drawn into FILE, then exit (a game run from
+    // the command line: HK_SCRIPT_FONT=FILE; launcher/scriptfont.h)
+    if (args.size() >= 2 && args.first() == "--script-font") {
+        const bool ok = scriptfont::write(QApplication::font(), args[1]);
+        fprintf(stderr, "%s: %s\n", qPrintable(args[1]), ok ? "written" : "can't be written");
+        return ok ? 0 : 1;
+    }
     MainWindow w;
     w.show();
     if (upd::cutShort() && (args.isEmpty() || fromUpdate))   // still there: the script couldn't put it right
@@ -146,6 +154,8 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        else if (what.startsWith("mod-settings:"))   // (a given mod's: mod-settings:GAME/FOLDER)
+            win = new ModSettingsDialog(what.mid(13).section('/', 0, 0), what.mid(13).section('/', 1), &w);
         else if (what == "dips") win = new DipsDialog("popn1j", "pop'n music", &w);
         else if (what == "about") win = new AboutDialog(&w);
         else if (what == "capture") win = new CaptureDialog("P1 Turntable", false, &w);   // (one binding, its 6 s)

@@ -115,8 +115,21 @@ QString screenshotsDir() { return dataBase() + "/screenshots"; }
 QString musicDir() { return dataBase() + "/music"; }
 
 QString modPath(const QString &game, const QString &mod) {
-    const QString own = modsDir(game) + "/" + mod;
-    return QFileInfo(own).isDir() ? own : bundledModsDir(game) + "/" + mod;
+    // the game's own (the player's, then HIRAKU's), then those for every game (docs/MODS.md)
+    for (const QString &dir : {modsDir(game), bundledModsDir(game), modsDir(kAnyGame), bundledModsDir(kAnyGame)})
+        if (QFileInfo(dir + "/" + mod).isDir()) return dir + "/" + mod;
+    return bundledModsDir(game) + "/" + mod;
+}
+
+bool modForAnyGame(const QString &game, const QString &mod) {
+    const QString path = modPath(game, mod);
+    return path.startsWith(modsDir(kAnyGame) + "/") || path.startsWith(bundledModsDir(kAnyGame) + "/");
+}
+
+// (the runtime's own data folder, hk::user_data_dir, as modSettingsFile's: a game started on its own
+// finds it there too)
+QString cacheDir() {
+    return (portable() ? portableRoot() + "/user/data" : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/hiraku") + "/cache";
 }
 
 QStringList modsOn(const QString &game) {
@@ -135,14 +148,17 @@ QString saveDir(const QString &game) {
     const QStringList on = modsOn(game);
     if (on.isEmpty()) return nvramDir(game);
     QString name = game;
-    for (QString m : on) name += "+" + m.replace(QRegularExpression("[^A-Za-z0-9_.-]"), "_");
+    // (a mod for every game changes nothing of the game's: it keeps the game's own saves)
+    for (QString m : on)
+        if (!modForAnyGame(game, m)) name += "+" + m.replace(QRegularExpression("[^A-Za-z0-9_.-]"), "_");
+    if (name == game) return nvramDir(game);
     return QFileInfo(nvramDir(game)).path() + "/" + name;
 }
 
 QString modSettingsFile(const QString &game, const QString &mod) {
     const QString base = portable() ? portableRoot() + "/user/data"
                                     : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/hiraku";
-    return base + "/mod-settings/" + game + "/" + mod + ".txt";
+    return base + "/mod-settings/" + (modForAnyGame(game, mod) ? QString(kAnyGame) : game) + "/" + mod + ".txt";
 }
 
 QString cardMediaDir(const QString &game) {

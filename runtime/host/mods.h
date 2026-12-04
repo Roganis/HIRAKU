@@ -10,6 +10,11 @@
 
 namespace hk::mods {
 
+// Mods for every game (game = "*" in their mod.toml: docs/MODS.md, "Mods for every game") live in a
+// folder of this name where a game's id would be: games/all/mods/<mod> (those that come with
+// HIRAKU), <saves>/mods/all/<mod> (the player's); their settings in <saves>/mod-settings/all
+constexpr const char *kAnyGameFolder = "all";
+
 // Each folder's mod.toml and the game's files at their paths in it (as ifs_layeredfs), for `game`,
 // in order: the first mod wins where two touch the same place.
 // root is the HIRAKU folder (dumps/<game>/machine.txt names the media). false, with a message in
@@ -132,6 +137,8 @@ constexpr int API = 1;
 // "quiet", actions with notify = false, comes with it)
 std::vector<std::string> capabilities();
 void offer(const std::string &capability);
+bool asked(const std::string &capability);   // a loaded mod's requires lists it
+const std::string &game();                   // the game the mods were loaded for (load()'s)
 // --mod-api's text: the version, the capabilities, the registers, the byte order, the program
 std::string api_text(const std::string &root, const std::string &game);
 // --mod-setting NAME=VALUE (or MOD/NAME=VALUE, MOD the mod's folder's name): this run's value,
@@ -162,6 +169,9 @@ std::vector<std::pair<std::string, uint64_t>> counters();
 // value then); a [[hook]] counter's count (0: none of that name)
 bool setting_value(const std::string &folder, const std::string &name, int64_t &value);
 bool set_setting(const std::string &folder, const std::string &name, int64_t value, int64_t &now);
+// ... a text setting's line (kind = "text"; false: none of that name; setting_value and set_setting
+// take numbers only)
+bool setting_text(const std::string &folder, const std::string &name, std::string &text);
 uint64_t counter_value(const std::string &folder, const std::string &name);
 // A core whose hooks run elsewhere (Core::mod_hooks_elsewhere: the PC games, in the game's process):
 // the [[hook]]s as the core hands them over, in the order they run (the first mod's first, then each

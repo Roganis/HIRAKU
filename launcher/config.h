@@ -29,7 +29,14 @@ QString nvramDir(const QString &game);     // where the game's NVRAM is (or will
 // <game>+<mod>+<mod>, apart from the clean game's (nvramDir)
 QString modsDir(const QString &game);         // the player's mods: <saves>/mods/<game>
 QString bundledModsDir(const QString &game);  // the ones that come with HIRAKU: games/<game>/mods
-QString modPath(const QString &game, const QString &mod);   // the player's, else the bundled one
+QString modPath(const QString &game, const QString &mod);   // the player's, else the bundled one, else one for every game
+// Mods for every game (game = "*": docs/MODS.md "Mods for every game"): in a folder named so where a
+// game's would be (<saves>/mods/all, games/all/mods), listed under every game's Mods; they keep the
+// game's own saves (saveDir) and their settings once for all games (modSettingsFile)
+constexpr const char *kAnyGame = "all";
+bool modForAnyGame(const QString &game, const QString &mod);
+// The launcher's files made for the games and kept (the mods' scripts' font): <data>/cache
+QString cacheDir();
 QStringList modsOn(const QString &game);
 void setModsOn(const QString &game, const QStringList &mods);
 QString saveDir(const QString &game);

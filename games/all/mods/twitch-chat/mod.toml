@@ -1,0 +1,98 @@
+# Twitch chat over the game: the newest lines of a channel's chat (and other programs' messages), in the part of the picture the
+# game leaves free while a song is played (its game.toml's [[overlay_area]]s), or in the bars beside
+# the picture when the window has them. A mod for every game. Docs: docs/MODS.md ("Twitch chat").
+name = "Twitch chat"
+version = "0.1"
+game = "*"
+author = "HIRAKU"
+description = "Shows a Twitch channel's chat (and, if you turn it on, messages other programs on this PC send in) over the game while you play: the newest lines, in the part of the picture the game leaves free (between IIDX's lane fields, beside pop'n music's...) or in the bars beside the picture. Set the channel in Settings. HIRAKU reads the chat itself, anonymously and read-only: nothing is sent but the channel's name, and nothing is written to chat. F1 shows or hides it. Games with no free area declared yet show nothing, unless a corner is chosen in Settings."
+api = 1
+requires = ["script", "draw", "fonts", "settings", "choose", "actions", "messages"]
+script = "mod.lua"
+
+[[messages]]
+source = "twitch"
+channel = "setting:channel"
+
+[[setting]]
+name = "channel"
+label = "Channel"
+kind = "text"
+max_length = 25
+chars = "a-zA-Z0-9_"      # a Twitch channel's name (its login name)
+
+# Messages other programs on this PC send in (TikTok Live's, YouTube's...: anything that can send
+# an HTTP POST to 127.0.0.1): off unless chosen; docs/MODS.md, "Messages from other programs"
+[[messages]]
+source = "local"
+port = "setting:port"
+token = "setting:token"
+when = "local=1"
+
+[[setting]]
+name = "local"
+label = "Messages from other programs"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "port"
+label = "Their port (127.0.0.1)"
+min = 1024
+max = 65535
+default = 47800
+
+[[setting]]
+name = "token"
+label = "Their token (optional)"
+kind = "text"
+max_length = 64
+chars = "a-zA-Z0-9_-"
+
+[[setting]]
+name = "lines"
+label = "Lines"
+min = 1
+max = 12
+default = 6
+
+[[setting]]
+name = "seconds"
+label = "Seconds a line stays"
+min = 5
+max = 300
+default = 30
+step = 5
+
+[[setting]]
+name = "size"
+label = "Text size"
+choices = ["Small", "Medium", "Large"]
+default = "Medium"
+
+[[setting]]
+name = "place"
+label = "Where"
+choices = ["Bars beside the picture, else the game's free area", "The game's free area"]
+default = "Bars beside the picture, else the game's free area"
+
+[[setting]]
+name = "elsewhere"
+label = "In a game with no free area declared"
+choices = ["Nothing", "Top left", "Top right", "Bottom left", "Bottom right"]
+default = "Nothing"
+
+[[setting]]
+name = "shown"
+label = "Chat shown"
+min = 0
+max = 1
+default = 1
+
+[[action]]
+name = "show"
+label = "Show or hide the chat"
+binding = "key:F1"
+setting = "shown"
+do = "toggle"

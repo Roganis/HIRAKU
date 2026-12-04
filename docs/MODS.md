@@ -33,6 +33,24 @@ holds for memory patches too: of two `[[patch]]`es that expect the same bytes, t
 in (the log warns of the two); one with no `original` (written every frame) is left out where a
 mod before it patches, and so is one over another mod's patch tied to a `[[rate]]` (put in and
 taken out each picture, the two would undo each other), and the log says so.
+### Mods for every game
+
+A mod that draws over any game and changes nothing of it (a chat box, a clock, a panel of the
+controls pressed) isn't copied into each game's folder: its `mod.toml` says `game = "*"`, and it
+lives in the folder `all` where a game's id would be: `games/all/mods/<mod>/` for those that come
+with HIRAKU, `<saves>/mods/all/<mod>/` for the player's (a folder of a game's own with the same
+name wins for that game). The launcher lists them under every game's **Mods…** ("every game"),
+off until ticked, game by game; `--mod FOLDER` takes them as any.
+
+Such a mod can't know any game's addresses or files, so it has `[[setting]]`s, `[[action]]`s and
+`[[messages]]` only (named values, `choices`, are fine: `choose` with nothing to choose), and its
+`requires` none of `hook`, `memory`, `game-script`, `game-memory`, `game-call` or `find`, and no
+`program`: anything else refuses it at start ("a mod for
+every game (game = "*") has [[setting]]s, [[action]]s and [[messages]] only"). Its folder's other
+files are never laid over the game's. Because it changes nothing, **the game keeps its own saves**
+with it on (the launcher doesn't start a separate `<game>+<mod>` folder for it, as it does for a
+game's own mods), and its settings are kept once for all games:
+`<saves>/mod-settings/all/<mod folder>.txt`.
 
 ## Codes a mod types (`macros.txt`)
 
@@ -323,6 +341,24 @@ tables and capabilities; one that changes a rule is API 2, and a HIRAKU says whi
 - **Memory in the machine's own order**: big-endian on Firebeat, little-endian on the PC games,
   as `[[patch]]`'s bytes. An address is the program's (Firebeat's 0x80000000 and up; a PC game's
   as a disassembler shows it, below).
+- **Text settings** (`kind = "text"`): a line the player types, not a number: a channel's name,
+  a word to show. `default` (a text, "" if none), `max_length` (characters, 1-256, default 64) and,
+  where the mod wants only some characters, `chars` (ASCII ranges and single characters:
+  `chars = "a-zA-Z0-9_"`). The launcher's mod Settings shows it as a text field and refuses what
+  the setting doesn't take; it's kept in the settings file as `name=text` and read once at start
+  (a kept text the setting no longer takes: its default, said in the log); `--mod-setting
+  NAME=TEXT` sets it for a run. A script reads it with `hk.setting(name)` (a string); nothing
+  changes it while the game runs (`hk.set_setting` on it is an error), and an `[[action]]`, a
+  hook's or patch's value and a `when` take numbers only. No control characters, ever.
+
+  ```toml
+  [[setting]]
+  name = "channel"
+  label = "Channel"
+  kind = "text"
+  max_length = 25
+  chars = "a-zA-Z0-9_"
+  ```
 - **Settings live in the saves' folder**: `<saves>/mod-settings/<game>/<mod folder>.txt` (see
   *Where mods live*), lines of `name=value`, and each action's binding as
   `action.<name>=key:...`, which the player may change there while the game isn't running (the
@@ -361,13 +397,14 @@ byte order and the program's SHA-1, and exits:
 ```
 $ hiraku-firebeat --game bm3final --mod-api
 mod API 1
-capabilities: hook settings script input choose memory actions quiet draw
+capabilities: hook settings script input choose messages memory actions quiet draw fonts
 registers: r0 r1 ... r31 cr xer lr ctr
 memory: big-endian
 program: 1b5bd916011107a82f5324558f60c1cbb144c0e3 (.../dumps/bm3final/program.bin)
 ```
 
-Which programs have what: `settings`, `script`, `input` and `choose` every one; `memory` every one whose
+Which programs have what: `settings`, `script`, `input`, `choose` and `messages` every one; `fonts`
+with `draw`; `memory` every one whose
 machine is emulated (not the PC games, whose memory is their own process's); `actions` (and
 `quiet` with it) and `draw` every one with a window (all of a release's); `hook` `hiraku-firebeat`, the executor
 (PLAN.md section 27), which builds the program's functions at start and puts a hook's step in
@@ -433,7 +470,11 @@ end
 
 **Capabilities** (`requires`): `script` for `script =`, and for a hook's `call` with `hook`;
 `input` for `on_input`; `draw` for `draw_game` and `draw_window`; `memory` for `hk.read*` and
-`hk.write*`. A script that defines a callback its `requires` doesn't allow is refused at start.
+`hk.write*`; `volume` for `hk.volume` and `hk.level` (below, "The game's volume"); `files` for
+`hk.file`; `messages` for `[[messages]]` and `on_message` (below, "Messages"); `fonts` for the
+launcher to hand the game the scripts' font (`:font_text` works without it, in the fonts the game
+has: below, "Text in any language"). A script that defines a callback its `requires` doesn't allow
+is refused at start.
 
 **The callbacks** (each optional, global functions):
 
@@ -449,6 +490,13 @@ end
   hook rules above. `regs.r3` reads a register by the machine's own name (a 32-bit value, 0 and
   up), `regs.r3 = v` writes it (taken as 32 bits: -1 is 0xffffffff); a name the machine hasn't is
   an error. `regs` is only good during that call. `when`, `min` and `max` still apply.
+- `on_message(m)`: a message from a source the mod's `[[messages]]` asks for (below,
+  "Messages"), before the frame's `on_input` and `on_frame`: `m.source` ("twitch" or "local"), `m.channel`,
+  `m.author`, `m.text` (plain text: below), `m.colour` (0xRRGGBB, the author's colour where the
+  source gives one, else nil), `m.action` (true for Twitch's `/me`), `m.service` (the local
+  source's: the service its sending program names, else nil), `m.time` (the machine's
+  seconds when it was given, as `hk.time()`). Up to 16 messages a frame (the rest the next
+  frames); each its own call and budget.
 - `draw_game(g)`: once a game frame, where the game has a window. `g.width`, `g.height`: the
   game's picture (Firebeat 640 x 480). What it draws is laid over the window's copy of the picture,
   before the picture mode (a CRT shader takes it with the picture), and over smooth motion's
@@ -456,8 +504,15 @@ end
 - `draw_window(w)`: likewise, in the window's own pixels, after the picture mode, under HIRAKU's
   own boxes. `w.width`, `w.height`: the window; `w.picture_x`, `w.picture_y`, `w.picture_w`,
   `w.picture_h`: where the picture is in it (the bars beside a 4:3 picture on a wide screen are
-  `0 .. picture_x` and `picture_x + picture_w .. width`); `w.unit`: whole times a 360-line screen
-  (2 at 720 lines, 3 at 1080), for sizes that follow the window. Only in HIRAKU's OpenGL
+  `0 .. picture_x` and `picture_x + picture_w .. width`; the picture keeps the cabinet monitor's
+  shape, not its pixels': the PC IIDX games' 640x480 is shown 16:9, as on their cabinet, so a 16:9
+  window has no bars beside it, only a wider one; `HK_WINDOW_WIDTH=N` opens the window N pixels
+  wide for trying a panel); `w.unit`: whole times a 360-line screen
+  (2 at 720 lines, 3 at 1080), for sizes that follow the window. `w.areas` (and `g.areas` in the
+  game's pixels): where an overlay may sit (below, "Where an overlay may sit"), a list of
+  `{name, x, y, w, h, bar}`: the game's declared areas first, in the window's pixels, then the bars
+  beside the picture the window has (`bar = true`: "left bar", "right bar", "top bar", "bottom
+  bar"). `w.fonts`: true where `:font_text` has real fonts (false: the 8x8 font stands in). Only in HIRAKU's OpenGL
   window (every program with a window, unless it fell back to SDL's renderer: then the game layer
   shows and this one doesn't).
 
@@ -470,6 +525,13 @@ ones; a colour is `0xRRGGBB` (opaque), `0xAARRGGBB`, or `hk.rgb(r, g, b [, a])`,
 - `:text(x, y, text, colour [, scale])`: the 8x8 font of HIRAKU's own panels (ASCII; anything else
   shows as `?`), `scale` whole times (1-16); its width in pixels back. `:text_width(text [, scale])`
   without drawing. At most 256 characters.
+- `:font_text(x, y, text, colour [, height [, max_width]])`: text in any language (UTF-8) at any
+  height in pixels (6-128, default 16; `y` its line's top), in real fonts (below, "Text in any
+  language"); cut with an ellipsis to `max_width` when given; its width back.
+  `:font_width(text [, height])` without drawing. `:font_wrap(text, height, width [, max_lines])`:
+  the text's lines, each `width` wide at most, broken after a space where the line has one, else
+  between characters (Japanese has no spaces), the last of `max_lines` (1-64) ending with an
+  ellipsis when the text is longer. At most 512 characters a text.
 - Later drawing goes over earlier, each mod's over the mods' after it in the list. Up to 4096
   drawings a layer a frame. Drawing functions draw nothing else: `hk.write*` and `hk.set_setting`
   are errors there.
@@ -489,6 +551,8 @@ ones; a colour is `0xRRGGBB` (opaque), `0xAARRGGBB`, or `hk.rgb(r, g, b [, a])`,
 | `hk.notice(text)` | a line on the window for three seconds, under the mod's name (and the log) |
 | `hk.rgb(r, g, b [, a])` | a colour |
 | `hk.api` | the mod API's version, 1 |
+| `hk.game` | the game's id ("iidx16"): a mod for every game tells them apart by it |
+| `hk.screen()` | the screen the game is on (its game.toml's `[[screen]]`s: below, "Which screen the game is on"), nil when none is known |
 | `hk.has(name)` | true where this core and build have that capability (`--mod-api`'s list), else false: what a mod.toml can't ask. Older builds have no `hk.has`: `hk.has and hk.has("quiet")` |
 
 **The sandbox**: Lua 5.4's base library less `dofile`, `loadfile` and `require` (`load` takes text
@@ -1029,6 +1093,277 @@ for every game on them, with no mod.
 
 Only the Python, DJ Main and PC (32-bit) cores change their rate so far; elsewhere `[[rate]]` says so in the
 log and does nothing.
+
+## Messages from outside the game (`[[messages]]`)
+
+A mod's script can be given messages from a source HIRAKU has built in: **Twitch's chat**, and
+**other programs on this PC** (below: anything that can send an HTTP POST to 127.0.0.1, for the
+chats HIRAKU can't read itself: TikTok Live's, YouTube's, Discord's...). The mod asks for a source in its `mod.toml`; HIRAKU does the
+networking itself, on a thread of its own, only while a loaded mod asks, and hands each message to
+the script's `on_message(m)` (above, "Scripts") on the machine's thread. Scripts get no socket and
+no way to send anything: the sandbox stays as it is.
+
+```toml
+requires = ["script", "messages"]
+script = "mod.lua"
+
+[[messages]]
+source = "twitch"               # the only source for now
+channel = "setting:channel"     # a text setting's value (the player types it), or a name: "somechannel"
+```
+
+- **Nothing runs unless a mod asks.** With no `[[messages]]` in the mods loaded, no thread is
+  started and no socket opened; the scripts' frame doesn't look at the feed. A source asked by
+  two mods is read once, each mod's script gets its messages.
+- **A channel that can't be one** (empty, or not a Twitch login name: 1-25 letters, digits and
+  `_`) means no messages and one line in the log ("mods: Twitch chat: no twitch messages: no channel
+  given (its setting 'channel')"); the game and the mod go on. A name no channel has: Twitch's
+  server says nothing back, so after 20 seconds the log says "not joined after 20 s: no such
+  channel?", once; the connection stays open, idle.
+- **The feed** keeps the newest 64 messages waiting; older ones are dropped (counted). Each frame
+  the listening scripts get up to 16. At exit the log has each source's counts (connections, lines,
+  chat messages, lines too long, lines not understood) and the feed's.
+- **Untrusted text, made plain**: what a script gets is valid UTF-8 (a broken sequence becomes
+  U+FFFD), without control characters (tab and line ends become spaces), without the characters
+  that turn text's direction or join it unseen (U+200B-U+200F, U+202A-U+202E, U+2060-U+206F,
+  U+FEFF), spaces run together, the text cut to 500 characters and the author's name to 40 (with
+  an ellipsis). A message is only ever text to draw: nothing in it reaches anything else.
+- **Never the game's time**: the reading thread never waits on the game, and the game never waits
+  on it (the frame takes what is waiting, under a lock held for a copy). A run with messages isn't
+  reproducible from its input script, of course: what comes depends on the chat.
+
+**Twitch**, as HIRAKU reads it: its IRC chat server, `irc.chat.twitch.tv`, on the **plain-text
+port 6667**. HIRAKU links no TLS library, so the encrypted port (6697) isn't used: what goes over
+the wire is the public chat of a public channel, readable by anyone, and what HIRAKU sends is the
+channel's name and an anonymous reader's nickname, no password. It logs in as `justinfan` and a
+number (an anonymous, read-only reader: it can't send, and nothing of the player's account is
+used), asks for the message tags (the display name and colour), joins `#<channel>`, answers the
+server's PINGs, and reads. A line longer than 8 KB is dropped. When the connection breaks, the
+server asks (`RECONNECT`) or nothing is heard for six minutes, it connects again after 1 second,
+then 2, 4... up to a minute between tries, short again once a connection has held a minute. At
+exit it stops at once (a name lookup still running is left to end on its own). Twitch's own
+developer documentation now describes only logins with an account's token; the anonymous login
+is what read-only chat readers use, and Twitch may change it: the log says what the server
+answered when it refuses one.
+
+**Privacy**: with such a mod on, the PC connects to Twitch's chat server while the game runs and
+tells it which channel to read; nothing else (no account, no name, nothing typed) is sent, and
+nothing is written to the chat. The channel's name is in the run's log. The launcher's **Mods…**
+says, under a mod that reads Twitch chat, which channel it reads.
+
+For tests, `HK_TWITCH_SERVER=HOST:PORT` points the source at another server (a made-up one on
+this PC: `tests/mods/test_mod_messages.cpp` has one).
+
+### Messages from other programs on this PC (`source = "local"`)
+
+Chats HIRAKU can't read itself (TikTok Live's, YouTube's, a Discord channel's...) can be sent in
+by any program on the same PC that can send an HTTP POST: HIRAKU listens on **127.0.0.1 only**
+(never another network interface), on a port the mod declares, and hands each message to the same
+`on_message` as Twitch's (a mod may have both sources).
+
+```toml
+[[messages]]
+source = "local"
+port = "setting:port"         # a number from 1024 to 65535, or a number setting's
+token = "setting:token"       # (optional) a text setting: when the player sets one, a request needs it
+when = "local=1"              # (optional, any [[messages]]) read only while a setting has that value at start
+```
+
+The request: `POST /messages`, a `Content-Length`, and a JSON body: one message, or a list of up
+to 50:
+
+```json
+{"author": "Made Up Name", "text": "hello from the stream", "colour": "#1E90FF", "service": "tiktok", "action": false}
+```
+
+`author` and `text` are needed (strings); `colour` (or `color`, `#RRGGBB`), `action` (true for a
+`/me`-like line) and `service` (a short word, a-z 0-9 _ -, 16 at most; folded to lower case) are
+optional. The script gets `m.source = "local"`, `m.channel = ""` and `m.service` (nil when none
+was given), and the same plain text as Twitch's (above). For example, with the chat mod's default
+port:
+
+```
+curl -X POST http://127.0.0.1:47800/messages -H 'Content-Type: application/json' \
+     -d '{"author": "Made Up Name", "text": "hello", "service": "tiktok"}'
+```
+
+Nothing but a status comes back (`204` taken; `400` not JSON or not a message, `401` a token asked
+and not given as `Authorization: Bearer TOKEN`, `403` a web page's request, `404` another path,
+`405` another method, `411` no Content-Length, `413` over 16 KB or 50 messages, `429` over 20
+requests a second), with no body, and the connection is closed. The rest is refused too:
+a request carrying an `Origin` header (a web page open in a browser on this PC: browsers always
+send one with a POST, and HIRAKU sends no CORS answer), a `Host` that isn't 127.0.0.1 or localhost
+(a web page's name pointed at this PC), a request not whole within 2 seconds (dropped, no
+answer). Message text never goes in the URL. A port another program already has: one line in the
+log ("messages: local: can't listen on 127.0.0.1:47800 ...") and in the counts at exit; the game
+and the mod go on without it. Only one request is read at a time.
+
+## Text in any language (`:font_text`)
+
+The 8x8 font of `:text` has ASCII only. `:font_text`, `:font_width` and `:font_wrap` (above,
+"Drawing") draw UTF-8 text in real fonts, as the game menu and the boxes over the game do: a game
+has no font engine of its own, so the launcher draws the characters with this PC's fonts and hands
+them over as a file (`runtime/menu/font.h`). For scripts it is one size (32 pixels) of
+Latin with its accents, Greek, Cyrillic, punctuation, symbols and arrows, Japanese (kana and the
+CJK ideographs, which Chinese shares) and Korean, some 35,000 characters, about 31 MB, drawn once
+(two seconds or so) into `<saves>/cache/script-font.hkmf` the first time a game is started with a
+mod whose `requires` lists `fonts`, and again when the launcher's font changes; a game started
+with such a mod is given it (`HK_SCRIPT_FONT`), and one started on its own finds it there.
+`hiraku --script-font FILE` draws it into FILE (for a command line run: `HK_SCRIPT_FONT=FILE`).
+Each character is scaled from its 32 pixels to the height asked (each pixel the mean of the
+area under it; larger, between its four nearest): sharp from about 10 pixels up.
+
+Where a character comes from, in order: the scripts' font; else the boxes' font (HIRAKU's
+interface's own, when the launcher started the game: ASCII, the interface language's
+characters); else **a hollow box** as wide as a narrow letter: emoji (none is drawn), and a
+character this PC's fonts don't have (a CJK character with no CJK font installed draws as a
+blank). With **no font at all** (a game started on its own before the launcher ever made the
+file, or no window): the 8x8 font stands in, `?` for anything not ASCII, at the whole times of 8
+nearest the height; `w.fonts` says which. Texts drawn again as they were cost nothing more (their
+pictures are kept, as `:text`'s).
+
+## Where an overlay may sit (`[[overlay_area]]` in game.toml)
+
+A mod that draws over the game while a song plays has to know where that hides nothing the player
+needs. Each game declares it once, in its `games/<id>/game.toml`, as fractions of its picture (so
+the same at any window size or picture mode), the first the one a mod should prefer:
+
+```toml
+[[overlay_area]]
+name = "movie"      # (optional) what it is
+x = 0.27            # left, top, width and height, 0 to 1 of the game's picture
+y = 0.0
+w = 0.46
+h = 0.66
+screen = "song"     # (optional) only on this screen (below), or a list: ["select", "result"]
+```
+
+Up to 24 tables, each inside the picture (`x + w` and `y + h` at most 1). The shell reads them at
+start; a table it can't use is said in the log ("games/iidx16/game.toml:61: [[overlay_area]] ...")
+and the game has none. Scripts get them as `w.areas` (in the window's pixels, after the picture
+mode has placed the picture) and `g.areas` (in the game's), with the window's bars beside the
+picture after them. To declare one: a picture of the game while a song plays (an input script's
+snapshots: `--snap-every` with one of `oracle/scripts/*-play.his`), the rectangle that shows only
+the movie or background (between IIDX's lane fields, beside pop'n music's), kept clear of the
+judgement, combo, gauge and message boxes; and for a game with two players' sides, the part that
+stays free when both play, or a name that says whose side it is.
+
+Declared so far (2026-12-02), each screen's from pictures of it and the screens' words checked
+frame by frame through a play script:
+
+| game | screens told apart | in a song | elsewhere |
+|---|---|---|---|
+| `iidx16` (PC) | song, select, result, mode, entry (a scene word of its globals) | the movie, top two thirds | the select: under the difficulties; the results: between the panels; the play mode: bottom left; else the top right |
+| `bmiidx8` (Twinkle) | song, select, result, title (a scene word) | the movie, top two thirds | the results: over the mascot between the counts; the title's options: the left side; else the top right (the select's line of instructions) |
+| `bm3` (Firebeat) | song, select, mode (a scene byte) | the movie above the message box | the selects' name picture, top right; else the same place |
+| `bm3final` (Firebeat) | song (its two clocks, as [smooth]'s), select, mode (a word of the game's) | none declared yet | none declared yet |
+| `bm1stmix` (DJ Main) | song (its clock) only | the movie above the gauge | the top band (the sound select's heading) |
+| `ddr2m` (System 573) | song, select, result, mode (a scene halfword) | the right side beside the dancer (player 2's arrows when two play) | the top band (each screen's heading) |
+| `popn14` (Konami Python) | song, select (a scene byte) | the characters' panels either side of the lanes | the top band (each screen's heading) |
+
+The other games share these layouts and often these words by family (beatmania's DJ Main and
+Firebeat sets, IIDX's Twinkle and PC games, pop'n music 9-14, DDR's mixes...), but each needs its
+own look before it gets one: a mix can move its gauge, its movie or its words.
+
+### Which screen the game is on (`[[screen]]` in game.toml)
+
+A place that hides nothing during a song may hide the song list on the music select. So a game can
+also say which screen it is on, from a word of its memory, and give each screen its own areas:
+
+```toml
+[[screen]]
+name = "song"           # letters, digits, _ and -: "song", "select", "result", "title"...
+address = 0x80100197    # the word, at the program's own address (as [smooth]'s)
+size = 1                # 1, 2 or 4 bytes (default 4), in the machine's own byte order
+value = 5               # it holds this; or values = [5, 6]; or min = / max =
+# mask = 0x0f           # (optional) only these bits
+# changing = true       # in place of a value: it changed within the last 8 frames (a song's clock)
+
+[[screen]]
+name = "select"
+address = 0x80100197
+size = 1
+value = 3
+```
+
+Up to 16 tables; two of one name are one screen (either holding). Each frame the shell reads the
+words (nothing is written, and only while a mod's script is loaded) and the first table that holds
+is the screen; a new one counts after it has held for 3 frames running (a word passing through a
+value on its way doesn't make the place jump). On the PC games the words are copied out of the
+game's process each picture, at the program's own addresses wherever Windows put it (as a
+`[[rate]]`'s, up to 8 words with those); a word must be in the program's image, not in memory it
+allocates. A table that can't be used, or an area naming a screen no `[[screen]]` declares, is
+said in the log, and the game then has neither screens nor areas.
+
+**What a script sees**, in `draw_game`/`draw_window` and from `hk.screen()` (no capability needed,
+so a mod for every game has it too):
+
+| the game declares | `w.screen`, `hk.screen()` | `w.areas`, `g.areas` |
+|---|---|---|
+| no `[[screen]]` | nil | the areas without `screen` (an area with one isn't given) |
+| screens, one holds | its name | that screen's areas; when it has none: the areas without `screen` |
+| screens, none holds (yet) | nil | the areas without `screen` |
+
+and in the window, the bars beside the picture after them as before. So the areas without a
+`screen` are the game's "anywhere else" places: they should be harmless on every screen the
+`[[screen]]`s don't tell apart. The areas table changes as the screen does (a script that keeps
+something per area sees new `x`/`y`/`w`/`h` then).
+
+To find a screen's word: an input script (`oracle/scripts/*-play.his`) with `from 0 every 240
+dump ram FROM TO` dumps the machine's memory through the game; a word that keeps one value through
+each screen and a different one on each (a game's own "scene" number, often) is the one; a song can
+also be told by its clock (`changing = true`: what `[smooth]`'s while_changing reads). Then check it
+frame by frame (`from 0 every 10 dump w ADDR ADDR+4` with the snapshots).
+
+## Twitch chat (`games/all/mods/twitch-chat`)
+
+A mod for every game (above, "Mods for every game"), off until ticked: a Twitch channel's chat
+over the game while you play, its newest lines in a dim box, each author's name in the colour
+Twitch gives it (lifted towards white where it would be too dark to read on the box; a name with
+none gets one of Twitch's own defaults, by the name), the text in white (a `/me` all in the name's
+colour), long lines wrapped, the last one cut with an ellipsis when a message has more lines than
+there is room for. Japanese, accents and the other alphabets show in the scripts' font (above);
+emoji as hollow boxes.
+
+Where: in the bars beside the picture when the window has one wide enough (a 4:3 game on a wide
+screen), else in the game's declared area for the screen it is on (`w.areas`: above, "Which
+screen the game is on"; the largest of them), at its bottom; it moves when the screen changes (the
+song's place in a song, the music select's beside the song list, the heading elsewhere), never
+hidden. In a game with no area declared, by the setting below, in a corner or **nowhere** (the
+default: the chat shows only where the game says it hides nothing).
+
+Whole messages only: the newest messages that fit in the lines there is room for, each with its
+name; an older one that doesn't fit whole is left out, never shown as its tail without its name;
+a newest one longer than all the lines shows its first lines, the last ending with an ellipsis.
+
+Messages from other programs (below the Twitch ones, "Messages from other programs on this PC"):
+with **Messages from other programs** on, the mod listens on 127.0.0.1 at **Their port** (47800 by
+default), with **Their token** if one is set; their lines show as the chat's, the service a
+sending program names before the name, dim (`[tiktok] Name: text`). Off by default: then nothing
+listens.
+
+| setting | |
+|---|---|
+| Channel | the channel's name (its login name: letters, digits, `_`) |
+| Lines | the newest lines shown, 1-12 (6) |
+| Seconds a line stays | 5-300 (30), by the machine's clock |
+| Text size | Small, Medium, Large (10, 13, 17 pixels on a 360-line window, larger with the window) |
+| Where | bars beside the picture, else the game's area; or the game's area only |
+| In a game with no free area declared | Nothing, or a corner |
+| Chat shown | F1 shows or hides it while playing |
+| Messages from other programs | off (default) or on: listen on 127.0.0.1 for other programs' messages |
+| Their port (127.0.0.1) | 1024-65535 (47800) |
+| Their token (optional) | letters, digits, `_` and `-`: when set, a request needs `Authorization: Bearer TOKEN` |
+
+What it costs (measured on IIDX EMPRESS in an 853x480 window, a message every 3 seconds, six
+lines shown, 25,800 frames): `on_message` 5 us a message; `draw_window` 40 us a frame on average
+(99 % under 0.11 ms, the longest 0.7 ms: a new message's lines wrapped and drawn the first time;
+then kept, its pictures not even sent again); the window's layer of it 0.0 ms. Without the mod,
+or with it and no channel set: nothing (no thread, no socket, the feed never looked at).
+
+What shows where: the chat is drawn in the window's layer (`draw_window`), so it is in the window
+(and in a stream that captures the window), **not** in F5's screenshots, F6's recordings or
+`--record`'s, which are the game's own picture, nor in a run's snapshots and digests.
 
 ## beatmania III's turntable (`games/bm3final/mods/iidx-turntable`)
 

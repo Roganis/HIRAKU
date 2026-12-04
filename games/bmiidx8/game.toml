@@ -22,3 +22,62 @@ video_chd = "c44jaa02"  # the DVD in the external player (background videos; MAM
 
 [hdd]
 chd = "c44jaa03"        # the SPU board's hard disk: keysounds and music
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): the game's scene number
+# (1 the title's game option setting, 2 the logos, 6 the music select, 7 a song, 8 its results)
+[[screen]]
+name = "song"
+address = 0x80188dd0
+value = 7
+
+[[screen]]
+name = "select"
+address = 0x80188dd0
+value = 6
+
+[[screen]]
+name = "result"
+address = 0x80188dd0
+value = 8
+
+[[screen]]
+name = "title"
+address = 0x80188dd0
+value = 1
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the movie between
+# the two lane fields, its top two thirds
+[[overlay_area]]
+name = "movie"
+x = 0.28
+y = 0.02
+w = 0.44
+h = 0.64
+screen = "song"
+
+# the results: over the mascot between the two players' counts (the result's name stays clear)
+[[overlay_area]]
+name = "between the counts"
+x = 0.34
+y = 0.46
+w = 0.44
+h = 0.38
+screen = "result"
+
+# the title's option setting: the empty left side above its name
+[[overlay_area]]
+name = "left"
+x = 0.01
+y = 0.08
+w = 0.22
+h = 0.38
+screen = "title"
+
+# any other screen (the music select, the logos): the top right, over the select's line of
+# instructions
+[[overlay_area]]
+name = "top right"
+x = 0.55
+y = 0.0
+w = 0.43
+h = 0.1

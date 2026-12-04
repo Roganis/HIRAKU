@@ -24,6 +24,7 @@
 #include <unistd.h>
 #endif
 
+#include "host/messages.h"
 #include "host/modscript.h"
 #include "host/modsettings.h"
 #include "host/png.h"
@@ -188,6 +189,11 @@ struct Setting {
     std::vector<std::string> choices;       // its values' names (0..n-1), if it has them
     bool chooses = false;                   // a `when` of its mod's names it: the files and patches chosen at start
     std::atomic<int64_t> value{0};          // (hooks read it on the machine's thread, actions set it)
+    // kind = "text": its line of text (set at load, from the settings file or --mod-setting; never
+    // changed while the game runs), not `value`
+    bool text = false;
+    std::string text_value, text_dflt, chars;
+    int64_t max_length = 0;
 };
 struct Action {
     std::string mod, folder, name, label, binding;
@@ -249,6 +255,9 @@ std::vector<std::pair<std::string, std::string>> g_overrides;   // --mod-setting
 std::string g_hand_over;                                  // the program to hand the run to (hand_over())
 bool g_big_endian = false;                                // core().mem()'s byte order (cached at load)
 std::string g_settings_dir;                               // <user data>/mod-settings/<game>
+std::set<std::string> g_asked;                            // what the loaded mods' requires list (asked())
+std::vector<std::pair<std::string, std::string>> g_listen;
+std::vector<std::pair<int, std::string>> g_local;   // the local sources asked for: port, token   // the message sources the mods asked for: source, channel
 
 uint32_t read_place(const Place &p, const uint32_t *regs, Hook &h, bool &ok) {
     ok = true;
@@ -302,26 +311,33 @@ void run_hook(void *ctx, uint32_t *regs) {
 
 // a mod's settings file: <user data>/mod-settings/<game>/<the mod's folder's name>.txt, key=value
 // lines (shell/kvfile.h): each setting's value, each action's binding as action.<name>
-std::string settings_file(const std::string &folder) { return g_settings_dir + "/" + folder + ".txt"; }
+// A mod for every game (game = "*", docs/MODS.md "Mods for every game") keeps its settings once for
+// all games: <user data>/mod-settings/all/<folder>.txt
+std::string g_all_settings_dir;
+std::set<std::string> g_any_game;   // the folders of the mods for every game loaded
+std::string settings_dir_of(const std::string &folder) { return g_any_game.count(folder) ? g_all_settings_dir : g_settings_dir; }
+std::string settings_file(const std::string &folder) { return settings_dir_of(folder) + "/" + folder + ".txt"; }
 
 void save_settings(const std::string &folder) {
     std::string text = "# HIRAKU: a mod's settings and its actions' bindings (docs/MODS.md). Edit while the game isn't running\n";
     for (const Setting &s : g_settings)
-        if (s.folder == folder) text += s.name + "=" + std::to_string(s.value.load()) + "\n";
+        if (s.folder == folder) text += s.name + "=" + (s.text ? s.text_value : std::to_string(s.value.load())) + "\n";
     for (const Action &a : g_actions)
         if (a.setting && a.setting->folder == folder) text += "action." + a.name + "=" + a.binding + "\n";
+    const std::string dir = settings_dir_of(folder);
     std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(std::u8string(g_settings_dir.begin(), g_settings_dir.end())), ec);
-    saves::writer().write(g_settings_dir, {{folder + ".txt", text}});
+    std::filesystem::create_directories(std::filesystem::path(std::u8string(dir.begin(), dir.end())), ec);
+    saves::writer().write(dir, {{folder + ".txt", text}});
 }
 
 modsettings::Setting def_of(const Setting &s) {
     modsettings::Setting d;
     d.name = s.name, d.label = s.label, d.min = s.min, d.max = s.max, d.dflt = s.dflt, d.step = s.step, d.choices = s.choices;
+    d.text = s.text, d.text_dflt = s.text_dflt, d.chars = s.chars, d.max_length = s.max_length;
     return d;
 }
 
-std::string shown(const Setting &s) { return modsettings::shown(def_of(s), s.value.load()); }
+std::string shown(const Setting &s) { return s.text ? "\"" + s.text_value + "\"" : modsettings::shown(def_of(s), s.value.load()); }
 
 // a setting that chooses files or patches changed while playing: from the next start (said)
 const char *kNextStart = "from the game's next start";
@@ -656,6 +672,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
         g_big_endian = core().mod_big_endian();
         g_listed.clear();   // (the game's folders as they are now)
         g_settings_dir = user_data_dir(root) + "/mod-settings/" + game;
+        g_all_settings_dir = user_data_dir(root) + "/mod-settings/" + kAnyGameFolder;
         std::vector<std::vector<Hook>> mod_hooks;   // each mod's [[hook]]s, last mod first (put in at the end)
         // The first mod in the list wins where two change the same thing, as with ifs_layeredfs: a
         // later range, file or patch wins, so the list is laid on from its last mod to its first
@@ -676,6 +693,8 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
             std::vector<std::string> needs;
             bool needs_given = false;
             std::string program, script, game_script;
+            bool any_game = false;                       // game = "*": a mod for every game
+            std::vector<modsettings::Messages> sources;  // its [[messages]]
             std::map<std::string, std::string> used;   // capability -> the first table of it ("[[hook]]")
             struct PendingHook { Hook h; std::string setting, count, call, when_setting; };
             std::vector<FindSpec> finds;   // its [[find]]s
@@ -711,7 +730,11 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     auto it = kv.find(s.name);
                     const char *from = "the mod's default";
                     int64_t v;
-                    if (it != kv.end() && modsettings::value_of(def_of(s), it->second, v)) {
+                    if (s.text) {   // a line of text: as kept where it's still one the setting takes
+                        std::string t = it == kv.end() ? std::string() : it->second, why;
+                        if (it != kv.end() && modsettings::text_value(def_of(s), t, why)) s.text_value = t, from = "kept";
+                        else if (it != kv.end()) fprintf(stderr, "mods: %s: the kept %s isn't taken (%s): the default\n", mod.name.c_str(), s.name.c_str(), why.c_str());
+                    } else if (it != kv.end() && modsettings::value_of(def_of(s), it->second, v)) {
                         s.value = std::clamp<int64_t>(v, s.min, s.max);
                         from = "kept";
                     }
@@ -722,6 +745,13 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 for (const auto &[name, value] : g_overrides)
                     for (Setting &s : g_settings) {
                         if (s.folder != folder || (s.name != name && s.folder + "/" + s.name != name)) continue;
+                        if (s.text) {
+                            std::string t = value, why;
+                            if (!modsettings::text_value(def_of(s), t, why)) throw std::runtime_error("--mod-setting " + name + "=" + value + ": " + why);
+                            s.text_value = t;
+                            fprintf(stderr, "mods: %s: %s = %s (--mod-setting, this run's)\n", s.mod.c_str(), s.name.c_str(), shown(s).c_str());
+                            continue;
+                        }
                         int64_t v;
                         if (value.empty() || !modsettings::value_of(def_of(s), value, v))
                             throw std::runtime_error("--mod-setting " + name + "=" + value + ": a whole number" +
@@ -869,7 +899,12 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     mod.name = str("name", true);
                     mod.version = str("version", false);
                     mod.says = program_sentence(str("description", false));
-                    if (const std::string g = str("game", true); g != game) fail("this mod is for " + g + ", not " + game);
+                    if (const std::string g = str("game", true); g == "*") {
+                        any_game = true;   // its settings kept once for all games (settings_file)
+                        g_any_game.insert(folder);
+                    } else if (g != game) {
+                        fail("this mod is for " + g + ", not " + game);
+                    }
                     if (t.values.count("api")) {
                         api = (int)inum("api");
                         if (api > API) fail("this mod is for mod API " + std::to_string(api) + ", this HIRAKU's is " + std::to_string(API) + " (a newer HIRAKU's?)");
@@ -932,6 +967,11 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     s.mod = mod.name, s.folder = folder, s.name = d.name, s.label = d.label;
                     s.min = d.min, s.max = d.max, s.dflt = d.dflt, s.step = d.step, s.choices = d.choices;
                     s.value = s.dflt;
+                    s.text = d.text, s.text_dflt = s.text_value = d.text_dflt, s.chars = d.chars, s.max_length = d.max_length;
+                } else if (t.kind == "messages") {   // a message source HIRAKU reads for it (host/messages.h)
+                    used.try_emplace("messages", "[[messages]]");
+                    const modsettings::Messages m = modsettings::messages(t, where);
+                    if (!off) sources.push_back(m);   // (a `when` that doesn't hold: not read this run)
                 } else if (t.kind == "action") {
                     used.try_emplace("actions", "[[action]]");
                     const modsettings::Action d = modsettings::action(t, where);
@@ -1314,12 +1354,66 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 const std::string have = sha.hex();
                 if (have != program) fail("this mod is for the program whose SHA-1 is " + program + "; this run's (" + path + ") is " + have);
             }
-            // its hooks' and actions' settings and counters, by name
+            // A mod for every game changes nothing of any game's: no patch, file, hook or memory (it
+            // can't know their addresses or files); it draws, reads the controls, keeps settings and
+            // reads messages. So it shares the game's saves (the launcher keeps them so)
+            if (any_game) {
+                for (const Table &t : tables)
+                    if (!t.kind.empty() && t.kind != "setting" && t.kind != "action" && t.kind != "messages")
+                        throw std::runtime_error(file + ":" + std::to_string(t.line) + ": a mod for every game (game = \"*\") has [[setting]]s, "
+                                                 "[[action]]s and [[messages]] only: it changes nothing of a game's own (" +
+                                                 (t.kind == "sound" ? std::string("[sound]") : "[[" + t.kind + "]]") + ")");
+                for (const char *cap : {"hook", "memory", "game-script", "game-memory", "game-call", "find"})
+                    if (std::find(needs.begin(), needs.end(), cap) != needs.end())
+                        fail(std::string("a mod for every game (game = \"*\") can't need \"") + cap + "\": it changes nothing of a game's own");
+                if (!program.empty()) fail("a mod for every game (game = \"*\") is for no one program: no 'program'");
+            }
+            // its hooks' and actions' settings and counters, by name (numbers: a text setting is read
+            // by the mod's script and its [[messages]] only)
             auto setting_of = [&](const std::string &name, const std::string &where) -> Setting * {
                 for (Setting &s : g_settings)
-                    if (s.folder == folder && s.name == name) return &s;
+                    if (s.folder == folder && s.name == name) {
+                        if (s.text) throw std::runtime_error(where + ": '" + name + "' is a text setting: this takes a number's or a choice's");
+                        return &s;
+                    }
                 throw std::runtime_error(where + ": no [[setting]] '" + name + "' in this mod");
             };
+            // its message sources: the channel as written, or its text setting's value now
+            std::vector<std::pair<std::string, std::string>> listen;   // source, channel (made plain)
+            for (const modsettings::Messages &m : sources) {
+                if (m.source == "local") {   // other programs on this PC: a port (and a token) of the mod's
+                    int64_t port = m.port;
+                    std::string token;
+                    for (const Setting &x : g_settings) {
+                        if (x.folder != folder) continue;
+                        if (x.name == m.port_setting && !x.text) port = x.value.load();
+                        if (x.name == m.token_setting && x.text) token = x.text_value;
+                    }
+                    if (port < 1024 || port > 65535) {
+                        fprintf(stderr, "mods: %s: no local messages: the port %lld isn't from 1024 to 65535\n", mod.name.c_str(), (long long)port);
+                        continue;
+                    }
+                    listen.emplace_back("local", "");
+                    g_local.emplace_back((int)port, token);
+                    continue;
+                }
+                std::string channel = m.channel;
+                if (!m.setting.empty()) {
+                    const Setting *s = nullptr;
+                    for (const Setting &x : g_settings)
+                        if (x.folder == folder && x.name == m.setting) s = &x;
+                    if (!s || !s->text) throw std::runtime_error(m.where + ": 'channel': no text [[setting]] '" + m.setting + "' in this mod (kind = \"text\")");
+                    channel = s->text_value;
+                }
+                std::string why;
+                if (!messages::channel_ok(m.source, channel, why)) {
+                    // (no feed, one line: the game plays on, the mod with it)
+                    fprintf(stderr, "mods: %s: no %s messages: %s%s\n", mod.name.c_str(), m.source.c_str(), why.c_str(),
+                            m.setting.empty() ? "" : (" (its setting '" + m.setting + "')").c_str());
+                    continue;
+                }
+                listen.emplace_back(m.source, channel);
+            }
             // its script: run once now (its functions defined), refused with the mod if it fails
             int script_id = -1;
             if (!script.empty()) {
@@ -1328,6 +1422,13 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 if (script_id < 0) fail(why);
             } else if (used.count("script")) {
                 fail("a [[hook]] calls a function of the mod's script, and the mod has no script = \"...\"");
+            }
+            if (!sources.empty() && (script_id < 0 || !modscript::has_on_message(script_id)))
+                fail("[[messages]] are given to the mod's script's on_message(m): the mod has " +
+                     std::string(script_id < 0 ? "no script = \"...\"" : "no on_message in its script"));
+            for (const auto &[source, channel] : listen) {
+                modscript::listen(script_id, source, channel);
+                g_listen.emplace_back(source, channel);
             }
             int game_script_id = -1;
             if (!game_script.empty()) {
@@ -1398,7 +1499,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                 if (a.setting && a.setting->folder == folder)
                     if (auto it = kv.find("action." + a.name); it != kv.end() && !it->second.empty()) a.binding = it->second;
             // its files: its own folder's, then its chosen [[files]] folders' over them (the first last: it wins)
-            lay_files(dir, mod.name, named, files_folders, "", medium_paths, python_disks);
+            if (!any_game) lay_files(dir, mod.name, named, files_folders, "", medium_paths, python_disks);   // (every game's: its folder is its own)
             for (auto c = chosen.rbegin(); c != chosen.rend(); ++c) {
                 fprintf(stderr, "mods: %s: the files of %s%s\n", mod.name.c_str(), c->first.c_str(),
                         c->second.empty() ? "" : (" (" + c->second + ")").c_str());
@@ -1410,6 +1511,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
             for (const std::string &f : files_folders) mod.folders.push_back(f);
             for (const auto &c : chosen) mod.chosen.push_back(c.first);
             g_mods.insert(g_mods.begin(), mod);   // in the list's order
+            g_asked.insert(needs.begin(), needs.end());
             // ... and its memory patches before those of the mods after it: patches go in in their
             // order, and the one that finds its 'original' bytes there first is the one in place
             std::rotate(g_patches.begin(), g_patches.begin() + (ptrdiff_t)patches_before, g_patches.end());
@@ -1472,8 +1574,14 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
         }
     } catch (const std::exception &e) {
         err = e.what();
+        g_listen.clear();
+        g_local.clear();
         return false;
     }
+    // the message sources the mods asked for, read from now on (each once, whichever mods asked)
+    for (const auto &[source, channel] : g_listen)
+        if (source != "local") messages::start(source, channel);
+    for (const auto &[port, token] : g_local) messages::start_local(port, token);
     return true;
 }
 
@@ -1812,6 +1920,7 @@ std::vector<std::string> capabilities() {
     c.push_back("script");     // ... a script (host/modscript.h), the controls the game is given
     c.push_back("input");
     c.push_back("choose");     // ... files and patches chosen by a setting (`when`, [[files]], `choices`)
+    c.push_back("messages");   // ... a message source read for the mod's script ([[messages]], host/messages.h)
     if (core().mod_memory()) c.push_back("memory");   // ... and the machine's memory, where it's its own
     for (const std::string &o : g_offered)
         if (std::find(c.begin(), c.end(), o) == c.end()) {
@@ -1820,6 +1929,10 @@ std::vector<std::string> capabilities() {
         }
     return c;
 }
+
+bool asked(const std::string &capability) { return g_asked.count(capability) > 0; }
+
+const std::string &game() { return g_game; }
 
 void offer(const std::string &capability) {
     if (std::find(g_offered.begin(), g_offered.end(), capability) == g_offered.end()) g_offered.push_back(capability);
@@ -1955,8 +2068,17 @@ std::vector<std::pair<std::string, uint64_t>> counters() {
 
 bool setting_value(const std::string &folder, const std::string &name, int64_t &value) {
     for (const Setting &s : g_settings)
-        if (s.folder == folder && s.name == name) {
+        if (s.folder == folder && s.name == name && !s.text) {
             value = s.value.load();
+            return true;
+        }
+    return false;
+}
+
+bool setting_text(const std::string &folder, const std::string &name, std::string &text) {
+    for (const Setting &s : g_settings)
+        if (s.folder == folder && s.name == name && s.text) {
+            text = s.text_value;
             return true;
         }
     return false;
@@ -1964,7 +2086,7 @@ bool setting_value(const std::string &folder, const std::string &name, int64_t &
 
 bool set_setting(const std::string &folder, const std::string &name, int64_t value, int64_t &now) {
     for (Setting &s : g_settings)
-        if (s.folder == folder && s.name == name) {
+        if (s.folder == folder && s.name == name && !s.text) {
             now = std::clamp(value, s.min, s.max);
             if (s.value.exchange(now) != now) {
                 save_settings(folder);
@@ -2044,6 +2166,8 @@ void hook_counted(size_t i, uint64_t n) {
 
 void report() {
     modscript::report();
+    for (const std::string &l : messages::report_lines()) fprintf(stderr, "mods: messages: %s\n", l.c_str());
+    messages::stop();   // (at exit: the sources' threads ended)
     for (const Counter &c : g_counters)
         fprintf(stderr, "mods: %s: count %s = %llu\n", c.mod.c_str(), c.name.c_str(), (unsigned long long)c.n.load());
     for (const Setting &s : g_settings) fprintf(stderr, "mods: %s: %s = %s at the end\n", s.mod.c_str(), s.name.c_str(), shown(s).c_str());
@@ -2076,6 +2200,12 @@ void clear() {
         g_action_calls.clear();
     }
     g_shown = 0;
+    messages::stop();
+    messages::feed().clear();
+    g_listen.clear();
+    g_local.clear();
+    g_any_game.clear();
+    g_asked.clear();
     modscript::clear();
     // (g_hooks: the core may still hold them; kept)
 }

@@ -732,6 +732,11 @@ add_executable(test_mod_pchooks mods/test_mod_pchooks.cpp ${CMAKE_SOURCE_DIR}/ru
 target_link_libraries(test_mod_pchooks PRIVATE hiraku_shell)
 add_test(NAME mods_pc_hooks COMMAND test_mod_pchooks ${CMAKE_CURRENT_BINARY_DIR}/mod-pchooks-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-game-script)
 # ... and mods' scripts (runtime/host/modscript.h), with the sample under tests/mods/sample-script
+# the mods' message feed (Twitch's lines, a made-up chat server on 127.0.0.1), text settings, overlay
+# areas, mods for every game, scripts' text in any language (host/messages.h, docs/MODS.md)
+add_executable(test_mod_messages mods/test_mod_messages.cpp)
+target_link_libraries(test_mod_messages PRIVATE hiraku_shell)
+add_test(NAME mods_messages COMMAND test_mod_messages ${CMAKE_CURRENT_BINARY_DIR}/mod-messages-test ${CMAKE_SOURCE_DIR}/games/all/mods/twitch-chat)
 add_executable(test_mod_script mods/test_mod_script.cpp)
 target_link_libraries(test_mod_script PRIVATE hiraku_shell)
 add_test(NAME mods_script COMMAND test_mod_script ${CMAKE_CURRENT_BINARY_DIR}/mod-script-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-script)

@@ -48,6 +48,9 @@ extern char **environ;   // (the run's test switches, for its log: shell/switche
 #include "shell/saves.h"
 #include "shell/level.h"
 #include "shell/smoothgate.h"
+#include "shell/overlayarea.h"
+#include "shell/screens.h"
+#include "menu/font.h"
 #include "shell/sys.h"
 #include "shell/switches.h"
 #include "host/bio2.h"
@@ -61,6 +64,7 @@ extern char **environ;   // (the run's test switches, for its log: shell/switche
 #include "host/gpupicture.h"
 #include "host/pacing.h"
 #include "host/statsview.h"
+#include "host/uibox.h"
 #endif
 
 // The options every core takes (--help prints them: a release has no source to read them in)
@@ -537,6 +541,7 @@ int main(int argc, char **argv) {
 #ifdef HK_WITH_SDL
     mods::offer("actions");
     mods::offer("draw");   // (scripts' drawing: over the window's picture, host/modscript.h)
+    mods::offer("fonts");  // (... its text in any language: the launcher's fonts, :font_text)
 #endif
     if (mod_api) {
         printf("%s", mods::api_text(opt.root, game).c_str());
@@ -612,6 +617,35 @@ int main(int argc, char **argv) {
             return 2;
         }
         for (const std::string &m : mods::describe()) fprintf(stderr, "mods: %s\n", m.c_str());
+    }
+    // the mods' scripts: which screen the game is on and where an overlay may sit on it (its
+    // game.toml [[screen]]s and [[overlay_area]]s: shell/screens.h, shell/overlayarea.h), read before
+    // the machine starts (hiraku-pc hands the screens' words to the game's process as it starts it)
+    if (modscript::any()) {
+        std::string text;
+        if (FILE *f = fopen((opt.root + "/games/" + game + "/game.toml").c_str(), "rb")) {
+            char b[4096];
+            for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) text.append(b, n);
+            fclose(f);
+        }
+        std::vector<screens::Screen> declared;
+        std::vector<overlayarea::Area> areas;
+        std::vector<std::string> names;
+        std::string why;
+        bool ok = screens::parse(text, declared, why) && overlayarea::parse(text, areas, why);
+        for (const screens::Screen &s : declared) names.push_back(s.name);
+        ok = ok && overlayarea::check_screens(areas, names, why);
+        if (!ok) {
+            fprintf(stderr, "games/%s/%s (no screens or overlay areas)\n", game.c_str(), why.c_str());
+            declared.clear(), areas.clear();
+        }
+        std::vector<modscript::Area> given;
+        for (const overlayarea::Area &a : areas) given.push_back({a.name, a.x, a.y, a.w, a.h, a.screens});
+        modscript::set_areas(given);
+        modscript::set_screens(declared);
+        screens::declared() = declared;
+        if (!given.empty() || !declared.empty())
+            fprintf(stderr, "mods: the game's overlay areas: %zu, its screens: %zu (games/%s/game.toml)\n", given.size(), declared.size(), game.c_str());
     }
 #ifdef HK_WITH_SDL
     // before the machine's threads start: they inherit it
@@ -805,6 +839,28 @@ int main(int argc, char **argv) {
 #ifdef HK_WITH_SDL
         host::notice::warn(machine.setup_warning());   // e.g. Keyboardmania's blank sound flash
         if (modscript::any()) modscript::set_font(host::statsview::font());   // mods' scripts: their text's font
+        // ... their text in any language (:font_text): the launcher's script font where a mod asks
+        // for "fonts" (HK_SCRIPT_FONT, else the one it keeps in the saves' cache), then the boxes'
+        if (modscript::any()) {
+            static menu::Font script_font;
+            std::vector<modscript::FontSource> fonts;
+            if (mods::asked("fonts")) {
+                const char *e = getenv("HK_SCRIPT_FONT");
+                const std::string path = e && *e ? e : hk::user_data_dir(opt.root) + "/cache/script-font.hkmf";
+                std::string why;
+                const uint64_t t0 = prof::ticks();
+                if (script_font.load(path, why, 1)) {
+                    fonts.push_back({&script_font, 0});
+                    fprintf(stderr, "mods: the scripts' font: %s (%zu characters, %.0f ms)\n", path.c_str(), script_font.glyphs(0),
+                            (double)(prof::ticks() - t0) * prof::ns_per_tick() / 1e6);
+                } else {
+                    fprintf(stderr, "mods: no scripts' font (%s): their text in the boxes' font where it has the characters, else the 8x8 one\n",
+                            why.c_str());
+                }
+            }
+            if (const menu::Font *boxes = host::ui::font()) fonts.push_back({boxes, 0});
+            modscript::set_fonts(fonts);
+        }
         // ... their hk.notice on the window, and the mods' own (a [[rate]] stepped down: host/mods.cpp)
         modscript::set_notice([](const std::vector<std::string> &lines) { host::notice::hint(lines, 3); });
         host::notice::start(opt.root);   // a new release, said on the window (not from the launcher)

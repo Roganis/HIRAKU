@@ -17,6 +17,13 @@
 #include <string>
 #include <vector>
 
+namespace hk::menu {
+class Font;
+}
+namespace hk::screens {
+struct Screen;
+}
+
 namespace hk::modscript {
 
 constexpr int64_t kBudget = 1'000'000;        // Lua instructions a callback may take (on_frame, on_input, drawing)
@@ -78,6 +85,36 @@ void paint(const std::vector<Piece> &pieces, uint32_t *argb, int cw, int ch);
 // The host's: the 8x8 font of text (96 glyphs from ' ', a byte a row, bit 0 the left pixel), and
 // the on-screen line of hk.notice (nothing: the log only)
 void set_font(const uint8_t (*glyphs)[8]);
+// ... the fonts of :font_text (UTF-8 text at any height: docs/MODS.md, "Text in any language"), in
+// the order they are asked for a character: each a font file and its size (menu/font.h). None: the
+// 8x8 font stands in (ASCII; '?' for anything else). The fonts stay the caller's
+struct FontSource {
+    const hk::menu::Font *font = nullptr;
+    int size = 0;
+};
+void set_fonts(const std::vector<FontSource> &fonts);
+// The game's declared overlay areas (games/<id>/game.toml [[overlay_area]], shell/overlayarea.h): as
+// fractions of its picture, given to draw_game and draw_window as w.areas (with the bars beside the
+// picture, in the window)
+struct Area {
+    std::string name;
+    double x = 0, y = 0, w = 0, h = 0;
+    std::vector<std::string> screens;   // only on these screens (none: on a screen with none of its own)
+};
+void set_areas(const std::vector<Area> &areas);
+// The game's declared screens (shell/screens.h): looked at once a frame (core().mem), the screen's
+// name given as w.screen / g.screen and hk.screen(), and w.areas those of the screen now. None: no
+// screen known, the areas without one given
+void set_screens(const std::vector<hk::screens::Screen> &screens);
+const std::string &screen();   // the screen now ("" none known)
+
+// ---- Messages (host/messages.h) --------------------------------------------------------------
+// The script `id` has on_message(m); it gets the messages of `source` and `channel` (mods.cpp, from
+// the mod's [[messages]]). Each frame, before on_frame, the scripts that listen get the feed's
+// waiting messages (at most kMessagesAFrame; the rest the next frames)
+constexpr size_t kMessagesAFrame = 16;
+bool has_on_message(int id);
+void listen(int id, const std::string &source, const std::string &channel);
 void set_notice(std::function<void(const std::vector<std::string> &)> fn);
 // The PC games: the store shared with the mods' game scripts in the game's process (runtime/pc/
 // link.h, hk_pc_mods.shared), as hk.shared.get(name) / hk.shared.set(name, value) in a script, by

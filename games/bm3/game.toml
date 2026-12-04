@@ -24,3 +24,51 @@ rom = "972spua01.3q"     # 68000 program, from the MAME set
 # song (back to 1 at each bar), still on the sound select, results and menus; the attract's How to
 # Play too
 while_changing = 0x801062a8
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): the game's scene, a
+# byte (7 the title, 1 the mode select, 2-3 the sound select, 4 the stage's name, 5 a song; the
+# attract's pages count 1-6 too, briefly)
+[[screen]]
+name = "song"
+address = 0x80100197
+size = 1
+value = 5
+
+[[screen]]
+name = "select"
+address = 0x80100197
+size = 1
+values = [2, 3]
+
+[[screen]]
+name = "mode"
+address = 0x80100197
+size = 1
+value = 1
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the movie between
+# the two lane fields, above the message box under it
+[[overlay_area]]
+name = "movie"
+x = 0.22
+y = 0.09
+w = 0.56
+h = 0.64
+screen = "song"
+
+# the mode and sound selects: their name's picture, top right
+[[overlay_area]]
+name = "title picture"
+x = 0.53
+y = 0.02
+w = 0.45
+h = 0.16
+screen = ["mode", "select"]
+
+# any other screen (the title, the attract, the stage's name): the top right too
+[[overlay_area]]
+name = "top right"
+x = 0.53
+y = 0.02
+w = 0.45
+h = 0.16

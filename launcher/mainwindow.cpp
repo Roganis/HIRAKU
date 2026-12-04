@@ -6,6 +6,8 @@
 #include "cover.h"
 #include "powerplan.h"
 #include "menufont.h"
+#include "modsettings.h"
+#include "scriptfont.h"
 #include "recording.h"
 #include "../third_party/mdi/icons.h"
 #include "nvidia.h"
@@ -1888,6 +1890,18 @@ void MainWindow::play(const QString &id) {
             !key.isEmpty() && !st.value("eamuse/url", st.value("eamuse/server")).toString().trimmed().isEmpty())
             env.insert("HK_EA_KEY", key);
         boxLook(env);
+        // the mods' scripts' font, where a mod on asks for it (requires "fonts": launcher/scriptfont.h)
+        for (const QString &m : cfg::modsOn(g->id)) {
+            ModSettings ms;
+            if (!ms.load(cfg::modPath(g->id, m), cfg::modSettingsFile(g->id, m)) || !ms.needs("fonts")) continue;
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            bool made = false;
+            const QString f = scriptfont::ensure(font(), &made);
+            QApplication::restoreOverrideCursor();
+            if (made) log("mods: the scripts' font drawn into " + f + "\n");
+            if (!f.isEmpty()) env.insert("HK_SCRIPT_FONT", f);
+            break;
+        }
         m_proc.setProcessEnvironment(env);
     }
     // the black cover: in the loop (chosen in the menu) on top till the game's first picture, then

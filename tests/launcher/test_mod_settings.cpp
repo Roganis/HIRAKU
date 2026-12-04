@@ -100,6 +100,40 @@ int main(int argc, char **argv) {
     check(!bad.load(root + "/mods/bad", root + "/x.txt", &err) && err.contains("bad/mod.toml:2") && err.contains("one of 'choices'"),
           "a setting the game would refuse: refused with its line (" + err + ")");
 
+    // a text setting (kind = "text"): a line typed, checked as the game checks it, kept as text;
+    // the mod's [[messages]] and what its channel is now
+    put(root + "/mods/chat/mod.toml", "name = \"Chat\"\ngame = \"*\"\napi = 1\nrequires = [\"script\", \"fonts\", \"messages\"]\n"
+                                      "[[setting]]\nname = \"channel\"\nlabel = \"Channel\"\nkind = \"text\"\nmax_length = 25\nchars = \"a-zA-Z0-9_\"\n"
+                                      "[[messages]]\nsource = \"twitch\"\nchannel = \"setting:channel\"\n");
+    const QString chatFile = root + "/mod-settings/all/chat.txt";
+    ModSettings chat;
+    err.clear();
+    check(chat.load(root + "/mods/chat", chatFile, &err) && chat.rows().size() == 1 && chat.rows()[0].kind == ModSettings::Kind::text,
+          "a text setting read as a text row (" + err + ")");
+    check(chat.needs("fonts") && chat.messages().size() == 1 && chat.messages()[0].source == "twitch" && chat.channel(chat.messages()[0]).isEmpty(),
+          "its requires, its [[messages]], no channel yet");
+    check(chat.summary() == "Channel: (none)", "an empty text shown as none: " + chat.summary());
+    check(!chat.set_text(0, "two words", &err) && err.contains("a-zA-Z0-9_"), "a text it doesn't take: refused (" + err + ")");
+    check(chat.set_text(0, " Made_Up_Channel ") && chat.channel(chat.messages()[0]) == "Made_Up_Channel", "a text it takes: kept, the spaces around dropped");
+    check(chat.save(&err) && get(chatFile).contains("channel=Made_Up_Channel\n"), "saved as name=text");
+    ModSettings chat2;
+    check(chat2.load(root + "/mods/chat", chatFile) && chat2.rows()[0].text == "Made_Up_Channel", "read back the same");
+    put(chatFile, "channel=not allowed!\n");
+    ModSettings chat3;
+    check(chat3.load(root + "/mods/chat", chatFile) && chat3.rows()[0].text.empty(), "a kept text it no longer takes: its default (as the game takes it)");
+
+    // a local source read only while its switch is on (its `when`): what the launcher's mark follows
+    put(root + "/mods/local/mod.toml", "name = \"Local\"\ngame = \"*\"\napi = 1\nrequires = [\"script\", \"choose\", \"messages\"]\n"
+                                       "[[messages]]\nsource = \"local\"\nport = \"setting:port\"\nwhen = \"on=1\"\n"
+                                       "[[setting]]\nname = \"on\"\nmin = 0\nmax = 1\ndefault = 0\n"
+                                       "[[setting]]\nname = \"port\"\nmin = 1024\nmax = 65535\ndefault = 47800\n");
+    ModSettings local;
+    err.clear();
+    check(local.load(root + "/mods/local", root + "/mod-settings/all/local.txt", &err) && local.messages().size() == 1 && !local.active(local.messages()[0]),
+          "a local source with its switch off: not active (" + err + ")");
+    local.set(0, 1);
+    check(local.active(local.messages()[0]) && local.port(local.messages()[0]) == 47800, "switched on: active, on its port");
+
     printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }

@@ -82,6 +82,7 @@ extern char **environ;
 #include "host/input.h"
 #include "host/macro.h"
 #include "host/mods.h"
+#include "shell/screens.h"
 #include "host/modscript.h"
 #include "host/pacing.h"
 #include "host/window.h"
@@ -684,8 +685,11 @@ public:
         if (ea_.card[1].size() == 16)   // and player 2's (-card1), for a second reader
             for (int i = 0; i < 8; i++) link_->card_uid2[i] = (uint8_t)std::stoul(ea_.card[1].substr(2 * i, 2), nullptr, 16);
         // the words the mods' [[rate]]s watch: the DLL copies them in before each picture (mem())
-        const std::vector<uint32_t> words = hk::mods::rate_words();
-        if (words.size() > HK_PC_WATCHES) fprintf(stderr, "mods: %zu words for [[rate]]s; a PC game watches %u\n", words.size(), HK_PC_WATCHES);
+        // ... and those the game's [[screen]]s look at (shell/screens.h: the mods' scripts' w.screen)
+        std::vector<uint32_t> words = hk::mods::rate_words();
+        for (uint32_t w : hk::screens::words(hk::screens::declared()))
+            if (std::find(words.begin(), words.end(), w) == words.end()) words.push_back(w);
+        if (words.size() > HK_PC_WATCHES) fprintf(stderr, "mods: %zu words for [[rate]]s, [[screen]]s and [[word]]s; a PC game watches %u (the first ones only)\n", words.size(), HK_PC_WATCHES);
         for (size_t i = 0; i < words.size() && i < HK_PC_WATCHES; i++) link_->watch_addr[i] = words[i];
         link_->game_hz_milli = (uint32_t)std::lround(ghz() * 1000);
         // IIDX's effector sliders start where the effector changes nothing (a controller without

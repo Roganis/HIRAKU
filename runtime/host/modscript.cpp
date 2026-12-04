@@ -17,7 +17,10 @@
 
 #include "core/prof.h"
 #include "host/calltimes.h"
+#include "host/messages.h"
 #include "host/mods.h"
+#include "menu/font.h"
+#include "shell/screens.h"
 #include "shell/core.h"
 
 // (Lua compiled as C++: cmake/lua.cmake)
@@ -43,8 +46,8 @@ struct Timed {
     uint64_t bytes = 0;
     uint32_t places = 0;   // a hook function's: the [[hook]]s that call it
 };
-enum Kind { ON_FRAME, ON_INPUT, DRAW_GAME, DRAW_WINDOW, NKIND };
-const char *const KIND_NAMES[NKIND] = {"on_frame", "on_input", "draw_game", "draw_window"};
+enum Kind { ON_FRAME, ON_INPUT, DRAW_GAME, DRAW_WINDOW, ON_MESSAGE, NKIND };
+const char *const KIND_NAMES[NKIND] = {"on_frame", "on_input", "draw_game", "draw_window", "on_message"};
 
 struct Script {
     std::string mod, folder, file, chunk;   // chunk: the file's name in messages (folder/mod.lua)
@@ -53,7 +56,10 @@ struct Script {
     bool memory = false;           // requires "memory": hk.read*/write*
     bool big = false;              // core().mem()'s byte order
     std::unordered_map<std::string, int> regs;   // the core's registers by name (a hook's call)
-    int on_frame = 0, on_input = 0, draw_game = 0, draw_window = 0;   // references, 0 none
+    int on_frame = 0, on_input = 0, draw_game = 0, draw_window = 0, on_message = 0;   // references, 0 none
+    std::vector<std::pair<std::string, std::string>> listens;   // the message sources it gets (source, channel)
+    int areas_ref[2] = {0, 0};          // w.areas as last made (game, window), and for what
+    uint64_t areas_key[2] = {0, 0};
     int regs_ref = 0, game_ref = 0, window_ref = 0;
     uint32_t *hook_regs = nullptr;   // while a hook's call runs
     const char *in = "";             // the callback running, for messages
@@ -87,6 +93,11 @@ std::vector<Piece> g_game, g_window;
 int g_view[6] = {0, 0, 0, 0, 0, 0};   // x, y, w, h, ww, wh
 std::vector<uint32_t> g_frame_copy, g_between_copy;
 uint64_t g_compose_n = 0, g_compose_ticks = 0;   // game-layer pictures composed, and their time (prof::ticks)
+std::vector<FontSource> g_fonts;   // :font_text's fonts, in order (set_fonts)
+std::vector<Area> g_areas;         // the game's overlay areas (set_areas)
+uint64_t g_areas_gen = 1;          // ... changed: each script's w.areas made again
+bool g_wants_messages = false;     // a script listens to a message source
+hk::screens::Follow g_follow;      // the game's screens (set_screens), followed once a frame
 
 // Texts drawn, kept as pictures while they are drawn again frame after frame (a panel's rows): the
 // same text, colour and scale is the same picture, made once (and the same pixels for the window's
@@ -366,6 +377,10 @@ int l_write32(lua_State *L) { return write_n(L, 4, "write32"); }
 int l_setting(lua_State *L) {
     Script &s = live(L);
     const char *name = luaL_checkstring(L, 1);
+    if (std::string text; mods::setting_text(s.folder, name, text)) {   // (kind = "text": its line)
+        lua_pushlstring(L, text.data(), text.size());
+        return 1;
+    }
     int64_t v;
     if (!mods::setting_value(s.folder, name, v)) return luaL_error(L, "hk.setting: the mod has no [[setting]] '%s'", name);
     lua_pushinteger(L, (lua_Integer)v);
@@ -375,6 +390,8 @@ int l_set_setting(lua_State *L) {
     Script &s = live(L);
     if (s.drawing) return luaL_error(L, "hk.set_setting: not while drawing");
     const char *name = luaL_checkstring(L, 1);
+    if (std::string text; mods::setting_text(s.folder, name, text))
+        return luaL_error(L, "hk.set_setting: '%s' is a text setting: the player sets it (the launcher's mod settings)", name);
     const lua_Integer v = luaL_checkinteger(L, 2);
     int64_t now;
     if (!mods::set_setting(s.folder, name, v, now)) return luaL_error(L, "hk.set_setting: the mod has no [[setting]] '%s'", name);
@@ -416,6 +433,14 @@ int l_has(lua_State *L) {
     const char *name = luaL_checkstring(L, 1);
     const std::vector<std::string> have = mods::capabilities();
     lua_pushboolean(L, std::find(have.begin(), have.end(), name) != have.end());
+    return 1;
+}
+// hk.screen(): the game's screen now (its game.toml's [[screen]]s), nil when none is known
+int l_screen(lua_State *L) {
+    live(L);
+    const std::string &n = g_follow.name();
+    if (n.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, n.data(), n.size());
     return 1;
 }
 int l_rgb(lua_State *L) {
@@ -580,10 +605,268 @@ int d_text_width(lua_State *L) {
     return 1;
 }
 
+// ---- text in any language (:font_text): the launcher's fonts (set_fonts) at any height -----------
+// Each character from the first font that has it, its ink scaled from the font's line height to the
+// one asked (the area under each pixel averaged; enlarged: between its four nearest); a character
+// none has (an emoji...) a hollow box as wide as a narrow letter. No font at all: the 8x8 font.
+constexpr int kMaxCodepoints = 512;   // characters a :font_text draws, at most
+constexpr uint32_t kEllipsis = 0x2026;
+
+struct Laid {
+    hk::menu::Font::Ink ink;   // px null: none (a space) or the stand-in box (box true)
+    double scale = 1;          // the ink's pixels to the height asked
+    double advance = 0;        // at the height asked
+    bool box = false;
+};
+// A character at height h: its ink and advance
+Laid lay(uint32_t c, int h) {
+    Laid l;
+    for (const FontSource &f : g_fonts) {
+        if (!f.font || !f.font->has(f.size) || !f.font->ink(f.size, c, l.ink)) continue;
+        l.scale = (double)h / f.font->line(f.size);
+        l.advance = l.ink.advance * l.scale;
+        return l;
+    }
+    if (c == ' ' || c == 0x3000) {   // (a space no font had: a third of the height; the wide one, the height)
+        l.advance = c == ' ' ? h / 3.0 : h;
+        return l;
+    }
+    l.box = true;
+    l.advance = h * 0.6;
+    return l;
+}
+bool real_fonts() {
+    for (const FontSource &f : g_fonts)
+        if (f.font && f.font->has(f.size)) return true;
+    return false;
+}
+// the 8x8 font's scale for height h (no real font)
+int eight_scale(int h) { return std::clamp((h + 4) / 8, 1, 16); }
+
+std::vector<uint32_t> points_of(const char *t, size_t n) {
+    std::vector<uint32_t> cps = hk::menu::utf8_points(std::string(t, n));
+    if (cps.size() > (size_t)kMaxCodepoints) cps.resize(kMaxCodepoints);
+    return cps;
+}
+// a text's width at height h, in whole pixels (as drawn: the advances summed, then rounded up)
+int width_of(const std::vector<uint32_t> &cps, int h) {
+    if (!real_fonts()) return (int)cps.size() * 8 * eight_scale(h);
+    double w = 0;
+    for (uint32_t c : cps) w += lay(c, h).advance;
+    return (int)std::ceil(w - 1e-9);
+}
+// the first characters that fit in `width` with an ellipsis after them (all when they fit as they are)
+std::vector<uint32_t> fitted(std::vector<uint32_t> cps, int h, int width) {
+    if (width_of(cps, h) <= width) return cps;
+    const bool real = real_fonts();
+    const double dots = real ? lay(kEllipsis, h).advance : 3.0 * 8 * eight_scale(h);
+    std::vector<uint32_t> out;
+    double w = 0;
+    for (uint32_t c : cps) {
+        const double a = real ? lay(c, h).advance : 8.0 * eight_scale(h);
+        if (w + a + dots > width) break;
+        out.push_back(c), w += a;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (real) out.push_back(kEllipsis);
+    else out.insert(out.end(), {'.', '.', '.'});
+    return out;
+}
+// the ink's coverage (0-255) of the target pixel's square [x0, x1) x [y0, y1) in ink pixels
+int coverage(const hk::menu::Font::Ink &k, double x0, double x1, double y0, double y1, bool smaller) {
+    if (!smaller) {   // enlarged: between the four nearest ink pixels, at the square's middle
+        const double sx = (x0 + x1) / 2 - 0.5, sy = (y0 + y1) / 2 - 0.5;
+        const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
+        const double fx = sx - ix, fy = sy - iy;
+        auto at = [&](int x, int y) { return x < 0 || y < 0 || x >= k.w || y >= k.h ? 0.0 : (double)k.px[(size_t)y * k.w + x]; };
+        const double v = (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy;
+        return (int)std::lround(v);
+    }
+    double sum = 0;
+    const int ya = std::max(0, (int)std::floor(y0)), yb = std::min(k.h, (int)std::ceil(y1));
+    const int xa = std::max(0, (int)std::floor(x0)), xb = std::min(k.w, (int)std::ceil(x1));
+    for (int y = ya; y < yb; y++) {
+        const double wy = std::min(y1, y + 1.0) - std::max(y0, (double)y);
+        if (wy <= 0) continue;
+        const uint8_t *row = k.px + (size_t)y * k.w;
+        for (int x = xa; x < xb; x++) {
+            const double wx = std::min(x1, x + 1.0) - std::max(x0, (double)x);
+            if (wx > 0) sum += row[x] * wx * wy;
+        }
+    }
+    return (int)std::lround(sum / ((x1 - x0) * (y1 - y0)));
+}
+// The text's picture at height h in colour c (argb, straight alpha): w x h
+std::shared_ptr<std::vector<uint32_t>> font_picture(const std::vector<uint32_t> &cps, int h, uint32_t c, int &w) {
+    w = width_of(cps, h);
+    auto px = std::make_shared<std::vector<uint32_t>>((size_t)std::max(w, 1) * h, 0);
+    if (w <= 0) return px;
+    std::vector<uint8_t> a((size_t)w * h, 0);
+    double pen = 0;
+    for (uint32_t cp : cps) {
+        const Laid l = lay(cp, h);
+        if (l.box) {   // a character no font has: a hollow box
+            const int bx = (int)std::lround(pen + l.advance * 0.15), bw = std::max(2, (int)std::lround(l.advance * 0.7));
+            const int by = (int)std::lround(h * 0.2), bh = std::max(2, (int)std::lround(h * 0.65));
+            const int t = std::max(1, h / 14);
+            for (int y = by; y < by + bh && y < h; y++)
+                for (int x = bx; x < bx + bw && x < w; x++)
+                    if (y < by + t || y >= by + bh - t || x < bx + t || x >= bx + bw - t) a[(size_t)y * w + x] = 200;
+        } else if (l.ink.px) {
+            const double s = l.scale, gx = pen + l.ink.left * s, gy = l.ink.top * s;
+            const int x0 = std::max(0, (int)std::floor(gx)), x1 = std::min(w, (int)std::ceil(gx + l.ink.w * s));
+            const int y0 = std::max(0, (int)std::floor(gy)), y1 = std::min(h, (int)std::ceil(gy + l.ink.h * s));
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) {
+                    const int v = coverage(l.ink, (x - gx) / s, (x + 1 - gx) / s, (y - gy) / s, (y + 1 - gy) / s, s < 1);
+                    uint8_t &d = a[(size_t)y * w + x];
+                    d = (uint8_t)std::min(255, d + v);
+                }
+        }
+        pen += l.advance;
+    }
+    const uint32_t alpha = c >> 24, rgb = c & 0xffffff;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i]) (*px)[i] = (uint32_t)((a[i] * alpha + 127) / 255) << 24 | rgb;
+    return px;
+}
+// the 8x8 font's picture of a text (no real font): '?' for what isn't ASCII
+std::shared_ptr<std::vector<uint32_t>> eight_picture(const std::vector<uint32_t> &cps, int h, uint32_t c, int &w, int &ph) {
+    const int k = eight_scale(h);
+    w = (int)cps.size() * 8 * k, ph = 8 * k;
+    auto px = std::make_shared<std::vector<uint32_t>>((size_t)std::max(w, 1) * ph, 0);
+    if (!g_font) return px;
+    for (size_t i = 0; i < cps.size(); i++) {
+        const uint32_t ch = cps[i] >= 32 && cps[i] < 127 ? cps[i] : '?';
+        const uint8_t *rows = g_font[ch - 32];
+        for (int gy = 0; gy < 8; gy++)
+            for (int gx = 0; gx < 8; gx++)
+                if (rows[gy] >> gx & 1)
+                    for (int j = 0; j < k; j++)
+                        for (int q = 0; q < k; q++) (*px)[(size_t)(gy * k + j) * w + (int)i * 8 * k + gx * k + q] = c;
+    }
+    return px;
+}
+int height_arg(lua_State *L, int i) { return std::clamp((int)luaL_optinteger(L, i, 16), 6, 128); }
+
+// :font_text(x, y, text, colour [, height [, max_width]]): its width back
+int d_font_text(lua_State *L) {
+    int b;
+    std::vector<Piece> &out = layer(L, b);
+    const int x = coord(L, b), y = coord(L, b + 1);
+    size_t n;
+    const char *t = luaL_checklstring(L, b + 2, &n);
+    const uint32_t c = colour(L, b + 3);
+    const int h = height_arg(L, b + 4);
+    std::vector<uint32_t> cps = points_of(t, n);
+    if (!lua_isnoneornil(L, b + 5)) cps = fitted(std::move(cps), h, std::max(0, coord(L, b + 5)));
+    const int width = width_of(cps, h);
+    lua_pushinteger(L, width);
+    if (cps.empty() || !(c >> 24) || width <= 0) return 1;
+    const std::string key_text((const char *)cps.data(), cps.size() * 4);
+    Piece p;
+    p.x = x, p.y = y;
+    p.key = fnv(fnv(fnv(fnv(kFnv, "ftext", 5), &c, 4), &h, sizeof h), key_text.data(), key_text.size());
+    KeptText &kept = g_texts[p.key];
+    if (kept.px && kept.glyphs == key_text && kept.colour == c && kept.scale == -h) {   // (drawn before: the same picture)
+        kept.used = g_gen;
+        p.px = kept.px;
+        const bool real = real_fonts();
+        p.w = p.dw = width;
+        p.h = p.dh = real ? h : 8 * eight_scale(h);
+        out.push_back(std::move(p));
+        return 1;
+    }
+    int w = 0, ph = h;
+    std::shared_ptr<std::vector<uint32_t>> px = real_fonts() ? font_picture(cps, h, c, w) : eight_picture(cps, h, c, w, ph);
+    if ((size_t)w * ph > kPiecePixels) return luaL_error(L, "a text too large to draw");
+    p.w = p.dw = w, p.h = p.dh = ph;
+    p.px = px;
+    if (!kept.px) kept = {key_text, c, -h, px, g_gen};   // (scale -h: a :font_text's, not a :text's)
+    else p.key = 0;
+    out.push_back(std::move(p));
+    return 1;
+}
+// :font_width(text [, height])
+int d_font_width(lua_State *L) {
+    const int b = lua_istable(L, 1) ? 2 : 1;
+    size_t n;
+    const char *t = luaL_checklstring(L, b, &n);
+    lua_pushinteger(L, width_of(points_of(t, n), height_arg(L, b + 1)));
+    return 1;
+}
+void push_utf8(lua_State *L, const std::vector<uint32_t> &cps) {
+    std::string s;
+    for (uint32_t c : cps) {
+        if (c < 0x80) s += (char)c;
+        else if (c < 0x800) s += (char)(0xc0 | c >> 6), s += (char)(0x80 | (c & 0x3f));
+        else if (c < 0x10000) s += (char)(0xe0 | c >> 12), s += (char)(0x80 | (c >> 6 & 0x3f)), s += (char)(0x80 | (c & 0x3f));
+        else s += (char)(0xf0 | c >> 18), s += (char)(0x80 | (c >> 12 & 0x3f)), s += (char)(0x80 | (c >> 6 & 0x3f)), s += (char)(0x80 | (c & 0x3f));
+    }
+    lua_pushlstring(L, s.data(), s.size());
+}
+// :font_wrap(text, height, width [, max_lines]): the text's lines, each `width` wide at most, broken
+// after a space where the line has one, else between characters (Japanese, a long word); past
+// max_lines (1-64, default 64) the last line ends with an ellipsis
+int d_font_wrap(lua_State *L) {
+    const int b = lua_istable(L, 1) ? 2 : 1;
+    size_t n;
+    const char *t = luaL_checklstring(L, b, &n);
+    const int h = height_arg(L, b + 1), width = std::max(1, coord(L, b + 2));
+    const int most = (int)std::clamp<lua_Integer>(luaL_optinteger(L, b + 3, 64), 1, 64);
+    const std::vector<uint32_t> cps = points_of(t, n);
+    std::vector<std::vector<uint32_t>> lines(1);
+    bool cut = false;
+    // (each character's advance once; a line's width their sum, as width_of rounds it)
+    const bool real = real_fonts();
+    auto adv = [&](uint32_t c) { return real ? lay(c, h).advance : 8.0 * eight_scale(h); };
+    auto fits = [&](double w) { return (int)std::ceil(w - 1e-9) <= width; };
+    double lw = 0;
+    for (size_t i = 0; i < cps.size() && !cut; i++) {
+        std::vector<uint32_t> &line = lines.back();
+        if (line.empty() && cps[i] == ' ') continue;   // (no line starts with a space)
+        line.push_back(cps[i]);
+        lw += adv(cps[i]);
+        if (line.size() == 1 || fits(lw)) continue;
+        // over: back to after the line's last space, else this character starts the next line
+        size_t sp = line.size() - 1;
+        while (sp > 0 && line[sp - 1] != ' ') sp--;
+        std::vector<uint32_t> next;
+        if (sp > 0) next.assign(line.begin() + (ptrdiff_t)sp, line.end()), line.resize(sp);
+        else next.push_back(line.back()), line.pop_back();
+        while (!line.empty() && line.back() == ' ') line.pop_back();
+        if ((int)lines.size() == most) cut = true;   // no room for another: the rest cut
+        else {
+            lw = 0;
+            for (uint32_t c : next) lw += adv(c);
+            lines.push_back(std::move(next));
+        }
+    }
+    if (cut) {   // the last line with an ellipsis, as it fits
+        std::vector<uint32_t> &last = lines.back();
+        const std::vector<uint32_t> dots = real_fonts() ? std::vector<uint32_t>{kEllipsis} : std::vector<uint32_t>{'.', '.', '.'};
+        auto with = [&] {
+            std::vector<uint32_t> v = last;
+            v.insert(v.end(), dots.begin(), dots.end());
+            return v;
+        };
+        while (!last.empty() && (width_of(with(), h) > width || last.back() == ' ')) last.pop_back();
+        last = with();
+    }
+    lua_createtable(L, (int)lines.size(), 0);
+    int k = 0;
+    for (const std::vector<uint32_t> &l : lines) {
+        if (l.empty()) continue;
+        push_utf8(L, l);
+        lua_rawseti(L, -2, ++k);
+    }
+    return 1;
+}
+
 // the object a draw callback gets: its methods for `which` layer (0 game, 1 window)
 int make_canvas(lua_State *L, int which) {
     lua_newtable(L);
-    const luaL_Reg methods[] = {{"rect", d_rect}, {"box", d_box}, {"line", d_line}, {"text", d_text}, {nullptr, nullptr}};
+    const luaL_Reg methods[] = {{"rect", d_rect}, {"box", d_box}, {"line", d_line}, {"text", d_text}, {"font_text", d_font_text}, {nullptr, nullptr}};
     for (const luaL_Reg *m = methods; m->name; m++) {
         lua_pushinteger(L, which);
         lua_pushcclosure(L, m->func, 1);
@@ -591,6 +874,10 @@ int make_canvas(lua_State *L, int which) {
     }
     lua_pushcfunction(L, d_text_width);
     lua_setfield(L, -2, "text_width");
+    lua_pushcfunction(L, d_font_width);
+    lua_setfield(L, -2, "font_width");
+    lua_pushcfunction(L, d_font_wrap);
+    lua_setfield(L, -2, "font_wrap");
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 void set_int(lua_State *L, const char *k, int v) {
@@ -637,10 +924,16 @@ int open(lua_State *L) {
     const luaL_Reg hk[] = {{"read8", l_read8},   {"read16", l_read16},   {"read32", l_read32},           {"write8", l_write8},
                            {"write16", l_write16}, {"write32", l_write32}, {"setting", l_setting},     {"set_setting", l_set_setting},
                            {"counter", l_counter}, {"frame", l_frame},     {"time", l_time},           {"log", l_log},
-                           {"notice", l_notice},   {"rgb", l_rgb},         {"has", l_has},             {nullptr, nullptr}};
+                           {"notice", l_notice},   {"rgb", l_rgb},         {"has", l_has},             {"screen", l_screen},
+                           {nullptr, nullptr}};
     luaL_setfuncs(L, hk, 0);
     lua_pushinteger(L, mods::API);
     lua_setfield(L, -2, "api");
+    {   // the game's id ("iidx16"): a mod for every game tells them apart by it
+        const std::string &g = mods::game();
+        lua_pushlstring(L, g.data(), g.size());
+        lua_setfield(L, -2, "game");
+    }
     if (g_shared_get) {   // (the PC games: the store shared with the game scripts)
         lua_newtable(L);
         lua_pushcfunction(L, l_shared_get);
@@ -745,8 +1038,10 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
     s.on_input = global_function(L, "on_input");
     s.draw_game = global_function(L, "draw_game");
     s.draw_window = global_function(L, "draw_window");
+    s.on_message = global_function(L, "on_message");
     std::string refused;
     if (s.on_input && !has("input")) refused = "it has on_input: its requires lists \"input\" with it";
+    else if (s.on_message && !has("messages")) refused = "it has on_message: its requires lists \"messages\" with it (and a [[messages]] table)";
     else if ((s.draw_game || s.draw_window) && !has("draw")) refused = "it has draw_game or draw_window: its requires lists \"draw\" with it";
     if (!refused.empty()) {
         err = s.chunk + ": " + refused;
@@ -757,7 +1052,8 @@ int load(const std::string &mod, const std::string &folder, const std::string &f
     if (s.on_input) g_wants_input = true;
     if (g_gc_frame) lua_gc(L, LUA_GCSTOP), s.gc_asked = s.asked;
     std::string has_fns;
-    for (auto [ref, fn] : {std::pair{s.on_frame, "on_frame"}, {s.on_input, "on_input"}, {s.draw_game, "draw_game"}, {s.draw_window, "draw_window"}})
+    for (auto [ref, fn] : {std::pair{s.on_frame, "on_frame"}, {s.on_input, "on_input"}, {s.draw_game, "draw_game"}, {s.draw_window, "draw_window"},
+                           {s.on_message, "on_message"}})
         if (ref) has_fns += (has_fns.empty() ? "" : ", ") + std::string(fn);
     fprintf(stderr, "mods: %s: script %s (%s), %zu KB\n", mod.c_str(), s.chunk.c_str(), has_fns.empty() ? "no callbacks" : has_fns.c_str(),
             s.used >> 10);
@@ -821,6 +1117,61 @@ void frame(uint64_t, int w, int h, bool draw) {
         std::lock_guard<std::mutex> lock(g_input_lock);
         events.swap(g_events);
     }
+    // the game's screen (its [[screen]]s), from the words it declares, before the callbacks
+    if (g_follow.any()) {
+        const bool big = core().mod_big_endian();
+        const std::string was = g_follow.name();
+        g_follow.step([big](uint32_t a, int size, uint32_t &v) {
+            const uint8_t *m = core().mem(a, (uint32_t)size);
+            if (!m) return false;
+            v = 0;
+            for (int i = 0; i < size; i++) v |= (uint32_t)m[i] << (8 * (big ? size - 1 - i : i));
+            return true;
+        });
+        // (the first changes said in the log: which screen when, for whoever declares or checks them)
+        static int said = 0;
+        if (g_follow.name() != was && said < 200)
+            fprintf(stderr, "mods: the game's screen: %s (frame %llu)%s\n", g_follow.name().empty() ? "none known" : g_follow.name().c_str(),
+                    (unsigned long long)core().frame_count(), ++said == 200 ? "; no more of these lines" : "");
+    }
+    // the message feed's waiting messages (host/messages.h), to the scripts listening to their
+    // source: nothing looked at when no script listens
+    if (g_wants_messages) {
+        std::vector<messages::Message> got;
+        messages::feed().take(got, kMessagesAFrame);
+        const double now = core().seconds();
+        for (const messages::Message &m : got)
+            for (Script &s : g_scripts) {
+                if (!s.alive || !s.on_message) continue;
+                bool wants = false;
+                for (const auto &[source, channel] : s.listens) wants |= source == m.source && channel == m.channel;
+                if (!wants) continue;
+                lua_State *L = s.L;
+                lua_rawgeti(L, LUA_REGISTRYINDEX, s.on_message);
+                lua_createtable(L, 0, 8);
+                lua_pushlstring(L, m.source.data(), m.source.size());
+                lua_setfield(L, -2, "source");
+                lua_pushlstring(L, m.channel.data(), m.channel.size());
+                lua_setfield(L, -2, "channel");
+                lua_pushlstring(L, m.author.data(), m.author.size());
+                lua_setfield(L, -2, "author");
+                lua_pushlstring(L, m.text.data(), m.text.size());
+                lua_setfield(L, -2, "text");
+                if (m.has_colour) {
+                    lua_pushinteger(L, (lua_Integer)m.colour);
+                    lua_setfield(L, -2, "colour");
+                }
+                lua_pushboolean(L, m.action);
+                lua_setfield(L, -2, "action");
+                if (!m.service.empty()) {   // (the local source's: the service its sender names)
+                    lua_pushlstring(L, m.service.data(), m.service.size());
+                    lua_setfield(L, -2, "service");
+                }
+                lua_pushnumber(L, now);
+                lua_setfield(L, -2, "time");
+                call(s, 1, "on_message", kBudget, s.kinds[ON_MESSAGE]);
+            }
+    }
     for (Script &s : g_scripts) {
         for (const Event &e : events) {
             if (!s.alive || !s.on_input) break;
@@ -860,6 +1211,58 @@ void frame(uint64_t, int w, int h, bool draw) {
         }
 }
 
+// w.areas (which 0: the game's picture w x h; 1: the window, its picture at g_view): the game's
+// declared areas in its pixels, then (the window) the bars beside the picture; the table made again
+// only when they or the window's picture moved
+void set_areas_field(Script &s, int which, int w, int h) {
+    lua_State *L = s.L;
+    const std::string &screen = g_follow.name();
+    const uint64_t key = fnv(fnv(fnv(fnv(kFnv, &g_areas_gen, sizeof g_areas_gen), g_view, sizeof g_view), &w, sizeof w), screen.data(), screen.size()) ^
+                         (uint64_t)h << 32;
+    if (!s.areas_ref[which] || s.areas_key[which] != key) {
+        if (s.areas_ref[which]) luaL_unref(L, LUA_REGISTRYINDEX, s.areas_ref[which]);
+        lua_newtable(L);
+        int n = 0;
+        const int px = which ? g_view[0] : 0, py = which ? g_view[1] : 0, pw = which ? g_view[2] : w, ph = which ? g_view[3] : h;
+        auto add = [&](const std::string &name, int x, int y, int aw, int ah, bool bar) {
+            if (aw <= 0 || ah <= 0) return;
+            lua_createtable(L, 0, 6);
+            lua_pushlstring(L, name.data(), name.size());
+            lua_setfield(L, -2, "name");
+            set_int(L, "x", x), set_int(L, "y", y), set_int(L, "w", aw), set_int(L, "h", ah);
+            lua_pushboolean(L, bar);
+            lua_setfield(L, -2, "bar");
+            lua_rawseti(L, -2, ++n);
+        };
+        // (the screen's own areas where it has some, else those for any screen)
+        std::vector<const Area *> now, any;
+        for (const Area &a : g_areas) {
+            if (a.screens.empty()) any.push_back(&a);
+            else if (!g_follow.name().empty() && std::find(a.screens.begin(), a.screens.end(), g_follow.name()) != a.screens.end()) now.push_back(&a);
+        }
+        for (const Area *ap : now.empty() ? any : now) {
+            const Area &a = *ap;
+            const int x0 = px + (int)std::lround(a.x * pw), y0 = py + (int)std::lround(a.y * ph);
+            add(a.name, x0, y0, px + (int)std::lround((a.x + a.w) * pw) - x0, py + (int)std::lround((a.y + a.h) * ph) - y0, false);
+        }
+        if (which) {   // the bars beside the picture, where the window has them
+            add("left bar", 0, 0, g_view[0], g_view[5], true);
+            add("right bar", g_view[0] + g_view[2], 0, g_view[4] - g_view[0] - g_view[2], g_view[5], true);
+            add("top bar", g_view[0], 0, g_view[2], g_view[1], true);
+            add("bottom bar", g_view[0], g_view[1] + g_view[3], g_view[2], g_view[5] - g_view[1] - g_view[3], true);
+        }
+        s.areas_ref[which] = luaL_ref(L, LUA_REGISTRYINDEX);
+        s.areas_key[which] = key;
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, s.areas_ref[which]);
+    lua_setfield(L, -2, "areas");
+    lua_pushboolean(L, real_fonts());
+    lua_setfield(L, -2, "fonts");
+    if (screen.empty()) lua_pushnil(L);
+    else lua_pushlstring(L, screen.data(), screen.size());
+    lua_setfield(L, -2, "screen");
+}
+
 void draw_layers(int w, int h) {
     for (Script &s : g_scripts) {
         s.drawing = true;
@@ -868,6 +1271,7 @@ void draw_layers(int w, int h) {
             lua_rawgeti(s.L, LUA_REGISTRYINDEX, s.game_ref);
             set_int(s.L, "width", w);
             set_int(s.L, "height", h);
+            set_areas_field(s, 0, w, h);
             call(s, 1, "draw_game", kBudget, s.kinds[DRAW_GAME]);
         }
         if (s.alive && s.draw_window && g_view[4] > 0 && g_view[5] > 0) {
@@ -880,6 +1284,7 @@ void draw_layers(int w, int h) {
             set_int(s.L, "picture_w", g_view[2]);
             set_int(s.L, "picture_h", g_view[3]);
             set_int(s.L, "unit", std::max(1, g_view[5] / 360));
+            set_areas_field(s, 1, g_view[4], g_view[5]);
             call(s, 1, "draw_window", kBudget, s.kinds[DRAW_WINDOW]);
         }
         s.drawing = false;
@@ -922,6 +1327,22 @@ void set_view(int x, int y, int w, int h, int ww, int wh) {
 }
 
 void set_font(const uint8_t (*glyphs)[8]) { g_font = glyphs; }
+void set_fonts(const std::vector<FontSource> &fonts) {
+    g_fonts = fonts;
+    g_texts.clear();   // (texts drawn before: drawn again with these)
+}
+void set_areas(const std::vector<Area> &areas) {
+    g_areas = areas;
+    g_areas_gen++;
+}
+void set_screens(const std::vector<hk::screens::Screen> &screens) { g_follow.set(screens); }
+const std::string &screen() { return g_follow.name(); }
+bool has_on_message(int id) { return id >= 0 && (size_t)id < g_scripts.size() && g_scripts[(size_t)id].on_message; }
+void listen(int id, const std::string &source, const std::string &channel) {
+    if (!has_on_message(id)) return;
+    g_scripts[(size_t)id].listens.emplace_back(source, channel);
+    g_wants_messages = true;
+}
 void set_shared(std::function<bool(const std::string &, int64_t &)> get, std::function<bool(const std::string &, int64_t)> set) {
     g_shared_get = std::move(get), g_shared_set = std::move(set);
 }
@@ -1028,6 +1449,7 @@ void clear() {
     g_events.clear();
     g_down.clear();
     g_wants_input = false;
+    g_wants_messages = false;
     g_dropped = 0;
 }
 

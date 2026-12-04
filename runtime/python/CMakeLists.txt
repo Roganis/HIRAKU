@@ -44,6 +44,7 @@ add_library(hk_python_shell STATIC
 	${HK}/runtime/host/macro.cpp
 	${HK}/runtime/host/mods.cpp
 	${HK}/runtime/host/modscript.cpp
+	${HK}/runtime/host/messages.cpp
 	${HK}/runtime/host/pythondisk.cpp
 	${HK}/runtime/host/png.cpp
 	${HK}/runtime/host/acio.cpp
@@ -70,6 +71,7 @@ add_library(hk_python_shell STATIC
 	${HK}/runtime/host/lights.cpp
 	${HK}/runtime/host/pacing.cpp)
 target_include_directories(hk_python_shell PUBLIC ${HK}/runtime ${HK}/include)
+target_include_directories(hk_python_shell SYSTEM PRIVATE ${HK}/third_party/nlohmann)   # (host/messages.cpp)
 add_dependencies(hk_python_shell hk_python_build_id)
 target_compile_definitions(hk_python_shell PUBLIC HK_WITH_SDL=1)
 target_link_libraries(hk_python_shell PUBLIC SDL3::SDL3)

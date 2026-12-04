@@ -12,3 +12,45 @@ io_mode = "POPN"        # the interface board's input profile (Reliquary's IoMod
 # SHA-1 of the EE program: boot record C on the disk, Konami-LZ-decoded (tools/pythonfs.py)
 ee_sha1 = "d2887ed24ea61c259efef1eb49ba1760e9890f71"
 hdd = "popn14"
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): the game's scene, a
+# byte (32 the attract, 38 the mode select, 45 the button select and the results, 26 the music
+# select, 40 a song with its How to Play)
+[[screen]]
+name = "song"
+address = 0x20390
+size = 1
+value = 40
+
+[[screen]]
+name = "select"
+address = 0x20390
+size = 1
+value = 26
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the characters'
+# panels on either side of the nine lanes
+[[overlay_area]]
+name = "left panel"
+x = 0.01
+y = 0.19
+w = 0.23
+h = 0.55
+screen = "song"
+
+[[overlay_area]]
+name = "right panel"
+x = 0.76
+y = 0.19
+w = 0.23
+h = 0.55
+screen = "song"
+
+# any other screen (the music select, the button select, the results, the title): the top band,
+# over the screen's own heading
+[[overlay_area]]
+name = "heading"
+x = 0.0
+y = 0.0
+w = 0.70
+h = 0.09

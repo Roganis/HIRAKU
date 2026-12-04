@@ -18,3 +18,48 @@ cassette = "x"                  # MAME's cassette variant: X76F041, no DS2401
 
 [cd]
 chd = "895jaa02"        # the game CD, read at every boot
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): the game's scene, a
+# halfword (8 the play mode and the How To Play, 2 the music select, 11 a song, 1 its results)
+[[screen]]
+name = "song"
+address = 0x800f5bdc
+size = 2
+value = 11
+
+[[screen]]
+name = "select"
+address = 0x800f5bdc
+size = 2
+value = 2
+
+[[screen]]
+name = "result"
+address = 0x800f5bdc
+size = 2
+value = 1
+
+[[screen]]
+name = "mode"
+address = 0x800f5bdc
+size = 2
+value = 8
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the right side
+# beside the dancer (player 2's arrows when two play)
+[[overlay_area]]
+name = "right side"
+x = 0.58
+y = 0.12
+w = 0.38
+h = 0.70
+screen = "song"
+
+# any other screen (the music select, the play mode, the results, the attract): the top band, over
+# the screen's own heading
+[[overlay_area]]
+name = "heading"
+x = 0.02
+y = 0.0
+w = 0.96
+h = 0.10

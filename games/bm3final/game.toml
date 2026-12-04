@@ -33,3 +33,28 @@ while_changing = 0x80107f30
 # after the word above, but the practice song (as the practice stage, or chosen as a song where a mod lets it be)
 # steps it and not the word above
 or_changing = 0x8010e9c0
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): a song by its clocks
+# (the [smooth] words: the stage's frame counter from the stage's title, the frame within the bar
+# for the practice song), the mode and sound selects by a word of the game's (0 before a credit, 7
+# the mode select, 4 the sound select, 3 from the stage on: it stays 3 after the song, through the
+# results, continue and attract, until the next credit's mode select)
+[[screen]]
+name = "song"
+address = 0x80107f30
+changing = true
+
+[[screen]]
+name = "song"
+address = 0x8010e9c0
+changing = true
+
+[[screen]]
+name = "select"
+address = 0x8013a82c
+value = 4
+
+[[screen]]
+name = "mode"
+address = 0x8013a82c
+value = 7

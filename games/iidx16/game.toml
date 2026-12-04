@@ -18,3 +18,76 @@ drive = 'D:\I00'        # where the game is: its program in <date>, its data bes
 data_as = '..\data'     # the game names its data from the program's folder
 save_drive = 'E:\'      # its two backup drives (bkeep.dat, settings, the AVS NVRAM)
 save_drive2 = 'F:\'
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): the game's scene number,
+# a word of its globals (13 the title and the e-AMUSEMENT entry, 15 the play mode, 16 the music
+# select, 17 a song, 18 its results)
+[[screen]]
+name = "song"
+address = 0x58cc4c
+value = 17
+
+[[screen]]
+name = "select"
+address = 0x58cc4c
+value = 16
+
+[[screen]]
+name = "result"
+address = 0x58cc4c
+value = 18
+
+[[screen]]
+name = "mode"
+address = 0x58cc4c
+value = 15
+
+[[screen]]
+name = "entry"
+address = 0x58cc4c
+value = 13
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"), screen by screen: in a song
+# the movie between the two lane fields, its top two thirds (the judgement and combo are drawn lower)
+[[overlay_area]]
+name = "movie"
+x = 0.27
+y = 0.0
+w = 0.46
+h = 0.66
+screen = "song"
+
+# the music select: the background under the difficulties, left of the song list
+[[overlay_area]]
+name = "under the difficulties"
+x = 0.02
+y = 0.71
+w = 0.53
+h = 0.14
+screen = "select"
+
+# the results: the background between player 1's counts and the right panel (player 2's graph)
+[[overlay_area]]
+name = "between the panels"
+x = 0.37
+y = 0.46
+w = 0.23
+h = 0.32
+screen = "result"
+
+# the play mode: the background left of the time remaining
+[[overlay_area]]
+name = "bottom left"
+x = 0.02
+y = 0.76
+w = 0.38
+h = 0.16
+screen = "mode"
+
+# any other screen (the title, the e-AMUSEMENT entry, the attract): the top right, above the panels
+[[overlay_area]]
+name = "top right"
+x = 0.45
+y = 0.01
+w = 0.53
+h = 0.11

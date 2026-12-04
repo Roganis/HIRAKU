@@ -105,17 +105,42 @@ void ModsDialog::fill() {
     m_list->clear();
     const QStringList on = cfg::modsOn(m_game);
     QStringList folders = on;
-    for (const QString &dir : {cfg::modsDir(m_game), cfg::bundledModsDir(m_game)})
+    // (then the mods for every game: docs/MODS.md, "Mods for every game")
+    for (const QString &dir : {cfg::modsDir(m_game), cfg::bundledModsDir(m_game), cfg::modsDir(cfg::kAnyGame), cfg::bundledModsDir(cfg::kAnyGame)})
         for (const QString &f : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
             if (!folders.contains(f)) folders << f;   // any folder: a mod.toml, or files laid over the game's
     for (const QString &f : folders) {
         const QString path = cfg::modPath(m_game, f);
         const Info i = read(path);
-        if (!i.game.isEmpty() && i.game != m_game) continue;
-        const bool bundled = !path.startsWith(cfg::modsDir(m_game) + "/");
+        const bool any = cfg::modForAnyGame(m_game, f);
+        if (any ? i.game != "*" : !i.game.isEmpty() && i.game != m_game && i.game != "*") continue;
+        const bool bundled = !path.startsWith(cfg::modsDir(m_game) + "/") && !path.startsWith(cfg::modsDir(cfg::kAnyGame) + "/");
         const QString name = i.name + (i.version.isEmpty() ? "" : " " + i.version);
         // TR: a mod in the list: %1 is its name and version
-        auto *it = new QListWidgetItem(bundled ? tr("%1  (comes with HIRAKU)").arg(name) : name + "  (" + f + ")");
+        QString shown = bundled ? tr("%1  (comes with HIRAKU)").arg(name) : name + "  (" + f + ")";
+
+        if (any) {
+            // TR: a mod for every game that comes with HIRAKU, in the list: %1 its name and version
+            const QString ours = tr("%1  (comes with HIRAKU, every game)");
+
+            // TR: a mod for every game of the player's, in the list: %1 its name and version, %2 its folder
+            const QString theirs = tr("%1  (%2, every game)");
+
+            shown = bundled ? ours.arg(name) : theirs.arg(name, f);
+        }
+        // what it reads from outside the game, in its row too (docs/MODS.md, "Messages")
+        if (ModSettings ms; ms.load(path, cfg::modSettingsFile(m_game, f)))
+            for (const hk::modsettings::Messages &m : ms.messages()) {
+                // TR: after a mod's name in the list: it shows Twitch chat
+                const QString twitch = tr("[reads Twitch chat]");
+
+                // TR: after a mod's name in the list: it takes messages from other programs on this PC
+                const QString local = tr("[listens on this PC]");
+
+                if (m.source == "twitch") shown += "  " + twitch;
+                else if (m.source == "local" && ms.active(m)) shown += "  " + local;
+            }
+        auto *it = new QListWidgetItem(shown);
         it->setData(Qt::UserRole, f);
         it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
         it->setCheckState(on.contains(f) ? Qt::Checked : Qt::Unchecked);
@@ -145,6 +170,24 @@ void ModsDialog::selected(int r) {
     if (!ok) text += "\n\n" + tr("Its mod.toml can't be read: %1").arg(err);
     // TR: %1 is the mod's settings and their values, "name: value, name: value"
     else if (!settings.empty()) text += "\n\n" + tr("Settings: %1").arg(settings.summary());
+    // what it reads from outside the game: HIRAKU connects for it while the game runs with it on
+    if (ok)
+        for (const hk::modsettings::Messages &m : settings.messages()) {
+            const QString channel = settings.channel(m);
+            if (m.source == "local" && settings.active(m))
+                // TR: a mod that takes messages from other programs on this PC: %1 the port
+                text += "\n\n" + tr("Takes messages from other programs on this PC: they send them to 127.0.0.1, port %1 (nothing from "
+                                     "other computers or from web pages).").arg(settings.port(m));
+            if (m.source == "twitch")
+                text += "\n\n" + (channel.isEmpty()
+                                       // TR: a mod that shows Twitch chat, no channel set yet
+                                       ? tr("Reads Twitch chat: no channel set yet (Settings…).")
+                                       // TR: a mod that shows Twitch chat: %1 the channel's name
+                                       : tr("Reads Twitch chat: the channel %1. While the game runs with it on, HIRAKU connects to Twitch's "
+                                            "chat server as an anonymous reader (no account, nothing sent but the channel's name).").arg(channel));
+        }
+    // TR: a mod for every game: it doesn't change the game, so the game's saves are its own
+    if (ok && cfg::modForAnyGame(m_game, folder)) text += "\n\n" + tr("A mod for every game: it changes nothing of the game's, which keeps its own saves.");
     m_about->setText(text);
     m_settings->setEnabled(!ok || !settings.empty());   // (refused: the panel says why)
 }

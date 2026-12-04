@@ -21,3 +21,29 @@ chs = "2796,16,63"       # its geometry (cylinders, heads, sectors), as the CHD 
 [smooth]
 # smooth motion in songs only (docs/SMOOTH.md): the stage's clock (16.16, +1.0 a frame) from the play screen's first frame to the stage's end, the practice stage too; open in the attract's demo play too
 while_changing = 0x4071d8
+
+# Which screen the game is on (docs/MODS.md, "Which screen the game is on"): a song, by its clock
+# (as [smooth]'s); the other screens aren't told apart yet (no word found for the sound select)
+[[screen]]
+name = "song"
+address = 0x4071d8
+changing = true
+
+# Where an overlay may sit (docs/MODS.md, "Where an overlay may sit"): in a song the movie between
+# the two lane fields, above the gauge
+[[overlay_area]]
+name = "movie"
+x = 0.26
+y = 0.09
+w = 0.48
+h = 0.66
+screen = "song"
+
+# any other screen (the title, the talk, the sound select, continue, game over): the top band, right
+# of the sound select's heading's start
+[[overlay_area]]
+name = "top"
+x = 0.40
+y = 0.01
+w = 0.58
+h = 0.20

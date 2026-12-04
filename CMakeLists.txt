@@ -288,7 +288,7 @@ target_include_directories(hiraku_lang PUBLIC runtime)
 
 # --- the shell: what every machine core shares (runtime/shell/core.h) --------------
 # Input scripts; the host front end below. Cores provide hk::core().
-add_library(hiraku_shell STATIC runtime/host/script.cpp runtime/host/macro.cpp runtime/host/mods.cpp runtime/host/pythondisk.cpp runtime/host/png.cpp
+add_library(hiraku_shell STATIC runtime/host/script.cpp runtime/host/macro.cpp runtime/host/mods.cpp runtime/host/messages.cpp runtime/host/pythondisk.cpp runtime/host/png.cpp
             runtime/host/acio.cpp runtime/host/readers.cpp runtime/host/bio2.cpp runtime/host/popnio.cpp runtime/host/menukey.cpp runtime/host/menupic.cpp runtime/host/screenshot.cpp
             runtime/shell/uilook.cpp runtime/menu/font.cpp)   # (the launcher's look and fonts: the game menu's and a game's boxes)
 target_include_directories(hiraku_shell PUBLIC runtime)
@@ -299,6 +299,7 @@ target_link_libraries(hiraku_shell PUBLIC hiraku_cabinet hiraku_lang Threads::Th
 include(cmake/lua.cmake)
 hk_add_lua(hk_lua)
 target_sources(hiraku_shell PRIVATE runtime/host/modscript.cpp)
+target_include_directories(hiraku_shell SYSTEM PRIVATE third_party/nlohmann)   # (the mods' local message source's JSON: host/messages.cpp)
 target_link_libraries(hiraku_shell PRIVATE hk_lua)
 # The game recorded to a video file (runtime/host/record.h: --record, F6), with FFmpeg's own
 # encoders (FFV1, FLAC, Matroska: tools/ffmpeg-min.sh builds them in); without FFmpeg, it says so.
@@ -807,6 +808,7 @@ if(Qt6_FOUND AND TARGET hiraku_hidout)
     launcher/powerplan.cpp
     launcher/cover.cpp
     launcher/menufont.cpp
+    launcher/scriptfont.cpp
     launcher/capturedialog.cpp
     launcher/language.cpp
     launcher/controlsdialog.cpp

@@ -49,7 +49,7 @@ std::string utf8_first(const std::string &text, size_t count) {
     return text.substr(0, i);
 }
 
-bool Font::parse(const uint8_t *d, size_t n, std::string &error) {
+bool Font::parse(const uint8_t *d, size_t n, std::string &error, int least) {
     loaded_ = false;
     for (Size &s : sizes_) s = Size{};
     ink_.clear();
@@ -75,7 +75,8 @@ bool Font::parse(const uint8_t *d, size_t n, std::string &error) {
     if (n < 8 || memcmp(d, "HKMF1\0\0\0", 8) != 0) return bad("not a menu font (its first bytes aren't HKMF1)");
     at = 8;
     uint32_t count = 0;
-    if (!u32(count) || count < 3 || count > (uint32_t)kSizes) return bad("not three or four sizes");
+    if (!u32(count) || count < (uint32_t)(least < 1 ? 1 : least) || count > (uint32_t)kSizes)
+        return bad(least >= 3 ? "not three or four sizes" : "not one to four sizes");
     struct Raw {
         int size;
         uint32_t c;
@@ -106,7 +107,7 @@ bool Font::parse(const uint8_t *d, size_t n, std::string &error) {
     return true;
 }
 
-bool Font::load(const std::string &path, std::string &error) {
+bool Font::load(const std::string &path, std::string &error, int least) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         error = "cannot read " + path;
@@ -115,10 +116,20 @@ bool Font::load(const std::string &path, std::string &error) {
     std::stringstream ss;
     ss << in.rdbuf();
     const std::string all = ss.str();
-    if (!parse((const uint8_t *)all.data(), all.size(), error)) {
+    if (!parse((const uint8_t *)all.data(), all.size(), error, least)) {
         error = path + ": " + error;
         return false;
     }
+    return true;
+}
+
+bool Font::ink(int size, uint32_t c, Ink &out) const {
+    if (size < 0 || size >= count_) return false;
+    const auto &g = sizes_[size].glyphs;
+    const auto it = g.find(c);
+    if (it == g.end()) return false;
+    const Glyph &x = it->second;
+    out = {x.advance, x.left, x.top, x.w, x.h, x.w && x.h ? &ink_[x.at] : nullptr};
     return true;
 }
 

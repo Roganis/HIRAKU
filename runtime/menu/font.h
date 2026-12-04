@@ -29,8 +29,9 @@ std::string utf8_first(const std::string &text, size_t n);
 class Font {
 public:
     static constexpr int kSizes = 4;   // (at most: a file has 3 or 4)
-    bool parse(const uint8_t *data, size_t n, std::string &error);
-    bool load(const std::string &path, std::string &error);
+    // (least: the sizes a file must have: the menu's and the boxes' 3; a mod script's font file has 1)
+    bool parse(const uint8_t *data, size_t n, std::string &error, int least = 3);
+    bool load(const std::string &path, std::string &error, int least = 3);
     bool loaded() const { return loaded_; }
     int line(int size) const { return has(size) ? sizes_[size].line : 0; }
     bool has(int size) const { return loaded_ && size >= 0 && size < count_; }
@@ -39,6 +40,15 @@ public:
     // line's top at y, in rgb at alpha (0..255)
     void draw(uint32_t *px, int w, int h, int x0, int y0, int x1, int y1, int x, int y, int size, const std::string &text, uint32_t rgb,
               int alpha) const;
+
+    // A character's own glyph in a size (no stand-in for one the font lacks): its pen's advance, its
+    // ink's place from the pen and the line's top, and its ink (w x h bytes, rows from the top)
+    struct Ink {
+        int advance = 0, left = 0, top = 0, w = 0, h = 0;
+        const uint8_t *px = nullptr;
+    };
+    bool ink(int size, uint32_t c, Ink &out) const;
+    size_t glyphs(int size) const { return has(size) ? sizes_[size].glyphs.size() : 0; }
 
 private:
     struct Glyph {

@@ -118,8 +118,50 @@ struct Setting {
     int64_t min = 0, max = 0, dflt = 0, step = 1;
     std::vector<std::string> choices;   // names for the values 0..n-1 (min and max then implied)
     std::string where;                  // its table's place, for messages
-    bool tick() const { return choices.empty() && min == 0 && max == 1; }   // a plain on/off
+    // kind = "text": a line of text the player types (a channel's name...), not a number: its
+    // default, its most characters (max_length, 1-256, default 64) and, where the mod says so, the
+    // only characters it may hold (chars = "a-z0-9_": ASCII ranges and single characters)
+    bool text = false;
+    std::string text_dflt, chars;
+    int64_t max_length = 0;
+    bool tick() const { return !text && choices.empty() && min == 0 && max == 1; }   // a plain on/off
 };
+
+// A text setting's value as typed, made as kept: the spaces around it dropped; false, with why, when
+// it holds a control character, more than max_length characters (UTF-8), or one chars doesn't allow
+inline bool text_value(const Setting &s, std::string &v, std::string &why) {
+    v.erase(0, v.find_first_not_of(" \t"));
+    v.erase(v.find_last_not_of(" \t") + 1);
+    int64_t n = 0;
+    for (size_t i = 0; i < v.size(); i++) {
+        const unsigned char c = (unsigned char)v[i];
+        if (c < 0x20 || c == 0x7f) {
+            why = "'" + s.name + "' has a control character";
+            return false;
+        }
+        if ((c & 0xc0) != 0x80) n++;   // (a character's first byte)
+        if (!s.chars.empty()) {
+            bool ok = false;
+            for (size_t k = 0; k < s.chars.size() && !ok; k++) {
+                if (k + 2 < s.chars.size() && s.chars[k + 1] == '-') {
+                    ok = c >= (unsigned char)s.chars[k] && c <= (unsigned char)s.chars[k + 2];
+                    k += 2;
+                } else {
+                    ok = c == (unsigned char)s.chars[k];
+                }
+            }
+            if (!ok) {
+                why = "'" + s.name + "' takes only the characters " + s.chars + " (not '" + std::string(1, (char)c) + "')";
+                return false;
+            }
+        }
+    }
+    if (n > s.max_length) {
+        why = "'" + s.name + "' is " + std::to_string(s.max_length) + " characters at most";
+        return false;
+    }
+    return true;
+}
 struct Action {
     std::string name, label, binding, setting, what;   // what: "up", "down", "toggle" or "hold" ("call" with call)
     std::string call;                                  // the PC games: a game script's function, called (no setting)
@@ -191,9 +233,27 @@ inline std::string shown(const Setting &s, int64_t v) {
 inline Setting setting(const Table &t, const std::string &where) {
     using namespace detail;
     auto fail = [&](const std::string &why) { throw std::runtime_error(where + ": " + why); };
-    known(t, where, {"name", "label", "min", "max", "default", "step", "choices"});
     Setting s;
     s.where = where;
+    if (const std::string kind = str(t, where, "kind", false); kind == "text") {   // a line of text
+        known(t, where, {"name", "label", "kind", "default", "max_length", "chars"});
+        s.text = true;
+        s.name = ident(t, where, "name");
+        s.label = str(t, where, "label", false);
+        if (s.label.empty()) s.label = s.name;
+        s.max_length = t.values.count("max_length") ? inum(t, where, "max_length") : 64;
+        if (s.max_length < 1 || s.max_length > 256) fail("'max_length' is 1 to 256 (characters)");
+        s.chars = str(t, where, "chars", false);
+        for (unsigned char c : s.chars)
+            if (c < 0x21 || c > 0x7e) fail("'chars' is ASCII letters, digits and signs, a-z for a range (\"a-z0-9_\")");
+        if (t.values.count("chars") && s.chars.empty()) fail("'chars' is ASCII letters, digits and signs, a-z for a range (\"a-z0-9_\")");
+        s.text_dflt = str(t, where, "default", false);
+        if (std::string why; !text_value(s, s.text_dflt, why)) fail("'default': " + why);
+        return s;
+    } else if (!kind.empty() && kind != "number") {
+        fail("'kind' is \"text\" (a line the player types) or \"number\" (the default)");
+    }
+    known(t, where, {"name", "label", "min", "max", "default", "step", "choices", "kind"});
     s.name = ident(t, where, "name");
     s.label = str(t, where, "label", false);
     if (s.label.empty()) s.label = s.name;
@@ -269,6 +329,10 @@ inline bool condition(const std::vector<Setting> &settings, const std::string &t
     for (size_t i = 0; i < settings.size(); i++) {
         if (settings[i].name != name) continue;
         const Setting &s = settings[i];
+        if (s.text) {
+            why = "'when': " + name + " is a text setting (a 'when' names a number's or a choice's)";
+            return false;
+        }
         if (!value_of(s, v, value) || value < s.min || value > s.max) {
             std::string can;
             if (!s.choices.empty())
@@ -285,17 +349,71 @@ inline bool condition(const std::vector<Setting> &settings, const std::string &t
     return false;
 }
 
+// ---- [[messages]]: a message source HIRAKU reads for the mod (host/messages.h) -----------------
+// The sources this HIRAKU has (the loader's and the launcher's one list)
+inline bool known_source(const std::string &s) { return s == "twitch" || s == "local"; }
+struct Messages {
+    std::string source;    // "twitch", or "local" (other programs on this PC, over HTTP on 127.0.0.1)
+    std::string channel;   // twitch: a channel's name as written, or "" with setting
+    std::string setting;   // ... channel = "setting:NAME": a text setting's value
+    int64_t port = 0;           // local: the port it listens on, or 0 with port_setting
+    std::string port_setting;   // ... port = "setting:NAME": a number setting's value
+    std::string token_setting;  // ... token = "setting:NAME": a text setting; set, a request without it is refused
+    std::string when;           // (optional) "SETTING=VALUE": read only while that holds at start
+    std::string where;
+};
+inline Messages messages(const Table &t, const std::string &where) {
+    using namespace detail;
+    auto fail = [&](const std::string &why) { throw std::runtime_error(where + ": " + why); };
+    Messages m;
+    m.where = where;
+    m.source = str(t, where, "source", true);
+    if (!known_source(m.source)) fail("no message source \"" + m.source + "\" in this HIRAKU (it has \"twitch\" and \"local\")");
+    m.when = str(t, where, "when", false);
+    if (m.source == "twitch") {
+        known(t, where, {"source", "channel", "when"});
+        const std::string c = str(t, where, "channel", true);
+        if (c.rfind("setting:", 0) == 0) m.setting = c.substr(8);
+        else m.channel = c;
+        if (c.rfind("setting:", 0) == 0 && m.setting.empty()) fail("'channel' is a name, or \"setting:NAME\" (a text setting's)");
+        return m;
+    }
+    known(t, where, {"source", "port", "token", "when"});
+    if (!t.values.count("port")) fail("'port' is missing (a number from 1024 to 65535, or \"setting:NAME\")");
+    if (t.is_string.at("port")) {
+        const std::string p = t.values.at("port");
+        if (p.rfind("setting:", 0) != 0 || p.size() == 8) fail("'port' is a number, or \"setting:NAME\" (a number setting's)");
+        m.port_setting = p.substr(8);
+    } else {
+        m.port = inum(t, where, "port");
+        if (m.port < 1024 || m.port > 65535) fail("'port' is from 1024 to 65535");
+    }
+    if (const std::string tk = str(t, where, "token", false); !tk.empty()) {
+        if (tk.rfind("setting:", 0) != 0 || tk.size() == 8) fail("'token' is \"setting:NAME\" (a text setting's: the player's own)");
+        m.token_setting = tk.substr(8);
+    }
+    return m;
+}
+
 // The mod's settings and actions from its mod.toml's text (the launcher's; the loader reads the
-// same tables with the same functions as it goes)
+// same tables with the same functions as it goes), its message sources, and its `game`
 struct Defs {
     std::vector<Setting> settings;
     std::vector<Action> actions;
+    std::vector<Messages> messages;
+    std::string game;                 // "*": a mod for every game
+    std::vector<std::string> needs;   // its requires
 };
 inline Defs read(const std::string &text, const std::string &file) {
     Defs d;
     for (const Table &t : parse(text, file)) {
         const std::string where = file + (t.line ? ":" + std::to_string(t.line) : std::string());
-        if (t.kind == "setting") {
+        if (t.kind.empty()) {
+            if (auto it = t.values.find("game"); it != t.values.end()) d.game = it->second;
+            if (t.values.count("requires")) d.needs = list(t, "requires", where, "[\"script\", \"draw\"]");
+        } else if (t.kind == "messages") {
+            d.messages.push_back(messages(t, where));
+        } else if (t.kind == "setting") {
             Setting s = setting(t, where);
             for (const Setting &o : d.settings)
                 if (o.name == s.name) throw std::runtime_error(where + ": a second setting '" + s.name + "'");
@@ -310,9 +428,32 @@ inline Defs read(const std::string &text, const std::string &file) {
             continue;
         }
         bool found = false;
-        for (const Setting &s : d.settings) found |= s.name == a.setting;
+        for (const Setting &s : d.settings) {
+            if (s.name != a.setting) continue;
+            found = true;
+            if (s.text) throw std::runtime_error(a.where + ": '" + a.setting + "' is a text setting: an action moves a number's or a choice's");
+        }
         if (!found) throw std::runtime_error(a.where + ": no [[setting]] '" + a.setting + "' in this mod");
         if (a.label.empty()) a.label = a.name;
+    }
+    for (const Messages &m : d.messages) {
+        auto need = [&](const std::string &name, bool text, const char *key) {
+            if (name.empty()) return;
+            bool found = false;
+            for (const Setting &s : d.settings) found |= s.name == name && s.text == text;
+            if (!found)
+                throw std::runtime_error(m.where + ": '" + key + "': no " + (text ? "text " : "number ") + "[[setting]] '" + name + "' in this mod" +
+                                         (text ? " (kind = \"text\")" : ""));
+        };
+        need(m.setting, true, "channel");
+        need(m.token_setting, true, "token");
+        need(m.port_setting, false, "port");
+        if (!m.when.empty()) {
+            size_t which;
+            int64_t value;
+            std::string why;
+            if (!condition(d.settings, m.when, which, value, why)) throw std::runtime_error(m.where + ": " + why);
+        }
     }
     return d;
 }

@@ -1,0 +1,2041 @@
+name = "IIDX-style 1P side"
+version = "0.1"
+game = "bm3core"
+description = "Player 1's turntable lane on the left of the keys, as beatmania IIDX's 1P side: 1P's field drawn as 2P's seen in a mirror, the keys still 1 to 5 from the left. In DOUBLE the left field's turntable is on the left and the right field's on the right, as IIDX's DOUBLE. Display only. For the program HIKARU.EXE of GCA05-JC."
+
+# 1P's field becomes 2P's seen in a mirror: every place of 1P's lanes, notes, hit flashes, keyboard
+# pictures and the panel under the field is 2P's mirrored (x -> 639 - x - width + 1), the keys still
+# 1 to 5 from the left (1P's key k takes 2P's key 6-k's place). The panel, the field's backdrop and
+# the lanes have a left and a right (painted slots, separator lines): 1P's are drawn mirrored. The
+# places are the program's data (tables, the pictures' parts, small-data copies made at start). The
+# mirrored drawing needs a little code: helpers in memory the program leaves unused (0x80002400 on),
+# called from the lanes' function of each interface and from the backdrop function, which then run
+# interpreted (once a frame each). The interfaces changed are the sections below: the INTERFACE
+# option's looks, the practice's and DOUBLE's. DOUBLE draws two fields side by side, in the middle
+# (its own interface) or at the screen's sides (with an INTERFACE look): the left one is drawn as
+# the right one seen in a mirror, so the turntables are on the outside, as IIDX's DOUBLE; the pair
+# being centred on the screen, it is the same rule. BATTLE plays on the normal interfaces, so it gets
+# the 1P side as single play does. Other centred fields (one field in the middle, turntable already
+# on the left) are as they were.
+
+# ==== the notes (one table for interfaces 0-5) ====
+
+[[patch]]                      # notes' x (keys 1-5, turntable, pedal (none here), turntable, measure line) (small-data copy)  ([19, 0, 31, 0, 44, 0, 57, 0, 69, 0, 94, 0, 0, 0, 0, 0] -> [58, 0, 70, 0, 83, 0, 96, 0, 108, 0, 19, 0, 0, 0, 0, 0])
+address = 0x80103dd0
+original = "00130000001f0000002c00000039000000450000005e00000000000000000000"
+replace = "003a0000004600000053000000600000006c0000001300000000000000000000"
+
+# ==== interface 0 (its functions from 800407c8; pictures of bank 0x8) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004b0c0
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004b0d8
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # keyboard picture, key 1: x  (0 -> 39)
+address = 0x8004aed4
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 2: x  (0 -> 39)
+address = 0x8004aee0
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 3: x  (0 -> 39)
+address = 0x8004aeec
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 4: x  (0 -> 39)
+address = 0x8004aef8
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 5: x  (0 -> 39)
+address = 0x8004af04
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, turntable: x  (0 -> -75)
+address = 0x8004af10
+original = "00000000"
+replace = "ffffffb5"
+
+[[patch]]                      # hit flash, key 1: x  (0 -> 39)
+address = 0x8004af7c
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # hit flash, key 2: x  (0 -> 39)
+address = 0x8004af88
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # hit flash, key 3: x  (0 -> 43)
+address = 0x8004af94
+original = "00000000"
+replace = "0000002b"
+
+[[patch]]                      # hit flash, key 4: x  (0 -> 39)
+address = 0x8004afa0
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # hit flash, key 5: x  (0 -> 39)
+address = 0x8004afac
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # hit flash, turntable: x  (0 -> -79)
+address = 0x8004afb8
+original = "00000000"
+replace = "ffffffb1"
+
+[[patch]]                      # the pedal's mark over key 1: x  (23 -> 62)
+address = 0x8004b048
+original = "0017"
+replace = "003e"
+
+[[patch]]                      # the pedal's mark over key 2: x  (33 -> 72)
+address = 0x8004b04c
+original = "0021"
+replace = "0048"
+
+[[patch]]                      # the pedal's mark over key 3: x  (46 -> 85)
+address = 0x8004b050
+original = "002e"
+replace = "0055"
+
+[[patch]]                      # the pedal's mark over key 4: x  (59 -> 98)
+address = 0x8004b054
+original = "003b"
+replace = "0062"
+
+[[patch]]                      # the pedal's mark over key 5: x  (69 -> 108)
+address = 0x8004b058
+original = "0045"
+replace = "006c"
+
+[[patch]]                      # part 0 (128x8 at 12,2): at 2P's (x 500) mirrored, drawn mirrored  ([74, 12, 2, 64] -> [74, 12, 2, -64])
+address = 0x800123e8
+original = "004a000c00020040"
+replace = "004a000c0002ffc0"
+
+[[patch]]                      # part 64 (18x28 at 24,417): x, 2P's (513) mirrored  (24 -> 109)
+address = 0x800128ea
+original = "0018"
+replace = "006d"
+
+[[patch]]                      # part 65 (18x28 at 47,417): x, 2P's (536) mirrored  (47 -> 86)
+address = 0x800128fe
+original = "002f"
+replace = "0056"
+
+[[patch]]                      # part 66 (18x28 at 70,417): x, 2P's (559) mirrored  (70 -> 63)
+address = 0x80012912
+original = "0046"
+replace = "003f"
+
+[[patch]]                      # part 67 (18x28 at 34,392): x, 2P's (523) mirrored  (34 -> 99)
+address = 0x80012926
+original = "0022"
+replace = "0063"
+
+[[patch]]                      # part 68 (18x28 at 60,392): x, 2P's (549) mirrored  (60 -> 73)
+address = 0x8001293a
+original = "003c"
+replace = "0049"
+
+[[patch]]                      # part 69 (36x52 at 96,392): x, 2P's (585) mirrored  (96 -> 19)
+address = 0x8001294e
+original = "0060"
+replace = "0013"
+
+[[patch]]                      # part 77 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([41, 0, 331, 64] -> [41, 0, 331, -64])
+address = 0x800129ec
+original = "00290000014b0040"
+replace = "00290000014bffc0"
+
+[[patch]]                      # part 82 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([41, 0, 331, 64] -> [41, 0, 331, -64])
+address = 0x80012a50
+original = "00290000014b0040"
+replace = "00290000014bffc0"
+
+[[patch]]                      # part 87 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([42, 0, 331, 64] -> [42, 0, 331, -64])
+address = 0x80012ab4
+original = "002a0000014b0040"
+replace = "002a0000014bffc0"
+
+[[patch]]                      # part 92 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([41, 0, 331, 64] -> [41, 0, 331, -64])
+address = 0x80012b18
+original = "00290000014b0040"
+replace = "00290000014bffc0"
+
+[[patch]]                      # part 97 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([42, 0, 331, 64] -> [42, 0, 331, -64])
+address = 0x80012b7c
+original = "002a0000014b0040"
+replace = "002a0000014bffc0"
+
+[[patch]]                      # part 102 (130x84 at 0,331): at 2P's (x 510) mirrored, drawn mirrored  ([43, 0, 331, 64] -> [43, 0, 331, -64])
+address = 0x80012be0
+original = "002b0000014b0040"
+replace = "002b0000014bffc0"
+
+[[patch]]                      # "INSERT COIN" under 1P's field: x (small-data copy)  (9 -> 10)
+address = 0x80103e98
+original = "0009"
+replace = "000a"
+
+# ==== interface 1 (its functions from 80041918; pictures of bank 0xe) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004b380
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004b398
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # keyboard picture, key 1: x  (0 -> 39)
+address = 0x8004b194
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 2: x  (0 -> 42)
+address = 0x8004b1a0
+original = "00000000"
+replace = "0000002a"
+
+[[patch]]                      # keyboard picture, key 3: x  (0 -> 39)
+address = 0x8004b1ac
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, key 4: x  (0 -> 42)
+address = 0x8004b1b8
+original = "00000000"
+replace = "0000002a"
+
+[[patch]]                      # keyboard picture, key 5: x  (0 -> 39)
+address = 0x8004b1c4
+original = "00000000"
+replace = "00000027"
+
+[[patch]]                      # keyboard picture, turntable: x  (0 -> -75)
+address = 0x8004b1d0
+original = "00000000"
+replace = "ffffffb5"
+
+[[patch]]                      # hit flash, key 1: x  (0 -> 28)
+address = 0x8004b23c
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, key 2: x  (0 -> 29)
+address = 0x8004b248
+original = "00000000"
+replace = "0000001d"
+
+[[patch]]                      # hit flash, key 3: x  (0 -> 29)
+address = 0x8004b254
+original = "00000000"
+replace = "0000001d"
+
+[[patch]]                      # hit flash, key 4: x  (0 -> 28)
+address = 0x8004b260
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, key 5: x  (0 -> 28)
+address = 0x8004b26c
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, turntable: x  (0 -> -85)
+address = 0x8004b278
+original = "00000000"
+replace = "ffffffab"
+
+[[patch]]                      # the pedal's mark over key 1: x  (19 -> 62)
+address = 0x8004b308
+original = "0013"
+replace = "003e"
+
+[[patch]]                      # the pedal's mark over key 2: x  (30 -> 76)
+address = 0x8004b30c
+original = "001e"
+replace = "004c"
+
+[[patch]]                      # the pedal's mark over key 3: x  (44 -> 87)
+address = 0x8004b310
+original = "002c"
+replace = "0057"
+
+[[patch]]                      # the pedal's mark over key 4: x  (55 -> 101)
+address = 0x8004b314
+original = "0037"
+replace = "0065"
+
+[[patch]]                      # the pedal's mark over key 5: x  (69 -> 112)
+address = 0x8004b318
+original = "0045"
+replace = "0070"
+
+[[patch]]                      # part 0 (124x8 at 14,2): at 2P's (x 503) mirrored, drawn mirrored  ([95, 14, 2, 64] -> [95, 13, 2, -64])
+address = 0x80019da0
+original = "005f000e00020040"
+replace = "005f000d0002ffc0"
+
+[[patch]]                      # part 64 (16x26 at 23,419): x, 2P's (512) mirrored  (23 -> 112)
+address = 0x8001a2a2
+original = "0017"
+replace = "0070"
+
+[[patch]]                      # part 65 (16x26 at 48,419): x, 2P's (537) mirrored  (48 -> 87)
+address = 0x8001a2b6
+original = "0030"
+replace = "0057"
+
+[[patch]]                      # part 66 (16x26 at 73,419): x, 2P's (562) mirrored  (73 -> 62)
+address = 0x8001a2ca
+original = "0049"
+replace = "003e"
+
+[[patch]]                      # part 67 (16x26 at 34,392): x, 2P's (523) mirrored  (34 -> 101)
+address = 0x8001a2de
+original = "0022"
+replace = "0065"
+
+[[patch]]                      # part 68 (16x26 at 59,392): x, 2P's (548) mirrored  (59 -> 76)
+address = 0x8001a2f2
+original = "003b"
+replace = "004c"
+
+[[patch]]                      # part 78 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([69, 14, 387, 64] -> [69, 13, 387, -64])
+address = 0x8001a3b8
+original = "0045000e01830040"
+replace = "0045000d0183ffc0"
+
+[[patch]]                      # part 84 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([70, 14, 387, 64] -> [70, 13, 387, -64])
+address = 0x8001a430
+original = "0046000e01830040"
+replace = "0046000d0183ffc0"
+
+[[patch]]                      # part 90 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([71, 14, 387, 64] -> [71, 13, 387, -64])
+address = 0x8001a4a8
+original = "0047000e01830040"
+replace = "0047000d0183ffc0"
+
+[[patch]]                      # part 96 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([72, 14, 387, 64] -> [72, 13, 387, -64])
+address = 0x8001a520
+original = "0048000e01830040"
+replace = "0048000d0183ffc0"
+
+[[patch]]                      # part 102 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([73, 14, 387, 64] -> [73, 13, 387, -64])
+address = 0x8001a598
+original = "0049000e01830040"
+replace = "0049000d0183ffc0"
+
+[[patch]]                      # part 108 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([74, 14, 387, 64] -> [74, 13, 387, -64])
+address = 0x8001a610
+original = "004a000e01830040"
+replace = "004a000d0183ffc0"
+
+[[patch]]                      # part 114 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([70, 14, 387, 64] -> [70, 13, 387, -64])
+address = 0x8001a688
+original = "0046000e01830040"
+replace = "0046000d0183ffc0"
+
+[[patch]]                      # part 120 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([71, 14, 387, 64] -> [71, 13, 387, -64])
+address = 0x8001a700
+original = "0047000e01830040"
+replace = "0047000d0183ffc0"
+
+[[patch]]                      # part 126 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([72, 14, 387, 64] -> [72, 13, 387, -64])
+address = 0x8001a778
+original = "0048000e01830040"
+replace = "0048000d0183ffc0"
+
+[[patch]]                      # part 132 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([73, 14, 387, 64] -> [73, 13, 387, -64])
+address = 0x8001a7f0
+original = "0049000e01830040"
+replace = "0049000d0183ffc0"
+
+[[patch]]                      # part 138 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([74, 14, 387, 64] -> [74, 13, 387, -64])
+address = 0x8001a868
+original = "004a000e01830040"
+replace = "004a000d0183ffc0"
+
+[[patch]]                      # part 144 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([70, 14, 387, 64] -> [70, 13, 387, -64])
+address = 0x8001a8e0
+original = "0046000e01830040"
+replace = "0046000d0183ffc0"
+
+[[patch]]                      # part 150 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([71, 14, 387, 64] -> [71, 13, 387, -64])
+address = 0x8001a958
+original = "0047000e01830040"
+replace = "0047000d0183ffc0"
+
+[[patch]]                      # part 156 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([72, 14, 387, 64] -> [72, 13, 387, -64])
+address = 0x8001a9d0
+original = "0048000e01830040"
+replace = "0048000d0183ffc0"
+
+[[patch]]                      # part 162 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([73, 14, 387, 64] -> [73, 13, 387, -64])
+address = 0x8001aa48
+original = "0049000e01830040"
+replace = "0049000d0183ffc0"
+
+[[patch]]                      # part 168 (124x62 at 14,387): at 2P's (x 503) mirrored, drawn mirrored  ([74, 14, 387, 64] -> [74, 13, 387, -64])
+address = 0x8001aac0
+original = "004a000e01830040"
+replace = "004a000d0183ffc0"
+
+[[patch]]                      # score digits under 1P's field: x (small-data copy)  (31 -> 32)
+address = 0x80103ea8
+original = "001f"
+replace = "0020"
+
+# ==== interface 2 (its functions from 80042a18; pictures of bank 0x7) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004b634
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004b64c
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # keyboard picture, key 1: x  (0 -> 37)
+address = 0x8004b448
+original = "00000000"
+replace = "00000025"
+
+[[patch]]                      # keyboard picture, key 2: x  (0 -> 37)
+address = 0x8004b454
+original = "00000000"
+replace = "00000025"
+
+[[patch]]                      # keyboard picture, key 3: x  (0 -> 37)
+address = 0x8004b460
+original = "00000000"
+replace = "00000025"
+
+[[patch]]                      # keyboard picture, key 4: x  (0 -> 37)
+address = 0x8004b46c
+original = "00000000"
+replace = "00000025"
+
+[[patch]]                      # keyboard picture, key 5: x  (0 -> 37)
+address = 0x8004b478
+original = "00000000"
+replace = "00000025"
+
+[[patch]]                      # keyboard picture, turntable: x  (0 -> -75)
+address = 0x8004b484
+original = "00000000"
+replace = "ffffffb5"
+
+[[patch]]                      # hit flash, key 1: x  (0 -> 28)
+address = 0x8004b4f0
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, key 2: x  (0 -> 29)
+address = 0x8004b4fc
+original = "00000000"
+replace = "0000001d"
+
+[[patch]]                      # hit flash, key 3: x  (0 -> 29)
+address = 0x8004b508
+original = "00000000"
+replace = "0000001d"
+
+[[patch]]                      # hit flash, key 4: x  (0 -> 28)
+address = 0x8004b514
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, key 5: x  (0 -> 28)
+address = 0x8004b520
+original = "00000000"
+replace = "0000001c"
+
+[[patch]]                      # hit flash, turntable: x  (0 -> -85)
+address = 0x8004b52c
+original = "00000000"
+replace = "ffffffab"
+
+[[patch]]                      # the pedal's mark over key 1: x  (22 -> 59)
+address = 0x8004b5bc
+original = "0016"
+replace = "003b"
+
+[[patch]]                      # the pedal's mark over key 2: x  (31 -> 74)
+address = 0x8004b5c0
+original = "001f"
+replace = "004a"
+
+[[patch]]                      # the pedal's mark over key 3: x  (47 -> 84)
+address = 0x8004b5c4
+original = "002f"
+replace = "0054"
+
+[[patch]]                      # the pedal's mark over key 4: x  (57 -> 100)
+address = 0x8004b5c8
+original = "0039"
+replace = "0064"
+
+[[patch]]                      # the pedal's mark over key 5: x  (72 -> 109)
+address = 0x8004b5cc
+original = "0048"
+replace = "006d"
+
+[[patch]]                      # part 0 (124x8 at 14,2): at 2P's (x 503) mirrored, drawn mirrored  ([108, 14, 2, 64] -> [108, 13, 2, -64])
+address = 0x80010554
+original = "006c000e00020040"
+replace = "006c000d0002ffc0"
+
+[[patch]]                      # part 163 (36x54 at 95,393): x, 2P's (584) mirrored  (95 -> 20)
+address = 0x80011212
+original = "005f"
+replace = "0014"
+
+[[patch]]                      # score digits under 1P's field: x (small-data copy)  (28 -> 23)
+address = 0x80103ef8
+original = "001c"
+replace = "0017"
+
+# ==== interface 3 (its functions from 8004421c; pictures of bank 0xb) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004baf8
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004bb30
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (73 -> 30)
+address = 0x8004bb38
+original = "00000049"
+replace = "0000001e"
+
+[[patch]]                      # keyboard picture, key 1: x  (11 -> 72)
+address = 0x8004b834
+original = "0000000b"
+replace = "00000048"
+
+[[patch]]                      # keyboard picture, key 2: x  (22 -> 82)
+address = 0x8004b840
+original = "00000016"
+replace = "00000052"
+
+[[patch]]                      # keyboard picture, key 3: x  (32 -> 93)
+address = 0x8004b84c
+original = "00000020"
+replace = "0000005d"
+
+[[patch]]                      # keyboard picture, key 4: x  (43 -> 103)
+address = 0x8004b858
+original = "0000002b"
+replace = "00000067"
+
+[[patch]]                      # keyboard picture, key 5: x  (53 -> 114)
+address = 0x8004b864
+original = "00000035"
+replace = "00000072"
+
+[[patch]]                      # keyboard picture, turntable: x  (77 -> 36)
+address = 0x8004b870
+original = "0000004d"
+replace = "00000024"
+
+[[patch]]                      # hit flash, key 1: x  (0 -> 59)
+address = 0x8004b984
+original = "00000000"
+replace = "0000003b"
+
+[[patch]]                      # hit flash, key 2: x  (8 -> 69)
+address = 0x8004b990
+original = "00000008"
+replace = "00000045"
+
+[[patch]]                      # hit flash, key 3: x  (18 -> 79)
+address = 0x8004b99c
+original = "00000012"
+replace = "0000004f"
+
+[[patch]]                      # hit flash, key 4: x  (28 -> 89)
+address = 0x8004b9a8
+original = "0000001c"
+replace = "00000059"
+
+[[patch]]                      # hit flash, key 5: x  (38 -> 97)
+address = 0x8004b9b4
+original = "00000026"
+replace = "00000061"
+
+[[patch]]                      # hit flash, turntable: x  (69 -> 28)
+address = 0x8004b9c0
+original = "00000045"
+replace = "0000001c"
+
+[[patch]]                      # the pedal's mark over key 1: x  (21 -> 60)
+address = 0x8004ba50
+original = "0015"
+replace = "003c"
+
+[[patch]]                      # the pedal's mark over key 2: x  (32 -> 74)
+address = 0x8004ba54
+original = "0020"
+replace = "004a"
+
+[[patch]]                      # the pedal's mark over key 3: x  (46 -> 85)
+address = 0x8004ba58
+original = "002e"
+replace = "0055"
+
+[[patch]]                      # the pedal's mark over key 4: x  (57 -> 99)
+address = 0x8004ba5c
+original = "0039"
+replace = "0063"
+
+[[patch]]                      # the pedal's mark over key 5: x  (71 -> 110)
+address = 0x8004ba60
+original = "0047"
+replace = "006e"
+
+[[patch]]                      # keyboard picture, key 1: x  (23 -> 62)
+address = 0x8004b78c
+original = "00000017"
+replace = "0000003e"
+
+[[patch]]                      # keyboard picture, key 2: x  (34 -> 76)
+address = 0x8004b798
+original = "00000022"
+replace = "0000004c"
+
+[[patch]]                      # keyboard picture, key 3: x  (48 -> 87)
+address = 0x8004b7a4
+original = "00000030"
+replace = "00000057"
+
+[[patch]]                      # keyboard picture, key 4: x  (59 -> 101)
+address = 0x8004b7b0
+original = "0000003b"
+replace = "00000065"
+
+[[patch]]                      # keyboard picture, key 5: x  (73 -> 112)
+address = 0x8004b7bc
+original = "00000049"
+replace = "00000070"
+
+[[patch]]                      # keyboard picture, turntable: x  (99 -> 24)
+address = 0x8004b7c8
+original = "00000063"
+replace = "00000018"
+
+[[patch]]                      # hit flash, key 1: x  (9 -> 50)
+address = 0x8004b8dc
+original = "00000009"
+replace = "00000032"
+
+[[patch]]                      # hit flash, key 2: x  (21 -> 62)
+address = 0x8004b8e8
+original = "00000015"
+replace = "0000003e"
+
+[[patch]]                      # hit flash, key 3: x  (33 -> 74)
+address = 0x8004b8f4
+original = "00000021"
+replace = "0000004a"
+
+[[patch]]                      # hit flash, key 4: x  (45 -> 86)
+address = 0x8004b900
+original = "0000002d"
+replace = "00000056"
+
+[[patch]]                      # hit flash, key 5: x  (57 -> 98)
+address = 0x8004b90c
+original = "00000039"
+replace = "00000062"
+
+[[patch]]                      # hit flash, turntable: x  (91 -> 16)
+address = 0x8004b918
+original = "0000005b"
+replace = "00000010"
+
+[[patch]]                      # part 0 (124x8 at 14,2): at 2P's (x 503) mirrored, drawn mirrored  ([143, 14, 2, 64] -> [143, 13, 2, -64])
+address = 0x80016390
+original = "008f000e00020040"
+replace = "008f000d0002ffc0"
+
+[[patch]]                      # part 2 (134x8 at 4,2): at 2P's (x 503) mirrored, drawn mirrored  ([62, 4, 2, 64] -> [62, 3, 2, -64])
+address = 0x800163b8
+original = "003e000400020040"
+replace = "003e00030002ffc0"
+
+[[patch]]                      # part 75 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x8001696e
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 76 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016982
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 77 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016996
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 78 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x800169aa
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 79 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x800169be
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 80 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x800169d2
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 81 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x800169e6
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 82 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x800169fa
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 83 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a0e
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 84 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a22
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 85 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a36
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 86 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a4a
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 87 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a5e
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 88 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a72
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 89 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a86
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 90 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016a9a
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 91 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016aae
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 92 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016ac2
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 93 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016ad6
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 94 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016aea
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 95 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016afe
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 96 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b12
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 97 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b26
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 98 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b3a
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 99 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b4e
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 100 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b62
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 101 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b76
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 102 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b8a
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 103 (16x16 at 104,435): x, 2P's (593) mirrored  (104 -> 31)
+address = 0x80016b9e
+original = "0068"
+replace = "001f"
+
+[[patch]]                      # part 134 (140x124 at 0,356): 2P's picture (rect 130), mirrored  ([129, 0, 356, 64] -> [130, 0, 356, -64])
+address = 0x80016e08
+original = "0081000001640040"
+replace = "008200000164ffc0"
+
+[[patch]]                      # part 139 (140x124 at 0,356): 2P's picture (rect 133), mirrored  ([132, 0, 356, 64] -> [133, 0, 356, -64])
+address = 0x80016e6c
+original = "0084000001640040"
+replace = "008500000164ffc0"
+
+[[patch]]                      # part 144 (140x124 at 0,356): 2P's picture (rect 136), mirrored  ([135, 0, 356, 64] -> [136, 0, 356, -64])
+address = 0x80016ed0
+original = "0087000001640040"
+replace = "008800000164ffc0"
+
+[[patch]]                      # part 149 (140x124 at 0,356): 2P's picture (rect 139), mirrored  ([138, 0, 356, 64] -> [139, 0, 356, -64])
+address = 0x80016f34
+original = "008a000001640040"
+replace = "008b00000164ffc0"
+
+[[patch]]                      # part 154 (140x124 at 0,356): 2P's picture (rect 55), mirrored  ([54, 0, 356, 64] -> [55, 0, 356, -64])
+address = 0x80016f98
+original = "0036000001640040"
+replace = "003700000164ffc0"
+
+[[patch]]                      # part 159 (140x124 at 0,356): 2P's picture (rect 57), mirrored  ([56, 0, 356, 64] -> [57, 0, 356, -64])
+address = 0x80016ffc
+original = "0038000001640040"
+replace = "003900000164ffc0"
+
+[[patch]]                      # part 164 (140x124 at 0,356): 2P's picture (rect 59), mirrored  ([58, 0, 356, 64] -> [59, 0, 356, -64])
+address = 0x80017060
+original = "003a000001640040"
+replace = "003b00000164ffc0"
+
+[[patch]]                      # part 169 (140x124 at 0,356): 2P's picture (rect 61), mirrored  ([60, 0, 356, 64] -> [61, 0, 356, -64])
+address = 0x800170c4
+original = "003c000001640040"
+replace = "003d00000164ffc0"
+
+[[patch]]                      # score digits under 1P's field: x (small-data copy)  (25 -> 24)
+address = 0x80103f60
+original = "0019"
+replace = "0018"
+
+[[patch]]                      # score digits under 1P's field: x (small-data copy)  (20 -> 19)
+address = 0x80103f68
+original = "0014"
+replace = "0013"
+
+[[patch]]                      # "INSERT COIN" under 1P's field: x (small-data copy)  (25 -> 24)
+address = 0x80103f70
+original = "0019"
+replace = "0018"
+
+[[patch]]                      # "INSERT COIN" under 1P's field: x (small-data copy)  (20 -> 19)
+address = 0x80103f78
+original = "0014"
+replace = "0013"
+
+# ==== interface 4 (its functions from 80045f38; pictures of bank 0xc) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004bde8
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004be00
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # keyboard picture, key 1: x  (20 -> 59)
+address = 0x8004bbfc
+original = "00000014"
+replace = "0000003b"
+
+[[patch]]                      # keyboard picture, key 2: x  (36 -> 75)
+address = 0x8004bc08
+original = "00000024"
+replace = "0000004b"
+
+[[patch]]                      # keyboard picture, key 3: x  (45 -> 84)
+address = 0x8004bc14
+original = "0000002d"
+replace = "00000054"
+
+[[patch]]                      # keyboard picture, key 4: x  (60 -> 99)
+address = 0x8004bc20
+original = "0000003c"
+replace = "00000063"
+
+[[patch]]                      # keyboard picture, key 5: x  (70 -> 109)
+address = 0x8004bc2c
+original = "00000046"
+replace = "0000006d"
+
+[[patch]]                      # keyboard picture, turntable: x  (95 -> 20)
+address = 0x8004bc38
+original = "0000005f"
+replace = "00000014"
+
+[[patch]]                      # hit flash, key 1: x  (9 -> 50)
+address = 0x8004bca4
+original = "00000009"
+replace = "00000032"
+
+[[patch]]                      # hit flash, key 2: x  (21 -> 62)
+address = 0x8004bcb0
+original = "00000015"
+replace = "0000003e"
+
+[[patch]]                      # hit flash, key 3: x  (33 -> 74)
+address = 0x8004bcbc
+original = "00000021"
+replace = "0000004a"
+
+[[patch]]                      # hit flash, key 4: x  (45 -> 86)
+address = 0x8004bcc8
+original = "0000002d"
+replace = "00000056"
+
+[[patch]]                      # hit flash, key 5: x  (57 -> 98)
+address = 0x8004bcd4
+original = "00000039"
+replace = "00000062"
+
+[[patch]]                      # hit flash, turntable: x  (91 -> 16)
+address = 0x8004bce0
+original = "0000005b"
+replace = "00000010"
+
+[[patch]]                      # the pedal's mark over key 1: x  (21 -> 60)
+address = 0x8004bd70
+original = "0015"
+replace = "003c"
+
+[[patch]]                      # the pedal's mark over key 2: x  (34 -> 73)
+address = 0x8004bd74
+original = "0022"
+replace = "0049"
+
+[[patch]]                      # the pedal's mark over key 3: x  (46 -> 85)
+address = 0x8004bd78
+original = "002e"
+replace = "0055"
+
+[[patch]]                      # the pedal's mark over key 4: x  (58 -> 97)
+address = 0x8004bd7c
+original = "003a"
+replace = "0061"
+
+[[patch]]                      # the pedal's mark over key 5: x  (71 -> 110)
+address = 0x8004bd80
+original = "0047"
+replace = "006e"
+
+[[patch]]                      # part 0 (124x8 at 14,2): at 2P's (x 503) mirrored, drawn mirrored  ([97, 14, 2, 64] -> [97, 13, 2, -64])
+address = 0x800179d0
+original = "0061000e00020040"
+replace = "0061000d0002ffc0"
+
+[[patch]]                      # the picture c005a under 1P's field (made at the start, x 85..119 of it): x  (10 -> -64)
+address = 0x8004bbf0
+original = "000a"
+replace = "ffc0"
+
+# interface 4: the bottom of the screen is one picture of object c007e (its handle at 801040f0): its part under 2P's field drawn mirrored over 1P's by HQ at 80002644
+
+# ==== interface 5 (its functions from 800471a8; pictures of bank 0xd) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004c0bc
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004c0d4
+original = "0000005e"
+replace = "00000013"
+
+[[patch]]                      # keyboard picture, key 1: x  (19 -> 58)
+address = 0x8004bed0
+original = "00000013"
+replace = "0000003a"
+
+[[patch]]                      # keyboard picture, key 2: x  (35 -> 75)
+address = 0x8004bedc
+original = "00000023"
+replace = "0000004b"
+
+[[patch]]                      # keyboard picture, key 3: x  (44 -> 83)
+address = 0x8004bee8
+original = "0000002c"
+replace = "00000053"
+
+[[patch]]                      # keyboard picture, key 4: x  (60 -> 100)
+address = 0x8004bef4
+original = "0000003c"
+replace = "00000064"
+
+[[patch]]                      # keyboard picture, key 5: x  (69 -> 108)
+address = 0x8004bf00
+original = "00000045"
+replace = "0000006c"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 41), 2P's mirrored  (104 -> 23)
+address = 0x8001955e
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 42), 2P's mirrored  (114 -> 37)
+address = 0x80019572
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 43), 2P's mirrored  (104 -> 23)
+address = 0x80019586
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 44), 2P's mirrored  (114 -> 37)
+address = 0x8001959a
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 45), 2P's mirrored  (104 -> 23)
+address = 0x800195ae
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 46), 2P's mirrored  (114 -> 37)
+address = 0x800195c2
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 47), 2P's mirrored  (104 -> 23)
+address = 0x800195d6
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 48), 2P's mirrored  (114 -> 37)
+address = 0x800195ea
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 49), 2P's mirrored  (104 -> 23)
+address = 0x800195fe
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 50), 2P's mirrored  (114 -> 37)
+address = 0x80019612
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 51), 2P's mirrored  (104 -> 23)
+address = 0x80019626
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 52), 2P's mirrored  (114 -> 37)
+address = 0x8001963a
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 53), 2P's mirrored  (104 -> 23)
+address = 0x8001964e
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 54), 2P's mirrored  (114 -> 37)
+address = 0x80019662
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 55), 2P's mirrored  (104 -> 23)
+address = 0x80019676
+original = "0068"
+replace = "0017"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 56), 2P's mirrored  (114 -> 37)
+address = 0x8001968a
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # keyboard picture, turntable: x of its picture (part 57), 2P's mirrored  (114 -> 37)
+address = 0x8001969e
+original = "0072"
+replace = "0025"
+
+[[patch]]                      # hit flash, key 1: x  (9 -> 50)
+address = 0x8004bf78
+original = "00000009"
+replace = "00000032"
+
+[[patch]]                      # hit flash, key 2: x  (21 -> 62)
+address = 0x8004bf84
+original = "00000015"
+replace = "0000003e"
+
+[[patch]]                      # hit flash, key 3: x  (33 -> 74)
+address = 0x8004bf90
+original = "00000021"
+replace = "0000004a"
+
+[[patch]]                      # hit flash, key 4: x  (45 -> 86)
+address = 0x8004bf9c
+original = "0000002d"
+replace = "00000056"
+
+[[patch]]                      # hit flash, key 5: x  (57 -> 98)
+address = 0x8004bfa8
+original = "00000039"
+replace = "00000062"
+
+[[patch]]                      # hit flash, turntable: x  (91 -> 16)
+address = 0x8004bfb4
+original = "0000005b"
+replace = "00000010"
+
+[[patch]]                      # the pedal's mark over key 1: x  (22 -> 59)
+address = 0x8004c044
+original = "0016"
+replace = "003b"
+
+[[patch]]                      # the pedal's mark over key 2: x  (33 -> 73)
+address = 0x8004c048
+original = "0021"
+replace = "0049"
+
+[[patch]]                      # the pedal's mark over key 3: x  (47 -> 84)
+address = 0x8004c04c
+original = "002f"
+replace = "0054"
+
+[[patch]]                      # the pedal's mark over key 4: x  (58 -> 98)
+address = 0x8004c050
+original = "003a"
+replace = "0062"
+
+[[patch]]                      # the pedal's mark over key 5: x  (72 -> 109)
+address = 0x8004c054
+original = "0048"
+replace = "006d"
+
+[[patch]]                      # part 0 (124x8 at 14,2): at 2P's (x 503) mirrored, drawn mirrored  ([87, 14, 2, 64] -> [87, 13, 2, -64])
+address = 0x80019228
+original = "0057000e00020040"
+replace = "0057000d0002ffc0"
+
+[[patch]]                      # score digits under 1P's field: x (small-data copy)  (19 -> 50)
+address = 0x80103fa8
+original = "0013"
+replace = "0032"
+
+[[patch]]                      # "INSERT COIN" under 1P's field: x (small-data copy)  (16 -> 15)
+address = 0x80103fb0
+original = "0010"
+replace = "000f"
+
+# ==== interface 7 (its functions from 80042a18; pictures of bank 0x7) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([19, 44, 69] -> [56, 81, 106])
+address = 0x8004b69c
+original = "000000130000002c00000045"
+replace = "00000038000000510000006a"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (94 -> 19)
+address = 0x8004b6b4
+original = "0000005e"
+replace = "00000013"
+
+# ==== interface 6 (its functions from 8004841c; pictures of bank 0xa): DOUBLE's, two fields in the middle, the left one becomes the right one mirrored ====
+
+[[patch]]                      # lanes of keys 1, 3, 5: x of their sprites (26 px, drawn mirrored)  ([198, 223, 248] -> [235, 260, 285])
+address = 0x8004c378
+original = "000000c6000000df000000f8"
+replace = "000000eb000001040000011d"
+
+[[patch]]                      # turntable lane: x (38 px, drawn mirrored)  (273 -> 198)
+address = 0x8004c390
+original = "00000111"
+replace = "000000c6"
+
+[[patch]]                      # keyboard picture, key 1: x  (202 -> 241)
+address = 0x8004c190
+original = "000000ca"
+replace = "000000f1"
+
+[[patch]]                      # keyboard picture, key 2: x  (213 -> 255)
+address = 0x8004c19c
+original = "000000d5"
+replace = "000000ff"
+
+[[patch]]                      # keyboard picture, key 3: x  (227 -> 266)
+address = 0x8004c1a8
+original = "000000e3"
+replace = "0000010a"
+
+[[patch]]                      # keyboard picture, key 4: x  (238 -> 280)
+address = 0x8004c1b4
+original = "000000ee"
+replace = "00000118"
+
+[[patch]]                      # keyboard picture, key 5: x  (252 -> 291)
+address = 0x8004c1c0
+original = "000000fc"
+replace = "00000123"
+
+[[patch]]                      # keyboard picture, turntable: x  (278 -> 203)
+address = 0x8004c1cc
+original = "00000116"
+replace = "000000cb"
+
+[[patch]]                      # hit flash, key 1: x  (188 -> 229)
+address = 0x8004c238
+original = "000000bc"
+replace = "000000e5"
+
+[[patch]]                      # hit flash, key 2: x  (200 -> 241)
+address = 0x8004c244
+original = "000000c8"
+replace = "000000f1"
+
+[[patch]]                      # hit flash, key 3: x  (212 -> 253)
+address = 0x8004c250
+original = "000000d4"
+replace = "000000fd"
+
+[[patch]]                      # hit flash, key 4: x  (224 -> 265)
+address = 0x8004c25c
+original = "000000e0"
+replace = "00000109"
+
+[[patch]]                      # hit flash, key 5: x  (236 -> 277)
+address = 0x8004c268
+original = "000000ec"
+replace = "00000115"
+
+[[patch]]                      # hit flash, turntable: x  (270 -> 195)
+address = 0x8004c274
+original = "0000010e"
+replace = "000000c3"
+
+[[patch]]                      # the pedal's mark over key 1: x  (198 -> 241)
+address = 0x8004c304
+original = "00c6"
+replace = "00f1"
+
+[[patch]]                      # the pedal's mark over key 2: x  (209 -> 255)
+address = 0x8004c308
+original = "00d1"
+replace = "00ff"
+
+[[patch]]                      # the pedal's mark over key 3: x  (223 -> 266)
+address = 0x8004c30c
+original = "00df"
+replace = "010a"
+
+[[patch]]                      # the pedal's mark over key 4: x  (254 -> 280)
+address = 0x8004c310
+original = "00fe"
+replace = "0118"
+
+[[patch]]                      # the pedal's mark over key 5: x  (248 -> 291)
+address = 0x8004c314
+original = "00f8"
+replace = "0123"
+
+[[patch]]                      # part 0 (124x8 at 192,2): at 2P's (x 324) mirrored, drawn mirrored  ([98, 192, 2, 64] -> [98, 192, 2, -64])
+address = 0x80015108
+original = "006200c000020040"
+replace = "006200c00002ffc0"
+
+[[patch]]                      # part 61 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800155ce
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 62 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800155e2
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 63 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800155f6
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 64 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001560a
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 65 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001561e
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 66 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015632
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 67 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015646
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 68 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001565a
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 69 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001566e
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 70 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015682
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 71 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015696
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 72 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800156aa
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 73 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800156be
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 74 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800156d2
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 75 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800156e6
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 76 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800156fa
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 77 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001570e
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 78 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015722
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 79 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015736
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 80 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001574a
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 81 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001575e
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 82 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015772
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 83 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x80015786
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 84 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x8001579a
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 85 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800157ae
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 86 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800157c2
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 87 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800157d6
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 88 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800157ea
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # part 89 (16x16 at 283,435): x, 2P's (413) mirrored  (283 -> 211)
+address = 0x800157fe
+original = "011b"
+replace = "00d3"
+
+[[patch]]                      # notes' x, the left field (keys 1-5, turntable, pedal (none), turntable, measure line) (small-data copy)  ([198, 0, 210, 0, 223, 0, 236, 0, 248, 0, 273, 0, 0, 0, 0, 0] -> [237, 0, 249, 0, 262, 0, 275, 0, 287, 0, 198, 0, 0, 0, 0, 0])
+address = 0x80103e50
+original = "00c6000000d2000000df000000ec000000f80000011100000000000000000000"
+replace = "00ed000000f900000106000001130000011f000000c600000000000000000000"
+
+# ==== interface 3 with a pedal lane (a player's FOOT PEDAL set to its own lane) ====
+
+[[patch]]                      # lanes of keys 1, 3, 5 and the pedal's: x (22 px, drawn mirrored)  ([10, 31, 52, 111] -> [67, 88, 109, 8])
+address = 0x8004bb10
+original = "0000000a0000001f000000340000006f"
+replace = "00000043000000580000006d00000008"
+
+[[patch]]                      # notes' x (keys 1-5, turntable, pedal, turntable, measure line) (small-data copy)  ([9, 0, 21, 0, 30, 0, 42, 0, 51, 0, 72, 0, 111, 0, 0, 0] -> [70, 0, 79, 0, 91, 0, 100, 0, 112, 0, 31, 0, 9, 0, 0, 0])
+address = 0x80103e10
+original = "0009000000150000001e0000002a00000033000000480000006f000000000000"
+replace = "00460000004f0000005b00000064000000700000001f00000009000000000000"
+
+[[patch]]                      # the mark under the turntable: x of its object, 2P's mirrored (its parts' x moved above)  (-22 -> 12)
+address = 0x8004ba78
+original = "ffea"
+replace = "000c"
+
+# interface 3 with the pedal lane: the box with the lettering "FOOT" redrawn unmirrored by the routine at 80002aa4
+
+[[patch]]                      # keyboard picture, pedal: x  (112 -> 9)
+address = 0x8004b87c
+original = "00000070"
+replace = "00000009"
+
+[[patch]]                      # hit flash, pedal: x  (100 -> -3)
+address = 0x8004b9cc
+original = "00000064"
+replace = "fffffffd"
+
+# ==== the code: 1P's lanes and backdrop drawn mirrored (the lanes' and the backdrop's functions run interpreted, once a frame) ====
+
+[[patch]]                      # the backdrop function: its draw's flags from the word at 80002ff0 (was li r11, 0)
+address = 0x8003f7dc
+original = "39600000"
+replace = "4bfc2c5d"
+
+[[patch]]                      # the backdrop function: its draw's flags from the word at 80002ff0 (was li r9, 32)
+address = 0x8003f8c8
+original = "39200020"
+replace = "4bfc2b7d"
+
+[[patch]]                      # the backdrop function: its draw's flags from the word at 80002ff0 (was li r9, 0)
+address = 0x8003f944
+original = "39200000"
+replace = "4bfc2b11"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x800409c8
+original = "4bfcab4d"
+replace = "4bfc1a99"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040a10
+original = "4bfcab05"
+replace = "4bfc1a51"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040a58
+original = "4bfcaabd"
+replace = "4bfc1a09"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040a84
+original = "4bfcaa91"
+replace = "4bfc19dd"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040af0
+original = "4bfcaa25"
+replace = "4bfc1971"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040b68
+original = "4bfca9ad"
+replace = "4bfc18f9"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040bd0
+original = "4bfca945"
+replace = "4bfc1891"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040c0c
+original = "4bfca909"
+replace = "4bfc1855"
+
+[[patch]]                      # a lane's draw (interface 0): through H1 at 80002460, 1P's mirrored
+address = 0x80040c3c
+original = "4bfca8d9"
+replace = "4bfc1825"
+
+[[patch]]                      # a picture of interface 0 at 1P's field (id 80039): x 7 -> 6
+address = 0x80040c9c
+original = "38800007"
+replace = "38800006"
+
+[[patch]]                      # ... drawn mirrored (through H1)
+address = 0x80040cac
+original = "4bfca869"
+replace = "4bfc17b5"
+
+[[patch]]                      # 1P's backdrop (interface 0): through H3, mirrored
+address = 0x80040c68
+original = "4bffeb21"
+replace = "4bfc1799"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041b18
+original = "4bfc99fd"
+replace = "4bfc099d"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041b60
+original = "4bfc99b5"
+replace = "4bfc0955"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041ba8
+original = "4bfc996d"
+replace = "4bfc090d"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041bd4
+original = "4bfc9941"
+replace = "4bfc08e1"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041c40
+original = "4bfc98d5"
+replace = "4bfc0875"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041cb8
+original = "4bfc985d"
+replace = "4bfc07fd"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041d20
+original = "4bfc97f5"
+replace = "4bfc0795"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041d5c
+original = "4bfc97b9"
+replace = "4bfc0759"
+
+[[patch]]                      # a lane's draw (interface 1): through H1 at 800024b4, 1P's mirrored
+address = 0x80041d8c
+original = "4bfc9789"
+replace = "4bfc0729"
+
+[[patch]]                      # 1P's backdrop (interface 1): through H3, mirrored
+address = 0x80041db8
+original = "4bffd9d1"
+replace = "4bfc0649"
+
+[[patch]]                      # 1P's backdrop (interface 1): x 19 -> 18 (2P's mirrored)
+address = 0x80041dac
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042cfc
+original = "4bfc8819"
+replace = "4bfbf80d"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042d44
+original = "4bfc87d1"
+replace = "4bfbf7c5"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042d8c
+original = "4bfc8789"
+replace = "4bfbf77d"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042db8
+original = "4bfc875d"
+replace = "4bfbf751"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042e24
+original = "4bfc86f1"
+replace = "4bfbf6e5"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042e9c
+original = "4bfc8679"
+replace = "4bfbf66d"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042f04
+original = "4bfc8611"
+replace = "4bfbf605"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042f40
+original = "4bfc85d5"
+replace = "4bfbf5c9"
+
+[[patch]]                      # a lane's draw (interface 2): through H1 at 80002508, 1P's mirrored
+address = 0x80042f70
+original = "4bfc85a5"
+replace = "4bfbf599"
+
+[[patch]]                      # 1P's backdrop (interface 2): through H3, mirrored
+address = 0x80042f9c
+original = "4bffc7ed"
+replace = "4bfbf465"
+
+[[patch]]                      # 1P's backdrop (interface 2): x 19 -> 18 (2P's mirrored)
+address = 0x80042f90
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044760
+original = "4bfc6db5"
+replace = "4bfbddfd"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x800447a8
+original = "4bfc6d6d"
+replace = "4bfbddb5"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x800447f0
+original = "4bfc6d25"
+replace = "4bfbdd6d"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x8004481c
+original = "4bfc6cf9"
+replace = "4bfbdd41"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044848
+original = "4bfc6ccd"
+replace = "4bfbdd15"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x800448b4
+original = "4bfc6c61"
+replace = "4bfbdca9"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x8004492c
+original = "4bfc6be9"
+replace = "4bfbdc31"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044994
+original = "4bfc6b81"
+replace = "4bfbdbc9"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x800449dc
+original = "4bfc6b39"
+replace = "4bfbdb81"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044a0c
+original = "4bfc6b09"
+replace = "4bfbdb51"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044a48
+original = "4bfc6acd"
+replace = "4bfbdb15"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044a78
+original = "4bfc6a9d"
+replace = "4bfbdae5"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044b34
+original = "4bfc69e1"
+replace = "4bfbda29"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044b7c
+original = "4bfc6999"
+replace = "4bfbd9e1"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044bc4
+original = "4bfc6951"
+replace = "4bfbd999"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044bf0
+original = "4bfc6925"
+replace = "4bfbd96d"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044c5c
+original = "4bfc68b9"
+replace = "4bfbd901"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044cd4
+original = "4bfc6841"
+replace = "4bfbd889"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044d3c
+original = "4bfc67d9"
+replace = "4bfbd821"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044d78
+original = "4bfc679d"
+replace = "4bfbd7e5"
+
+[[patch]]                      # a lane's draw (interface 3): through H1 at 8000255c, 1P's mirrored
+address = 0x80044da8
+original = "4bfc676d"
+replace = "4bfbd7b5"
+
+[[patch]]                      # 1P's backdrop (interface 3, pedal lane): through the "FOOT" box routine, then H3, mirrored
+address = 0x80044aa4
+original = "4bfface5"
+replace = "4bfbe001"
+
+[[patch]]                      # 1P's backdrop (interface 3): x 9 -> 8 (2P's mirrored)
+address = 0x80044a98
+original = "38a00009"
+replace = "38a00008"
+
+[[patch]]                      # 1P's backdrop (interface 3): through H3, mirrored
+address = 0x80044dd4
+original = "4bffa9b5"
+replace = "4bfbd62d"
+
+[[patch]]                      # 1P's backdrop (interface 3): x 19 -> 18 (2P's mirrored)
+address = 0x80044dc8
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x800461a4
+original = "4bfc5371"
+replace = "4bfbc44d"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x800461ec
+original = "4bfc5329"
+replace = "4bfbc405"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x80046234
+original = "4bfc52e1"
+replace = "4bfbc3bd"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x80046260
+original = "4bfc52b5"
+replace = "4bfbc391"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x800462cc
+original = "4bfc5249"
+replace = "4bfbc325"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x80046344
+original = "4bfc51d1"
+replace = "4bfbc2ad"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x800463ac
+original = "4bfc5169"
+replace = "4bfbc245"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x800463e8
+original = "4bfc512d"
+replace = "4bfbc209"
+
+[[patch]]                      # a lane's draw (interface 4): through H1 at 800025f0, 1P's mirrored
+address = 0x80046418
+original = "4bfc50fd"
+replace = "4bfbc1d9"
+
+[[patch]]                      # 1P's backdrop (interface 4): through HQ (the bottom picture first) and H3, mirrored
+address = 0x80046484
+original = "4bff9305"
+replace = "4bfbc1c1"
+
+[[patch]]                      # 1P's backdrop (interface 4): x 19 -> 18 (2P's mirrored)
+address = 0x80046478
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x8004737c
+original = "4bfc4199"
+replace = "4bfbb3d5"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x800473c4
+original = "4bfc4151"
+replace = "4bfbb38d"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x8004740c
+original = "4bfc4109"
+replace = "4bfbb345"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x80047438
+original = "4bfc40dd"
+replace = "4bfbb319"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x800474a4
+original = "4bfc4071"
+replace = "4bfbb2ad"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x8004751c
+original = "4bfc3ff9"
+replace = "4bfbb235"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x80047584
+original = "4bfc3f91"
+replace = "4bfbb1cd"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x800475c0
+original = "4bfc3f55"
+replace = "4bfbb191"
+
+[[patch]]                      # a lane's draw (interface 5): through H1 at 80002750, 1P's mirrored
+address = 0x800475f0
+original = "4bfc3f25"
+replace = "4bfbb161"
+
+[[patch]]                      # the picture at the bottom (interface 5, id d004e, 640x160 at 0,320): through HP at 800027a4, its part under 2P's field mirrored over 1P's
+address = 0x800477e8
+original = "4bfc3d2d"
+replace = "4bfbafbd"
+
+[[patch]]                      # 1P's backdrop (interface 5): through H3, mirrored
+address = 0x800477a4
+original = "4bff7fe5"
+replace = "4bfbac5d"
+
+[[patch]]                      # 1P's backdrop (interface 5): x 19 -> 18 (2P's mirrored)
+address = 0x80047798
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x800430c4
+original = "4bfc8451"
+replace = "4bfbf7dd"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x8004310c
+original = "4bfc8409"
+replace = "4bfbf795"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x80043154
+original = "4bfc83c1"
+replace = "4bfbf74d"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x80043180
+original = "4bfc8395"
+replace = "4bfbf721"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x800431ec
+original = "4bfc8329"
+replace = "4bfbf6b5"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x80043264
+original = "4bfc82b1"
+replace = "4bfbf63d"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x800432cc
+original = "4bfc8249"
+replace = "4bfbf5d5"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x80043308
+original = "4bfc820d"
+replace = "4bfbf599"
+
+[[patch]]                      # a lane's draw (interface 7): through H1 at 800028a0, 1P's mirrored
+address = 0x80043338
+original = "4bfc81dd"
+replace = "4bfbf569"
+
+[[patch]]                      # the picture at the bottom (interface 7, id 70028, 640x126 at 0,354): through HP at 800028f4, its part under 2P's field mirrored over 1P's
+address = 0x800433a8
+original = "4bfc816d"
+replace = "4bfbf54d"
+
+[[patch]]                      # 1P's backdrop (interface 7): through H3, mirrored
+address = 0x80043364
+original = "4bffc425"
+replace = "4bfbf09d"
+
+[[patch]]                      # 1P's backdrop (interface 7): x 19 -> 18 (2P's mirrored)
+address = 0x80043358
+original = "38a00013"
+replace = "38a00012"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x80048660
+original = "4bfc2eb5"
+replace = "4bfba341"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x800486a8
+original = "4bfc2e6d"
+replace = "4bfba2f9"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x800486f0
+original = "4bfc2e25"
+replace = "4bfba2b1"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x8004871c
+original = "4bfc2df9"
+replace = "4bfba285"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x80048788
+original = "4bfc2d8d"
+replace = "4bfba219"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x80048800
+original = "4bfc2d15"
+replace = "4bfba1a1"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x80048868
+original = "4bfc2cad"
+replace = "4bfba139"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x800488a4
+original = "4bfc2c71"
+replace = "4bfba0fd"
+
+[[patch]]                      # a lane's draw (interface 6): through H1 at 800029a0, 1P's mirrored
+address = 0x800488d4
+original = "4bfc2c41"
+replace = "4bfba0cd"
+
+[[patch]]                      # the picture at the bottom (interface 6, id a005e, 640x120 at 0,360): through HP at 800029f4, its part under 2P's field mirrored over 1P's (the rows above 454: the strip under the keyboards stays as it is)
+address = 0x80048944
+original = "4bfc2bd1"
+replace = "4bfba0b1"
+
+[[patch]]                      # 1P's backdrop (interface 6): through H3, mirrored
+address = 0x80048900
+original = "4bff6e89"
+replace = "4bfb9b01"
+
+[[patch]]                      # 1P's backdrop (interface 6): x 198 -> 197 (2P's mirrored)
+address = 0x800488f4
+original = "38a000c6"
+replace = "38a000c5"
+
+[[patch]]                      # helpers in memory the program leaves unused (from 0x80002400): H3 1P's backdrop mirrored, its flags, and per interface H1, 1P's lanes mirrored
+address = 0x80002400
+original = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+replace = "9421fff07c0802a6900100143d60800039800040918b2ff04803d3713d60800039800000918b2ff0800100147c0803a6382100104e8000203d608000816b2ff04e8000203d20800081292ff0612900204e8000203d20800081292ff04e8000202c0401404080004c38c00040546b043e2c0b001f4082000c3863fffd480000342c0b001c4082000c38630003480000242c0b00204082000c3863fffb480000142c0b001b4082000c3863000548000004480090642c0401404080004c38c00040546b043e2c0b00334082000c3863fffd480000342c0b00304082000c38630003480000242c0b00344082000c3863fffb480000142c0b002f4082000c3863000548000004480090102c0401404080004c38c00040546b043e2c0b00454082000c3863fffd480000342c0b00424082000c38630003480000242c0b00464082000c3863fffb480000142c0b00414082000c386300054800000448008fbc2c0401404080008c38c00040546b043e2c0b00554082000c3863fffd480000742c0b00524082000c38630003480000642c0b00564082000c3863fffb480000542c0b00514082000c38630005480000442c0b00314082000c3863fffd480000342c0b002e4082000c38630003480000242c0b00324082000c3863fffb480000142c0b002d4082000c386300054800000448008f282c0401404080004c38c00040546b043e2c0b00284082000c3863fffd480000342c0b00254082000c38630003480000242c0b00294082000c3863fffb480000142c0b00244082000c386300054800000448008ed49421ffa07c0802a6900100649061003c9081004090a1004490c1004890e1004c910100503d608010806b40f02c030000418000b41d8300303d608023396b49307d8c5a14a92c0008a94c000c5529103a3d808023398ca8d07d8c482e554a183a7d8c5214a94c0002394a00003d808023398ca8a07d8c482e1d4a00147d8c5214a88c0004a94c00005529582a3d808021398c28707d8c4a14554a183a7d8c5214a0ec0000a10c0002a0cc0006200401842c000000418000107d0802147cc030503880018438e701f43860000038a0008c392000408141004c38000006900100384802e6fd8061003c8081004080a1004480c1004880e1004c81010050800100647c0803a6382100604bfffcb42c0401404080004c38c00040546b043e2c0b002e4082000c3863fffd480000342c0b002b4082000c38630003480000242c0b002f4082000c3863fffb480000142c0b002a4082000c386300054800000448008d749421ffa07c0802a69001006493a1004493c1004893e1004c3ba500003bc700003be800009061003c9081004090c100503860000d480077a9546c68243d608021396b28707d8c5a14a0ec0270a10c0272a0cc027638e70269201d01b47d08021438600011388001b438a0000638c0002339200000395e000093e100384802e6013860000d48007759546c68243d608021396b28707d8c5a14a0ec0270a10c0272a0cc027638e701f438600000389d000038a0008c39200040395e000093e100384802e5bd8061003c8081004038bd000080c1005038fe0000391f000048008c9583a1004483c1004883e1004c800100647c0803a6382100604e8000202c0401404080004c38c00040546b043e2c0b00454082000c3863fffd480000342c0b00424082000c38630003480000242c0b00464082000c3863fffb480000142c0b00414082000c386300054800000448008c249421ffa07c0802a69001006493a1004493c1004893e1004c3ba500003bc700003be800009061003c9081004090c100503860000748007659546c68243d608021396b28707d8c5a14a0ec0140a10c0142a0cc014638e701f438600000389d000038a0008c39200040395e000093e100384802e4bd8061003c8081004038bd000080c1005038fe0000391f000048008b9583a1004483c1004883e1004c800100647c0803a6382100604e8000202c0401404080004c38c00040546b043e2c0b00354082000c3863fffd480000342c0b00324082000c38630003480000242c0b00364082000c3863fffb480000142c0b00314082000c386300054800000448008b249421ffa07c0802a69001006493a1004493c1004893e1004c3ba500003bc700003be800009061003c9081004090c100503860000a48007559546c68243d608021396b28707d8c5a14a0ec02f0a10c02f2a0cc02f638e70141386000b3389d000038a0008c39200040395e000093e1003820dd01c64802e3b98061003c8081004038bd000080c1005038fe0000391f000048008a9183a1004483c1004883e1004c800100647c0803a6382100604e8000209421ffa07c0802a6900100649061003c9081004090a1004490c1004890e1004c910100503d608010806b40ac2c030000418000b81d8300303d608023396b49307d8c5a14a92c0008a94c000c5529103a3d808023398ca8d07d8c482e554a183a7d8c5214a94c0002394a00013d808023398ca8a07d8c482e1d4a00147d8c5214a88c0004a94c00005529582a3d808021398c28707d8c4a14554a183a7d8c5214a0ec0000a10c0002a0cc0006200401882c000000418000107d0802147cc030503880018820c401c438e7006f3860000938a00014392000008141004c38000006900100384802e2998061003c8081004080a1004480c1004880e1004c81010050800100647c0803a6382100604bfff850"
+

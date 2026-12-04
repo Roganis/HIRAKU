@@ -1,0 +1,180 @@
+name = "IIDX-style 1P side"
+version = "0.1"
+game = "bmdct"
+description = "Player 1's turntable lane on the left of the five keys, as beatmania IIDX's 1P side: the lanes, notes, the lanes' lights, the judgement bar, the note flashes, the keyboard and turntable picture. The keyboard picture is shown mirrored for now, so its caption (++PUSH++ SCRATCH) reads backwards. Display only: the controls, judging and sound are the game's own. Player 2's side is as it was. For the program 995JAA01/02 (JA-A)."
+
+# beatmania featuring Dreams Come True: complete MIX 2's field (games/bmcompm2/mods/iidx-1p-side; docs/MODS.md
+# "beatmania's 1P side as IIDX's"), but no centre layout of its own to copy the keyboard from.
+#
+# The lanes: the stage screen is a map of 32x32 blocks (16 tile codes, then 16 attribute bytes); each
+# 8-pixel column of the field is one tile in a palette of its own (keys 0x11-0x16, the scratch 0x17;
+# the game lights a lane by its palettes, so the lights go with the tiles), plain (0001) or with a
+# line (3eac turned over: on its left). Now the scratch's three plain columns at x 32..55, its lined
+# one turned back (the line at x 63), the keys' six at x 64..111, each tile with its palette; the
+# judgement bar's row (0101/0100) the same way. Under the bar there are no tiles of the field: the
+# keyboard is a sprite.
+
+# The notes: x written by instructions (move.w #x), player 1 and 2 per lane: keys +32, the scratch's
+# two kinds 80 -> 32. The hit flash: two (x, y) tables, player 1's six lanes first in each: keys +32,
+# the scratch 96 -> 48.
+#
+# The keyboard and turntable: one picture (sprite 0x80, 128 pixels wide, with the turntable's turning
+# disc and the "++PUSH++ SCRATCH" caption) in player 1's own animation, 0x1a. Its 16-pixel cells
+# don't break at the turntable's edge, so it can't be cut and rearranged; for now it is shown
+# mirrored about the field (x -> 143 - x): each object that shows it (the keyboard loop's seven, and
+# the ones three screens make again) is turned over (attribute 0x400), moved 32 left and given a copy
+# of 0x1a (animation 302, the list's first free slot) with the disc on the other side of the picture
+# (each sprite turns over in place, so the parts' places are mirrored in the copy). The attract's
+# HOW TO PLAY keyboard in the middle of the screen keeps 0x1a and stays as it was. The keys are
+# white-black-white-black-white either way;
+# in play the game draws no pressed-key pictures on it (a pressed key shows by its lane's light).
+
+
+[[patch]]                      # x 32..63, the lanes: the keys' first four columns -> the scratch's (its line turned over to x 63) (block at y 0..31)
+address = 0x00043fd6
+original = "000100013eac0001000100013eac0001000100013eac0001000100013eac000111125314111253141112531411125314"
+replace  = "0001000100013eac0001000100013eac0001000100013eac0001000100013eac17171717171717171717171717171717"
+
+[[patch]]                      # x 64..95, the lanes: the keys' last two columns and the scratch's first two -> the keys' first four (block at y 0..31)
+address = 0x00043fa6
+original = "3eac00013eac00013eac00013eac00013eac00013eac00013eac00013eac000155165717551657175516571755165717"
+replace  = "000100013eac0001000100013eac0001000100013eac0001000100013eac000111125314111253141112531411125314"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 0..31)
+address = 0x00043f76
+original = "000100017dea7c830001000139dd39dc0001000100070007000100010007000717171010171710101717101017171010"
+replace  = "3eac00017dea7c833eac000139dd39dc3eac0001000700073eac00010007000755161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 32..63)
+address = 0x00043dc6
+original = "000100010269026a000100017dea121800010001024e123400010001024e123817171010171790101717501017175010"
+replace  = "3eac00010269026a3eac00017dea12183eac0001024e12343eac0001024e123855161010551690105516501055165010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 64..95)
+address = 0x00043ca6
+original = "00010001024e123a00010001024e123f00010001024e123400010001024e123817175010171750101717501017175010"
+replace  = "3eac0001024e123a3eac0001024e123f3eac0001024e12343eac0001024e123855165010551650105516501055165010"
+
+[[patch]]                      # x 32..63, the judgement bar and the lanes: the keys' first four columns -> the scratch's (its line turned over to x 63) (block at y 288..319)
+address = 0x00043be6
+original = "000100013eac0001000100013eac0001000100013eac0001010101010100010111125314111253141112531411121314"
+replace  = "0001000100013eac0001000100013eac0001000100013eac010101010101010017171717171717171717171717171757"
+
+[[patch]]                      # x 64..95, the judgement bar and the lanes: the keys' last two columns and the scratch's first two -> the keys' first four (block at y 288..319)
+address = 0x00043bb6
+original = "3eac00013eac00013eac00013eac00013eac00013eac0001010001010100010155165717551657175516571715161717"
+replace  = "000100013eac0001000100013eac0001000100013eac0001010101010100010111125314111253141112531411121314"
+
+[[patch]]                      # x 96..127, the judgement bar and the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 288..319)
+address = 0x00043b86
+original = "00010001024e123a00010001024e123f000100017df61241010101017df81de517175010171750101717501017175010"
+replace  = "3eac0001024e123a3eac0001024e123f3eac00017df61241010001017df81de555165010551650105516501015165010"
+
+[[patch]]                      # the notes, key 1: x 40 -> 72 (move.w #x)
+address = 0x0000a86c
+original = "0028"
+replace  = "0048"
+
+[[patch]]                      # the notes, key 2: x 48 -> 80 (move.w #x)
+address = 0x0000a878
+original = "0030"
+replace  = "0050"
+
+[[patch]]                      # the notes, key 3: x 56 -> 88 (move.w #x)
+address = 0x0000a884
+original = "0038"
+replace  = "0058"
+
+[[patch]]                      # the notes, key 4: x 64 -> 96 (move.w #x)
+address = 0x0000a890
+original = "0040"
+replace  = "0060"
+
+[[patch]]                      # the notes, key 5: x 72 -> 104 (move.w #x)
+address = 0x0000a89c
+original = "0048"
+replace  = "0068"
+
+[[patch]]                      # the notes, the scratch: x 80 -> 32 (move.w #x)
+address = 0x0000a8a6
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # the notes, the scratch's second kind: x 80 -> 32 (move.w #x)
+address = 0x0000a8ba
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # player 1's hit flashes: x 40 48 56 64 72 96 -> 72 80 88 96 104 48 (y 320 each)
+address = 0x00028224
+original = "002801400030014000380140004001400048014000600140"
+replace  = "004801400050014000580140006001400068014000300140"
+
+[[patch]]                      # player 1's hit flashes: x 40 48 56 64 72 96 -> 72 80 88 96 104 48 (y 320 each)
+address = 0x00028254
+original = "002801400030014000380140004001400048014000600140"
+replace  = "004801400050014000580140006001400068014000300140"
+
+[[patch]]                      # jsr $fd000; nop (was: lea ($1c,A7),A7; lea ($7,A4),A3, after the keyboard object is made)
+address = 0x0000ac2c
+original = "4fef001c47ec0007"
+replace  = "4eb9000fd0004e71"
+
+[[patch]]                      # the routine: the call's arguments taken off and A3 set as the game did; for player 1 (D1 0) each object just made is turned over (attribute 0x400), moved 32 left so that its picture lands where the field's mirror image (x -> 143 - x) puts it, and the keyboard picture (animation 0x1a) given animation 302 (its mirrored copy)
+address = 0x000fd000
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "261f4fef001c47ec00074a41661c20550668ffe0000c00680400000a0c68001a00046606317c012e000420434ed0"
+
+[[patch]]                      # jsr $fd040; nop x3 (was: lea ($1c,A7),A7; btst #1,$40ae89.l, after the stage's keyboard for player 1 is made)
+address = 0x0001638e
+original = "4fef001c083900010040ae89"
+replace  = "4eb9000fd0404e714e714e71"
+
+[[patch]]                      # the routine: the call's arguments taken off as the game did, the object (-8(A6)) turned over, moved 32 left and given animation 302, then the game's btst #1,$40ae89 (its flags kept for the beq after)
+address = 0x000fd040
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "2f57001c4fef001c206efff80668ffe0000c00680400000a317c012e0004083900010040ae894e75"
+
+[[patch]]                      # jsr $fd080 (was: lea ($1c,A7),A7; move.l A1,-(A7), after another screen's keyboard for player 1 is made)
+address = 0x0001a850
+original = "4fef001c2f09"
+replace  = "4eb9000fd080"
+
+[[patch]]                      # the routine: the call's arguments taken off as the game did, the object (-$50(A6)) turned over, moved 32 left and given animation 302, then the game's move.l A1,-(A7) on the caller's stack
+address = 0x000fd080
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "2f57001c4fef001c206effb00668ffe0000c00680400000a317c012e0004205f2f094ed0"
+
+[[patch]]                      # jsr $fd0c0 (was: lea ($1c,A7),A7; move.l A3,-(A7), after a third screen's keyboard for player 1 is made)
+address = 0x00016a42
+original = "4fef001c2f0b"
+replace  = "4eb9000fd0c0"
+
+[[patch]]                      # the routine: the call's arguments taken off as the game did, the object ($40a17c) turned over, moved 32 left and given animation 302, then the game's move.l A3,-(A7) on the caller's stack
+address = 0x000fd0c0
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "2f57001c4fef001c20790040a17c0668ffe0000c00680400000a317c012e0004205f2f0b4ed0"
+
+[[patch]]                      # animation 302 (the zero long after the animation list): player 1's keyboard (0x1a) for the mirrored objects -> the frames at 0xfd100
+address = 0x0002e484
+original = "00000000"
+replace  = "000fd100"
+
+[[patch]]                      # its frames: animation 0x1a's 14 (the disc turning), each with its parts below
+address = 0x000fd100
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "0006000fd2000006000fd20c0006000fd2180006000fd2240006000fd2180006000fd2300006000fd23c0006000fd2180006000fd2420006000fd2240006000fd2420006000fd2180006000fd2300006000fd23c8000"
+
+[[patch]]                      # the parts: the keyboard picture (sprite 0x80) as it was, the turntable's disc mirrored about the picture's middle (x 0x20 -> 0x18 in the parts' 2-pixel units)
+address = 0x000fd200
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "00541818010100801c208301005c1818050100801c20830100541818050100801c20830100581818010100801c20830100501818010100801c20830100801c208301005c1818010100801c208301"
+
+# The ROM test at power-on sums each program chip's bytes in 16 bits; these bytes in the unused end
+# bring both sums back to the game's own: each chip's sum of (replace - original) over the patches,
+# taken from 65536, is what they take off (0xff - n each, n up to 255; even bytes chip 0, odd chip 1).
+
+[[patch]]                      # keeps the two chips' sums
+address = 0x000fe000
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000cd00ff00ff00ff00ff00ff00ff50"

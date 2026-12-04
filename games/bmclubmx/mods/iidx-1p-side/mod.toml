@@ -1,0 +1,147 @@
+name = "IIDX-style 1P side"
+version = "0.1"
+game = "bmclubmx"
+description = "Player 1's turntable lane on the left of the five keys, as beatmania IIDX's 1P side: the lanes, notes, the lanes' lights, the note flashes, the keyboard and turntable picture under the field and its pressed keys, the practice's arrow. Display only: the controls, judging and sound are the game's own. Player 2's side is as it was. For the program 993JAA01/02 of GQ993 (JA-A)."
+
+# beatmania Club MIX: 3rd MIX's field (games/bm3rdmix/mods/iidx-1p-side; docs/MODS.md "beatmania's 1P side as
+# IIDX's") at addresses of its own. The lanes are tiles in 32x32 blocks (16 tile codes, then 16
+# palette bytes), each 8-pixel column of player 1's field in a palette of its own (0x11-0x17: the
+# game lights a lane by its palettes' colours, so the lights go with the tiles): key 1 0x11-0x12,
+# key 3 0x13-0x14, key 5 0x15-0x16, the scratch 0x17. Each row of a block is one tile drawn plain
+# or with a line on its left (the lane's left edge), and the field has several looks (a set of
+# three blocks each: x 32..63, 64..95, 96..127), all rewritten the same way: the scratch (the plain
+# tile, palette 0x17) at x 32..63, the keys' tiles with their palettes at 64..111, key 1's first
+# tile with its line (the line between the scratch and the keys, at x 64), the frame as it was.
+
+[[patch]]                      # x 96..127: the scratch's end and the frame -> keys 4-5 (palettes 0x15, 0x16) and the frame
+address = 0x000424dc
+original = "00010001025002bc00010001025002bd0001000102be02bf02de02de02c331fb17171010171710101717101017171010"
+replace  = "0b010001025002bc0b010001025002bd0b01000102be02bf02dd02de02c331fb15161010151610101516101015161010"
+
+[[patch]]                      # x 64..95: keys 3-5 and the scratch -> keys 1-3 (the same tiles, the keys' palettes 0x11-0x14)
+address = 0x0004250c
+original = "0b0100010b0100010b0100010b0100010b0100010b01000102dd02de02dd02de15161717151617171516171715161717"
+replace  = "0b0100010b0100010b0100010b0100010b0100010b01000102dd02de02dd02de11121314111213141112131411121314"
+
+[[patch]]                      # x 32..63: keys 1-3 -> the scratch (its plain tile, palette 0x17)
+address = 0x0004253c
+original = "000100010b010001000100010b010001000100010b01000102de02de02dd02de11121314111213141112131411121314"
+replace  = "00010001000100010001000100010001000100010001000102de02de02de02de17171717171717171717171717171717"
+
+[[patch]]                      # x 96..127: the scratch's end and the frame -> keys 4-5 (palettes 0x15, 0x16) and the frame
+address = 0x000425fc
+original = "00010001025002bc00010001025002bc00010001025002bc00010001025002bc17171010171710101717101017171010"
+replace  = "0b010001025002bc0b010001025002bc0b010001025002bc0b010001025002bc15161010151610101516101015161010"
+
+[[patch]]                      # x 96..127: the scratch's end and the frame -> keys 4-5 (palettes 0x15, 0x16) and the frame
+address = 0x0004271c
+original = "000100010276000100010001025502b800010001025002bc00010001025002bc17171010171790101717101017171010"
+replace  = "0b010001027600010b010001025502b80b010001025002bc0b010001025002bc15161010151690101516101015161010"
+
+[[patch]]                      # x 96..127: the scratch's end and the frame -> keys 4-5 (palettes 0x15, 0x16) and the frame
+address = 0x000428fc
+original = "000100010250000c000100010250000c0001000102550256000100010276000117171010171710101717101017171010"
+replace  = "0b0100010250000c0b0100010250000c0b010001025502560b0100010276000115161010151610101516101015161010"
+
+[[patch]]                      # x 64..95: keys 3-5 and the scratch -> keys 1-3 (the same tiles, the keys' palettes 0x11-0x14)
+address = 0x0004292c
+original = "0b0100010b0100010b0100010b0100010b0100010b0100010b0100010b01000115161717151617171516171715161717"
+replace  = "0b0100010b0100010b0100010b0100010b0100010b0100010b0100010b01000111121314111213141112131411121314"
+
+[[patch]]                      # x 32..63: keys 1-3 -> the scratch (its plain tile, palette 0x17)
+address = 0x0004295c
+original = "000100010b010001000100010b010001000100010b010001000100010b01000111121314111213141112131411121314"
+replace  = "000100010001000100010001000100010001000100010001000100010001000117171717171717171717171717171717"
+
+# The notes: (animation, x) words written by code (move.w #x, ...), player 1's and 2's in
+# turn; the hit flash: an object made at each hit at an (x, y) from a table. The keyboard under the
+# field: one 128-pixel picture (the keys in its first three 16-pixel columns, the turntable in the
+# next two) with a picture for each pressed key and the turntable laid over it, seven objects a
+# player made by one loop. For player 1 a routine after each is made adds its offset (keys +32,
+# turntable -48) and gives the picture an animation of its own, the same picture as twenty
+# 16-pixel sprites with the turntable's columns first. The practice's arrow at the turntable
+# (pointing left, beside the field's right edge) becomes the right-pointing one, left of the field.
+
+[[patch]]                      # key 1: x 40 -> 72 (the notes' table is written by code: move.w #x,...)
+address = 0x0000a642
+original = "0028"
+replace  = "0048"
+
+[[patch]]                      # key 2: x 48 -> 80
+address = 0x0000a64e
+original = "0030"
+replace  = "0050"
+
+[[patch]]                      # key 3: x 56 -> 88
+address = 0x0000a65a
+original = "0038"
+replace  = "0058"
+
+[[patch]]                      # key 4: x 64 -> 96
+address = 0x0000a666
+original = "0040"
+replace  = "0060"
+
+[[patch]]                      # key 5: x 72 -> 104
+address = 0x0000a672
+original = "0048"
+replace  = "0068"
+
+[[patch]]                      # the scratch's note: x 80 -> 32
+address = 0x0000a67c
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # the scratch's other note: x 80 -> 32
+address = 0x0000a690
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # player 1's hit flashes, (x, y): x 40 48 56 64 72 96 -> 72 80 88 96 104 48
+address = 0x000276f6
+original = "002801400030014000380140004001400048014000600140"
+replace  = "004801400050014000580140006001400068014000300140"
+
+[[patch]]                      # the practice's arrow at the turntable: animation 77 (pointing left, x 112) -> 76 (pointing right) at x 31, left of the field
+address = 0x0002fef8
+original = "0000004d00000070"
+replace  = "0000004c0000001f"
+
+[[patch]]                      # jsr $e9000 (was: lea ($1c,A7),A7; addq.l #2,A1, after the keyboard object is made at 0xaa30)
+address = 0x0000aa36
+original = "4fef001c5489"
+replace  = "4eb9000e9000"
+
+[[patch]]                      # the routine: the call's arguments taken off as the game did; for player 1 (D1 0) the object ((A4)) gets its item's offset added to x (D2: the item times 2), and the keyboard picture (item 6) animation 231
+address = 0x000e9000
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "2f5f00184fef001854894a4166162054363b2014d768000c0c4000066606317c00e700044e75"
+
+[[patch]]                      # player 1's offsets: keys 1-5 +32, the turntable -48, the keyboard picture 0
+address = 0x000e9026
+original = "ffffffffffffffffffffffffffff"
+replace  = "00200020002000200020ffd00000"
+
+[[patch]]                      # animation 231 (the zero word after the animation list at 0x2e1b6) -> 0xe9040
+address = 0x0002e552
+original = "00000000"
+replace  = "000e9040"
+
+[[patch]]                      # its one picture (15 frames, then back to it): the parts at 0xe9050
+address = 0x000e9040
+original = "ffffffffffffffff"
+replace  = "000f000e90508000"
+
+[[patch]]                      # the keyboard picture (sprite 0x100, 128 pixels: the keys in its first three 16-pixel columns, the turntable in the next two) as twenty 16-pixel sprites: the turntable's columns at x 32..63, the keys' at 64..111
+address = 0x000e9050
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "01050404000101100c04000101001404000101011c0400010104240400010107040c000101120c0c00010102140c000101031c0c00010106240c0001010d0414000101180c14000101081414000101091c140001010c24140001010f041c0001011a0c1c0001010a141c0001010b1c1c0001010e241c8001"
+
+# The ROM test at power-on sums each program chip's bytes in 16 bits; these bytes in the unused end
+# bring both sums back to the game's own: each chip's sum of (replace - original) over the patches,
+# taken from 65536, is what they take off (0xff - n each, n up to 255; even bytes chip 0, odd chip 1).
+
+[[patch]]                      # keeps the two chips' sums
+address = 0x000e9800
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ef84"

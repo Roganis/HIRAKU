@@ -925,17 +925,30 @@ were a scratch that ended at the turn back, now three. Not checked on real hardw
 
 ## beatmania's 1P side as IIDX's (`games/<id>/mods/iidx-1p-side`)
 
-beatmania (the first, 2nd MIX, 3rd MIX and complete MIX, on DJ Main) draws both players' fields with the turntable lane on
-the right of the five keys; beatmania IIDX has it on the left for 1P. The mod draws player 1's field
-the IIDX way: the scratch lane at x 32..63 and the keys at 64..111, the same 80 pixels as before;
-player 2's field is as it was. Only the pictures move: the controls are bound as before, and the
-game judges and plays the same notes. There is one for `bm1stmix` and one for each 2nd MIX
-(`bm2ndmix`, JA-B, and `bm2ndmixa`, JA-A: the same patches, as the two programs differ in 46 bytes
-away from them; only `game` and the checksum's sums differ, and the checksum bytes are the same),
-and one for each 3rd MIX on hand (`bm3rdmix`, JA-B, and `bm3rdmixe`, EA-A: two builds, everything
-at other addresses, the same patches found by their bytes; JA-A, `bm3rdmixa`, has no dump here),
-and one for each complete MIX on hand (`bmcompmxb`, JA-B, and `hmcompmx`, hiphopmania complete MIX
-UA-B; `bmcompmx` and beatstage complete MIX, `bscompmx`, have no dumps here).
+beatmania on DJ Main draws both players' fields with the turntable lane on the right of the five
+keys; beatmania IIDX has it on the left for 1P. The mod draws player 1's field the IIDX way: the
+scratch lane at x 32..63 and the keys at 64..111, the same 80 pixels as before; player 2's field is
+as it was. Only the pictures move: the controls are bound as before, and the game judges and plays
+the same notes. One mod for each program on hand (seventeen):
+
+| game | id | program |
+|---|---|---|
+| beatmania | `bm1stmix` | 753JAB01/02 (JA-B) |
+| 2nd MIX | `bm2ndmix`, `bm2ndmixa` | 853JAB01/02 (JA-B), 853JAA01/02 (JA-A): the same patches (the programs differ in 46 bytes away from them) |
+| 3rd MIX | `bm3rdmix`, `bm3rdmixe` | 825_B01/02 (JA-B), 825EAA01/02 (EA-A): two builds, the same patches found by their bytes |
+| complete MIX | `bmcompmxb`, `hmcompmx` | 858JAB01/02 (JA-B), hiphopmania 858UAB01/02 (UA-B) |
+| 4th MIX | `bm4thmix` | 847JAA01/02 (JA-A) |
+| 5th MIX | `bm5thmix` | 981JAA01/02 (JA-A) |
+| Club MIX | `bmclubmx` | 993JAA01/02 (JA-A) |
+| complete MIX 2 | `bmcompm2`, `hmcompm2` | 988JAA01/02 (JA-A), hiphopmania 988UAA01/02 (UA-A) |
+| featuring DREAMS COME TRUE | `bmdct` | 995JAA01/02 (JA-A) |
+| 6th MIX | `bm6thmix` | A21JAA01/02 (JA-A) |
+| CORE REMIX | `bmcorerm` | A05JAA01/02 (JA-A) |
+| 7th MIX | `bm7thmix` | B07JAB01/02 (JA-B) |
+| THE FINAL | `bmfinal` | C01JAA01/02 (JA-A) |
+
+No dumps here: 3rd MIX JA-A (`bm3rdmixa`), complete MIX `bmcompmx` and `bmcmxaac`, beatstage
+complete MIX (`bscompmx`).
 
 What draws the field, and what the mod changes (all in the program ROM, which DJ Main patches can
 change like RAM; 1st MIX's addresses, 2nd MIX's after them):
@@ -987,6 +1000,70 @@ change like RAM; 1st MIX's addresses, 2nd MIX's after them):
   addresses of its own (JA-B: blocks from 0x381e4, notes 0x22fc6, flashes 0x23324, arrow 0x29326);
   its keyboard loop keeps the player in D2 and the x pointer in A2 (call at 0xd802, routine at
   0xe9000), and the ROM's end from 0xe9000 is free.
+- **4th and 5th MIX** have the same field (blocks of the same kind, 22 and 28 of them, from
+  0x30a40 and 0x4fee4; one more right-hand block with the frame's corner, palettes 0x17 0x17 and the
+  frame's, which the rewrite takes too), notes' tables (0x1fe54; 0x24e86) and per-hit flashes as
+  (x, y) at the lane's middle (0x202fa; 0x2549e: x 40 to 72, the scratch 96). The keyboard under
+  the field is one 128-pixel picture, keys and turntable together, the turntable's edge in the
+  middle of a 16-pixel column, with a picture laid over it for each pressed key and the turntable:
+  seven objects a player made by one loop (calls at 0xa58a; 0xa724). It can't be cut where the
+  turntable starts, so for player 1 a routine after each is made (0xbb000; 0xfa000) turns its
+  picture over and puts it at the field's mirror image (x -> 143 - x): the turntable on the left,
+  the keys on the right; turned over, the keys' order turns round, so key 1's object shows key 5's
+  pressed picture and so on. The white keys look the same either way; the mixer's faders under the
+  turntable and the tonearm are turned over too.
+- **Club MIX** has the same field (8 blocks from 0x424dc) and flashes (0x276f6); its notes' table is
+  written by code (`move.w #x`, from 0xa640), so the mod changes those numbers. Its keyboard
+  picture (128 pixels again) has the keys in its first three 16-pixel columns and the turntable in
+  the next two, so it is cut there instead: the routine (0xe9000, after the call at 0xaa30) moves
+  the pressed pictures (keys +32, turntable -48) and gives player 1's keyboard picture animation 231
+  (the zero word after the animation list, 0x2e552), the same picture as twenty 16-pixel sprites,
+  the turntable's columns first. Its practice's arrow at the turntable (0x2fefc) becomes the
+  right-pointing one (animation 76) at x 31.
+- **complete MIX 2** (both programs, the same patches found by their bytes) is the engine 6th MIX
+  grew from: the same map of blocks, but each 8-pixel column in a palette of its own (keys
+  0x11-0x16, the scratch 0x17), a plain tile or one with a line (turned over: on its left). It has a
+  centre layout of its own with player 1's turntable on the left (keys from x 256, the scratch at
+  216), reached by a flag of its own. Moved as in 6th MIX (below), each tile with its palette; the
+  judgement bar's row and the keyboard's tiles under its pictures the same way (the frame's bottom
+  row stays). The notes' x are written by instructions (`move.w #x`), one set per layout: player 1's
+  become the centre's less 184 (keys +32, the scratch's two kinds 80 -> 32). The flashes: an (x, y)
+  table as in 6th MIX. The keyboard: seven objects a player, their animations from a byte table with
+  a row of seven per layout; the instruction that reads it calls a routine in the ROM's unused end,
+  which gives player 1 in the standard layout the centre's row (its keyboard with the turntable on
+  the left). The old picture reached 2 pixels left of the field (x 30..31); the new one doesn't.
+- **6th MIX, CORE REMIX, 7th MIX and THE FINAL** share one engine, which has a field of its own with
+  the turntable on the left: CENTER PLAY, an option of event mode (DIP switch SW3:1, `--dip
+  DSW3=0xdf`; EFFECT held and button 1 at the sound select), draws player 1's field in the middle of
+  the screen that way, with its own note places, flash places and keyboard picture. The mods draw
+  the usual field at x 32..111 the same way, from those:
+  - The lanes: the same map of 32x32 blocks, each 8-pixel column of the field a tile of its own
+    (keys: six tiles, x 32..79; the scratch: a tile with its line on the left at x 80, then three
+    plain ones), lit by the tiles' pens. Now the scratch's three plain tiles at x 32..55, its lined
+    tile turned over (the line at x 63, as CENTER PLAY has it), the keys' six at x 64..111; the
+    judgement bar's row the same way. The field's frame and the score panel beside it stay (those
+    blocks' last two columns).
+  - The keyboard and turntable: tiles under the field (in 6th MIX and CORE REMIX down to the
+    caption) with one object a player laid over them at the field's left edge, its animation from a
+    table by layout (standard, the 2P side's centre, CENTER PLAY; a byte in 6th MIX and CORE REMIX, a
+    word in 7th MIX and THE FINAL). CENTER PLAY's animation is the keyboard with the turntable on its
+    left. The instruction that reads the animation now reads a table of the mod's, by layout and
+    player (in the ROM's unused end), which gives player 1 CENTER PLAY's animation in the standard
+    layout; the tiles under it swap the turntable's four columns and the keyboard's six. CORE
+    REMIX's caption, 5KEY/SCRATCH in one row of tiles, becomes SCRATCH5KEY/ (SCRATCH under the
+    turntable; no tile has a gap).
+  - The notes: (animation, x) per lane and player, the x from a table per layout; player 1's
+    standard places become CENTER PLAY's less 184 (its field starts at x 216): keys +32, the
+    scratch's notes 80 -> 30 (and 32 for 7th MIX's and THE FINAL's second kind of scratch note, as
+    CENTER PLAY has them).
+  - The flash where a note is hit: an (x, y) table, player 1's six lanes first: keys +32, the
+    scratch's 96 -> 48.
+  - 7th MIX and THE FINAL have a second frame type, SEPARATE (wider lanes apart, chosen at the mode
+    select: the black keys held in 7th MIX, a screen of its own in THE FINAL), with its own layouts,
+    tiles and keyboard; its lanes don't fall on 8-pixel columns (a key 12 or 16 pixels, the scratch
+    28), so tiles can't move them, and the mods leave SEPARATE as it was (pictures identical).
+    Event mode's CENTER PLAY stays as the game draws it, and so does the centre layout for a
+    player on the 2P side (pictures identical).
 - **The ROM test**: at power-on the game sums each program chip's bytes (16 bits, the even bytes
   and the odd ones) and stops with PRG ROM 0/1 ERROR if they aren't the sums it keeps (0x1d6c2 in
   1st MIX). The last patch, some 430 bytes in the unused end, brings both sums back: each chip's sum
@@ -995,45 +1072,277 @@ change like RAM; 1st MIX's addresses, 2nd MIX's after them):
 
 What isn't the same as the IIDX: in 1st MIX the judgement bar's red has a one-pixel step under the
 scratch lane's line (no tile in the ROM has that line with the bar's four red rows: 0x08a1 has
-three); in 2nd MIX that line stops above the bar instead; 3rd MIX's goes through it. The keys' right edge has a line of its
-own, next to the frame (the key tiles kept as they were), and a hit flash 8 pixels wider than its
-lane each side now overhangs the frame on the right (key 5's) where key 1's overhung it on the
-left. The judgement word ("GREAT", "POOR") stays at the middle of the field, as the game puts it.
-The tutorials' pictures of the controller in the middle of the screen (attract and practice) are
-pictures, not the field, and still show the turntable on the right.
+three); in 2nd MIX that line stops above the bar instead; from 3rd MIX on it goes through. In 1st and
+2nd MIX the keys' right edge has a line of its own, next to the frame (the key tiles kept as they
+were). A hit flash wider than its lane now overhangs the frame on the right (key 5's) where key 1's
+overhung it on the left. The judgement word ("GREAT", "POOR") and the combo stay at the middle of the
+field, as the game puts them. The tutorials' pictures of the controller in the middle of the screen
+(attract and practice) are pictures, not the field, and still show the turntable on the right. In
+4th and 5th MIX the keyboard picture is turned over (the tonearm and the mixer's faders with it), and
+in featuring DREAMS COME TRUE too, for now (below).
+7th MIX's and THE FINAL's SEPARATE frame isn't moved.
 
-The routine and the labels' extra sprites take some cycles, and on this machine, emulated to the
-cycle, that moves other things a little: when the sound chips are written (by a few samples), and
-sometimes when a loading screen ends. With the tables and tiles alone a run stays the game's own to
-the bit, sound included. So the sound digest differs (loudness in every 50 ms window within 0.2 dB
-of the game's own), and in 2nd MIX's practice the stage after the tutorial starts one frame later,
-so an input script's presses, fixed to frames, land a frame differently: with them moved by that
-frame the score is the same. In 3rd MIX's runs no stage started late (the stage clock the same
-frame for frame), and every play report was the same. In complete MIX no stage started late either;
-after an EXPERT course's GAME OVER the attract that follows ran one frame later.
+featuring DREAMS COME TRUE (`bmdct`) has complete MIX 2's field, notes and flashes but no centre
+layout to copy a keyboard from, and its keyboard and turntable are one picture (sprite 0x80, 128
+pixels wide, with the turntable's turning disc and the caption "++PUSH++ SCRATCH") in player 1's own
+animation 0x1a, whose 16-pixel cells don't break at the turntable's edge: rebuilt from its cells the
+frame's edges and the caption are cut. For now its mod shows that picture mirrored, as 4th and 5th
+MIX's do, so its caption reads backwards:
 
-Checked (2026-11-27), each game with and without the mod, the same frames compared, the differing
-columns found over every snapshot: 1st MIX on the scripted stage (`oracle/scripts/bm1stmix-play.his`,
-the regress case bm1stmix-play), the attract's play demo, the practice (its arrows), a two-player
-game; 2nd MIX on a stage of the EXPERT course (the 1st MIX script, which on 2nd MIX picks EXPERT),
-a NORMAL stage, the practice (the tutorial and its stage), a two-player game and the attract's play
-demo; 3rd MIX (both builds) on its practice (the tutorial, its arrow, its stage), a NORMAL
-stage, an EXPERT stage (buttons 1, 3 and 5 held at the start), a two-player game and the attract's
-play demo, the scratch's flash and notes, the keys' flashes and every lane's light among the
-pictures. complete MIX (JA-B; UA-B on EASY, practice and DOUBLE) on an EASY, a HARD and an EXPERT-course stage, the practice
-(its arrow), DOUBLE, HIDDEN, BATTLE, a two-player game and the attract's play demo; 3rd MIX's DOUBLE. Everything differs only in x 32..111 (and where a moved flash or arrow was or is now), player
-2's side the same to the pixel, the scores the same and 2nd MIX's play report (the judgement counts)
-the same; in 1st MIX the work RAM at the stage's end is the same but for the sprites' x and one
-byte of the hard disk's sound streaming. DOUBLE, HIDDEN and BATTLE are chosen by a player's button held as the player starts (with the
-credits for two for DOUBLE and BATTLE): in 3rd MIX P1 button 2 is DOUBLE (P1 button 1 is EXPERT);
-in complete MIX button 3 is DOUBLE, button 5 HIDDEN, and button 1 with 2P start BATTLE (the
-game's own table of buttons at 0x22056 / 0x23394, the flags set by the screen after start). In
-DOUBLE the mod draws the left field the IIDX 1P way and leaves the right one: the turntables on the
-outside, as IIDX's DOUBLE has them (checked in both games, the left field's scratch hit, its flash
-and its lights on the left). HIDDEN and BATTLE draw their fields with the same blocks and objects:
-checked in complete MIX. Not checked: on real hardware, test mode, 1st MIX's EXPERT course,
-3rd MIX's HIDDEN and BATTLE, complete MIX's "free zone" (no song tried had one; 14 tried). The other DJ Main beatmania games: 4th and 5th MIX the base and blocks of that kind but other tables;
-6th MIX on, complete MIX 2, core remix, DCT and THE FINAL draw their fields another way.
+- **The lanes**: the blocks as in complete MIX 2 (a palette per column, the lined tile turned back
+  for the line at x 63), the judgement bar's row (0101/0100) the same way; under the bar the screen
+  has no tiles of the field. The bottom row of blocks is written after the stage screen's first
+  rows, so it was taken from the program, not from a captured screen.
+- **The notes**: `move.w #x` instructions (keys +32, the scratch's two kinds 80 -> 32). **The
+  flashes**: both (x, y) tables, player 1's six lanes (keys +32, the scratch 96 -> 48).
+- **The keyboard**: every object that shows the picture in play (the keyboard loop's, and the ones
+  three screens make again for player 1) is turned over (attribute 0x400), moved 32 left and given a
+  copy of 0x1a (animation 302, the animation list's first free slot) with the disc on the other side
+  of the picture: each sprite turns over in place, so the parts' places are mirrored in the copy.
+  The result is the original mirrored about the field (x -> 143 - x) exactly, pixel for pixel,
+  inside x 32..111. In play the game draws no pressed-key pictures (a pressed key shows by its
+  lane's light, which moves with the tiles). The attract's HOW TO PLAY keyboard in the middle of the
+  screen keeps 0x1a and is drawn as it was.
+- Options: EFFECT pressed at the title shows them on a keyboard; then key 2 is DOUBLE, 1 BATTLE
+  (with both start buttons), 3 MIRROR, 4 HI-SPEED, 5 HIDDEN (twice: SUDDEN).
+- Checked (2026-11-28), each with and without the mod: NORMAL, the mode select's next mode, DOUBLE
+  (the left field the IIDX way, the right as it was), BATTLE, two players, HIDDEN, SUDDEN, MIRROR,
+  both attract demos, a black key, white keys 1 and 5 and the scratch pressed. The pictures differ
+  only in x 31..112 (the picture's edge pixel: it reached x 31, its mirror image 112) and where a
+  moved hit flash overhangs the frame; player 2's side and the scores are the same, and the stage's
+  frame counter starts on the same frame in every run (no stage started late). In one run (SUDDEN)
+  the stage's background picture and player 2's sound meter, which follow the sound, differ in
+  places too. Not checked: real hardware, test mode, HI-SPEED.
+
+The routines and extra sprites take some cycles, and on this machine, emulated to the cycle, that
+moves other things a little: when the sound chips are written (by a few samples), and sometimes when
+a loading screen ends. With the tables and tiles alone a run stays the game's own to the bit, sound
+included. So the sound digest differs (loudness in every 50 ms window within 0.2 dB of the game's
+own where measured), and in 2nd MIX's practice and in Club MIX (the stage clock at 0x407d7c; the
+keyboard picture's twenty sprites are what moves it) the stage starts one frame later, so an input
+script's presses, fixed to frames, land a frame differently: with them moved by that frame only x
+32..111 differs and the score is the same. In the other games no stage started late (the play
+reports, the pictures after each stage, the same); after complete MIX's EXPERT course's GAME OVER
+the attract that follows ran one frame later.
+
+DOUBLE, HIDDEN and BATTLE: in 3rd MIX, complete MIX, 4th and 5th MIX a player's button held as the
+player starts chooses them (with the credits for two for DOUBLE and BATTLE; the game's own table of
+buttons at 0x22056 / 0x23394, the flags set by the screen after start): 3rd MIX button 2 DOUBLE
+(button 1 EXPERT); complete, 4th and 5th MIX button 3 DOUBLE, button 5 HIDDEN, button 1 with 2P
+start BATTLE. In 6th MIX on, HIDDEN and SUDDEN are game options (EFFECT held at the sound select,
+button 5 once or twice), and DOUBLE is two credits with both start buttons held as the song is
+chosen. In DOUBLE the mod draws the left field the IIDX 1P way and leaves the right one: the
+turntables on the outside, as IIDX's DOUBLE has them; in 4th and 5th MIX a scratch on the left
+field lights its lane on the left.
+
+Checked (2026-11-27/28), each game with and without the mod, the same input script, the differing
+columns found over every snapshot pair:
+- 1st MIX: the scripted stage (`oracle/scripts/bm1stmix-play.his`, the regress case bm1stmix-play),
+  the attract's play demo, the practice (its arrows), a two-player game; the work RAM at the stage's
+  end the same but for the sprites' x and one byte of the hard disk's sound streaming.
+- 2nd MIX: a stage of the EXPERT course, a NORMAL stage, the practice (tutorial and stage), a
+  two-player game, the attract's play demo; the play report (the judgement counts) the same.
+- 3rd MIX (both builds): the practice (tutorial, arrow, stage), NORMAL, EXPERT, a two-player game,
+  the attract's play demo, DOUBLE; the scratch's flash and notes, the keys' flashes and every lane's
+  light among the pictures.
+- complete MIX (JA-B; UA-B on EASY, practice and DOUBLE): EASY, HARD, an EXPERT course, the practice
+  (its arrow), DOUBLE (a scratch hit on the left field), HIDDEN, BATTLE, a two-player game, the
+  attract's play demo.
+- 4th and 5th MIX: BASIC, HARD and the EXPERT course (the turntable at the mode select), DOUBLE (a
+  scratch on the left field; in 4th MIX also a black key's pressed picture on the turned-over
+  keyboard), HIDDEN, BATTLE, a two-player game, the attract's play demo.
+- Club MIX: NORMAL and EXPERT at its play style select, a two-player game, the attract's play demo;
+  with the presses moved a frame (above). Its practice's arrow is patched but wasn't seen in a run.
+- complete MIX 2 (both programs): NORMAL, DOUBLE, a two-player game, the attract's play demo, a
+  stage in event mode (complete MIX 2's other modes looked the same; its centre layout itself was not
+  reached).
+- 6th MIX: NORMAL, EXPERT (its judgement counters on screen), FREE, DOUBLE, a two-player game,
+  HIDDEN, SUDDEN, the attract's play demo, event mode's CENTER PLAY and DOUBLE.
+- CORE REMIX: NORMAL and the mode select's two other modes, DOUBLE, a two-player game, the
+  attract's play demo, CENTER PLAY.
+- 7th MIX: NORMAL, EXPERT, FREE, DOUBLE, a two-player game, HIDDEN, SUDDEN, SEPARATE, two attract
+  demos, CENTER PLAY.
+- THE FINAL: NORMAL, DOUBLE, a two-player game, SEPARATE, the attract's play demo (its HOW TO PLAY),
+  CENTER PLAY, and HIDDEN and SUDDEN as far as the keys go (whether the option took wasn't seen).
+
+Everything differs only in x 32..111 (x 30..111 where the old picture reached left of the field;
+where a moved flash overhangs the frame, x 24..119; where a moved practice arrow was or is now,
+x 0..143), player 2's side the same to the pixel, the scores and the stages' ends the same. SEPARATE
+and CENTER PLAY: pictures identical with and without the mod. Not checked: real hardware, test mode,
+1st MIX's EXPERT course, 3rd MIX's HIDDEN and BATTLE, complete MIX's and later games' "free zone"
+notes (no song tried had one), Club MIX's DOUBLE, HIDDEN and BATTLE (they are game options of event
+mode there: `--dip DSW3=0xdf`; the options' prompt is drawn only then, but EFFECT held at the sound
+select didn't show them to the script), CORE REMIX's HIDDEN and SUDDEN (no option panel showed), THE
+FINAL's FREE and EXPERT (the scripted turntable didn't move its mode select).
+
+## beatmania III's 1P side as IIDX's (`games/<id>/mods/iidx-1p-side`)
+
+beatmania III draws both players' fields with the turntable lane on the right of the keys; beatmania
+IIDX has it on the left for 1P. The mod draws player 1's field as player 2's seen in a mirror, the
+keys still 1 to 5 from the left: the turntable lane at x 19..56 and the three white-key lanes at 56,
+81 and 106, the same 113 pixels as before; with the foot pedal's own lane (a player's FOOT PEDAL set
+to a lane) the pedal lane outermost on the left, then the turntable, then the keys. Player 2's field
+is as it was, and in DOUBLE the left field is drawn the same way, so the two turntables are on the
+outside as in IIDX's DOUBLE (below). Only the pictures move: the controls are bound as before, and
+the game judges and plays the same notes. For THE FINAL (`bm3final`, HIKARU.EXE of GCC01-JC), APPEND 7th MIX
+(`bm37th`, GCB07-JC), APPEND 6th MIX (`bm36th`, GCA21-JC) APPEND CORE REMIX (`bm3core`,
+GCA05-JC) and the first beatmania III (`bm3`, GQ972 JA-B): one engine at other addresses in each,
+the patches made for each program by the same rules (the engine's functions and tables found by
+their shape).
+
+Why a mirror: the panel under each field is one picture with the key slots, the turntable's box and
+the score box painted in, and a patch can't cut a picture apart; but 2P's panel is laid out the other
+way round from 1P's (its border on the other side), and the graphics chip can draw any picture
+mirrored. So 1P's panel is 2P's picture mirrored, and everything else of 1P's goes where 2P's would
+be in the mirror (x -> 639 - x - width + 1), 1P's key k taking 2P's key 6-k's place. A turntable
+moved and the pedal lane left on the right ([TT | keys | pedal]) would need that picture cut in three.
+
+What draws the field, and what the mod changes (THE FINAL's addresses):
+
+- **Interfaces.** A play screen is one of 13 "interfaces" (a table of 0x70-byte records from
+  0x800e91e8: per interface its start, keyboard, lanes, notes and judgement functions). A song has
+  its own (by its version's folder), and the INTERFACE option chooses one (the option's value at
+  0x80103684, 1-8, through the table at 0x80040d2c). The mod changes interfaces 0-5 (the option's
+  looks; 3 is THE FINAL's own and the attract's play demo's) and 9 (the practice stage's, interface
+  2's pictures) and 7 (DOUBLE's two fields in the middle); 6, 8, 10, 11 and 12 (6 a look the
+  option doesn't reach here, 8 a DOUBLE one it doesn't reach either, 11/12 CENTER PLAY's one field,
+  10 a field without lanes) are as they were. 7th and 6th MIX have the same 13 (tables at
+  0x800ea62c, 0x800d7a54); CORE REMIX 10 (0x800bc54c; its practice's is 7, its DOUBLE's 6), where
+  the option's value v picks interface (v - 1) % 6.
+- **The pictures** are the program's own data: each interface's bank (descriptors from 0x800e1fc8:
+  a list of rectangles, a list of 20-byte parts (rectangle, x, y, x scale, y scale, pivot...) and
+  the animations' keyframes). Objects (FUN_8000775c) are drawn from their animation's parts at the
+  object's place; a negative x scale draws a part mirrored.
+- **The lanes**: three white-key lanes (keys 1, 3, 5) of 26-px sprites 25 px apart and a 38-px
+  turntable lane; a black key's notes run on the line between two white lanes, and a white lane's
+  lit look is chosen from the keys over it (the black key on its left, the white key, the black key
+  on its right). Each interface's lanes function draws them every frame at x from tables (THE
+  FINAL's own: 0x8005992c and 0x80059964; with the pedal lane 0x80059944 and 0x8005996c): the
+  tables get 2P's places mirrored. A lane sprite has its separator line on its right edge, so 1P's
+  are drawn mirrored, and a lane lit by "black key on the left" is shown with the look for "on the
+  right" and the other way round (mirrored, its halves change sides). That choice is made in code:
+  each lane draw of those functions goes through a small routine (one an interface, in memory the
+  program leaves unused, from 0x80002400) that mirrors the sprite when its x is under 320.
+- **The field's backdrop** (the dark field with the same separator lines painted in, and its fade at
+  the bottom, drawn as blended strips when TRANS-LUCENT is on): FUN_80047be4, called with 1P's x
+  (19) and 2P's (508). 1P's call goes through a routine that has it drawn mirrored at 2P's place
+  mirrored (18; with the pedal lane 8): three of that function's instructions take their draw's
+  flags from a word the routine sets (0 for everything else, so other callers draw as before).
+- **The notes**: made by each interface's notes function at x from a table in the small-data area,
+  9 lanes x (x, y) a player (keys 1-5, turntable, pedal, turntable, measure line): 0x80107a14 for
+  interfaces 0-5 and 9, 0x80107a5c with the pedal lane (copies the program makes at start of its
+  data 0x1e10c lower; patched in RAM, the patch waiting for the copy). The measure line's place is
+  its picture's part (moved with the panel's parts below).
+- **The keyboard pictures, the hit flashes and the pedal's marks** (under the field: keys, turntable,
+  pedal; the explosion at the judgement line; the pedal's mark over a key it stands for): made once
+  a stage by FUN_80048714 from each interface's tables ((animation, x, y) x 8 items a player). An
+  item's place is the table's x, or (interfaces 0-2) in its animation's parts: either is moved to
+  2P's mirrored item (key 1 to 2P's key 5 mirrored...), part by part where an animation has
+  several (interface 5's turntable).
+- **The panel under the field and the other pictures of 1P's** (the pedal/effect mark under the
+  turntable, the keyboard's frame, a judgement-line glow): parts of the interface's bank whose 2P
+  twin is the same picture 489 px (or more) to the right: at the twin's place mirrored, and drawn
+  mirrored when 60 px wide or more; a panel that is two pictures (1P's, 2P's) gets 2P's picture,
+  mirrored. Interface 0 draws its keyboard frame from its lanes function (x 7 -> 6, mirrored);
+  interface 4 makes its turntable's mark at a place from a table (0x80059a24); interface 5 draws the
+  whole bottom of the screen as one 640x160 picture from its lanes function: a routine draws, before
+  it, the picture's part under 2P's field mirrored over 1P's (same list and priority; the later draw
+  of the same priority goes under).
+- **The score digits and "INSERT COIN"** under 1P's field: x tables in the small-data area per
+  interface (THE FINAL's 0x80107be0, 0x80107bf0...): 2P's mirrored (1 px for most).
+
+- **The first beatmania III** (`bm3`) is the same engine, older (8 interfaces from 0x800add64; the
+  INTERFACE option's word 0x80102c42, 1-6 = interfaces 0-5; 6 is DOUBLE's, 7 the practice's),
+  with three differences the mod handles in its own way:
+  - no backdrop function: each lanes function draws both fields' backdrops itself; 1P's call gets
+    its flags word (stored at 60(r1)) 0x20 -> 0x60 (mirrored) and 2P's x mirrored;
+  - its picture draw (0x8000b554) clamps a negative x scale to 1 where the later programs draw the
+    picture mirrored, so a mirrored part (the panel) came out 1 px wide and the rest of that frame's
+    drawing went wrong (two white rectangles over the middle, the panel black): its `li r28, 1`
+    becomes a call to a routine that does what the later programs do. That function draws every
+    picture, so in this game it runs interpreted throughout (about 5,500 instructions a frame in a
+    stage, against about 1,300 in the others);
+  - the notes' places are their pictures' parts (one animation a lane and a player, the same ones
+    for every interface): 1P's are mirrored part by part, and DOUBLE's interface 6, which adds a place
+    of its own to them (a table at 0x80103b20, 1P's +179, 2P's -179), keeps its places: the
+    pictures moved, it comes out as 2P's mirrored about the pair's middle. Interface 4's bottom
+    picture (an object) is mirrored from the lanes' first draw, there being no backdrop function to call the routine from.
+  The pedal layout of this game already has 1P's pedal lane on the left of the keys ([pedal | keys |
+  TT]); with the mod it is 2P's mirrored, [TT | keys | pedal]. Its "FOOT" lettering reads mirrored
+  (the redraw made for the later games isn't placed here).
+
+What isn't the same as 2P's mirror, or not moved:
+
+- The bottom of the screen drawn as one 640-px picture: interface 5 draws it from its lanes function
+  (a routine draws its part under 2P's field mirrored over 1P's first: the later draw of the same
+  priority goes under); interface 4 makes it an object (four colours by the gauge), and a routine
+  before 1P's backdrop finds that object's current picture and draws the same part mirrored from
+  the field's bottom (row 388) down; the rows beside the field above it (x 0-18, 132-139, rows
+  362-387) stay the game's. Interface 2's needs nothing (its keys and turntable box are pictures of
+  their own).
+- Lettering painted into a mirrored picture would read mirrored. Two places, both redrawn not
+  mirrored at their mirrored place by the same kind of routine: "FOOT" in the pedal's slot of the
+  pedal layout's panel (2P's picture's columns 111-130, rows 392-451), and the small vertical label
+  beside the turntable's button in interface 5's bottom picture (columns 617-622, rows 436-470).
+  No other lettering was found in the mirrored pictures (panels, keyboard frames, the backdrop,
+  the lanes, the measure line) of interfaces 0-5.
+- The pictures in the middle of the screen that show the controller (the attract's How to Play,
+  the practice's photographs) are pictures, and still show the turntable on the right.
+- The judgement word and combo, the lane cover's fade and the BGA stay as they were (field-wide,
+  centred).
+- **DOUBLE** is IIDX's: the left field's turntable on the left, the right field's on the right
+  (the turntables on the outside). DOUBLE is chosen on the screen before Start (1P's key 3, then
+  1P Start). Its interface comes from a table of its own by the INTERFACE option's value (THE
+  FINAL 0x80040d7c, 7th 0x80047cac, 6th 0x80046468: 7, 7, 0, 1, 2, 3, 3, 4, 5, 8 for values 0-9;
+  CORE REMIX and the first: none set -> their interface 6, a value v -> (v - 1) % 6). With no look
+  chosen it is the DOUBLE interface (THE FINAL/7th/6th 7, CORE REMIX/first 6): two fields side by
+  side in the middle (lanes from x 198 and 329, the pair from 179 to 460), each with its turntable
+  on the right. With a look it is that look's interface (0-5): the two fields at the screen's sides,
+  as two players, so the left one is already 1P's mirrored one. The DOUBLE interface is new in the
+  mod: the left field becomes the right one seen in a mirror about the pair's middle; the pair
+  being centred on the screen, that middle is the screen's (x -> 639 - x - width + 1), the same rule
+  as 1P's side, applied to that interface's lanes, notes, hit flashes, keyboard pictures and panel,
+  key k at key 6-k. The panel is part of a 640-px picture at the bottom: only its keyboards' row
+  (rows 360-453) is drawn mirrored from 2P's; the strip under it (SCORE, GROOVE GAGE, the gauge,
+  B.P.M.) stays the game's. (The first game's notes: their pictures already moved for the other interfaces,
+  its interface 6's own note places come out unchanged.) The right field is not touched. BATTLE
+  plays on the normal interfaces, so it gets the 1P side as single play does. CENTER PLAY (THE
+  FINAL's 11 and 12, one field in the middle with its turntable already on the left) is as it was.
+
+The code runs interpreted: the lanes function of each changed interface (once a frame) and the
+backdrop function (twice a frame), about 1,300 instructions a frame in a stage; the rest of the
+program keeps its translated code. A table-only mod (no code, the program wholly native) moves every
+place, but leaves 1P's lane separators and the backdrop's painted lines on the keys' right side
+(the first build was that: lines at 80/105/130 and the backdrop's at 43/68/93). Interpreted
+functions take interrupts at other points, so the sound digest isn't the game's own (as with any
+code patch); the picture and the stage's timing are: in the scripted stage every frame's centre of
+the screen (gauge, effector, BGA) is the same as without the mod.
+
+Checked (2026-11-27/28), each run with and without the mod, the same frames compared, in each of the
+five games: a stage with each INTERFACE look (the option's word set by the script at the sound
+select: THE FINAL 0x80103684, 7th 0x80103764, 6th 0x801038fc, CORE REMIX 0x8010329c, first 0x80102c42), the
+pedal-lane layout (the player's pedal word set to 6: 0x802535d8, 0x80350bb8, 0x8034f078,
+0x8034d810, 0x802b9520), the practice stage, a two-player stage, and a stage played by a script (keys every 11
+frames, the turntable every 77) to its end; THE FINAL also its attract How to Play. Everything
+differs only in x 0..139 (interface 5: also its spectrum analyser in the middle, which follows the
+sound); 2P's field the same to the pixel; the score the same in every frame (its digits a pixel
+over) and the screen after the stage the same. In the first game, in two of its six looks
+(interfaces 1 and 5) the BGA ran slightly differently in the compared frames, and it shows through
+both fields' translucent backdrops, 2P's included; the stage itself (notes, judgements, score) was
+the same, and in the scripted stage every compared frame's centre was the same.
+DOUBLE (2026-11-28), in each of the five games, reached through the game's own screens (coins, 1P's
+key 3, 1P Start, the mode and song select): a stage with the DOUBLE interface, one with each look
+(the option's word set at the song select; interface 5 in THE FINAL, 7th and 6th by their DOUBLE
+table's first entry set to 5, THE FINAL not keeping the value 8 that leads there), the pedal
+layout, and a stage played by a script on both fields to its end. The differences are in the left field's columns (x 179-318, or 0-139
+with a look; rows 0-453 with the DOUBLE interface, the strip under the keyboards the same to the
+pixel, also with the pedal set); the score, the gauge and the centre the same; the right field the same except, in a
+few frames, one or two right-field notes or a key's light one animation step apart, a measure line
+one row apart (6th), or interface 5's spectrum analyser, which follows the sound: the mod's
+interpreted code moves the game's timing by a fraction of a frame, as noted above, not its pictures.
+A normal two-player stage was run again in each game after the change: as before.
+Not checked: on real hardware, the pedal layout
+reached through the FOOT PEDAL option itself, BATTLE, the tsunagi/shikomi courses.
 
 ## beatmania IIDX's keysounds on Twinkle (`games/<id>/mods/quick-keysounds`)
 

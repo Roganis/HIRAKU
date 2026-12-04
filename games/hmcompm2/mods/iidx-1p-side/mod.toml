@@ -1,0 +1,185 @@
+name = "IIDX-style 1P side"
+version = "0.1"
+game = "hmcompm2"
+description = "Player 1's turntable lane on the left of the five keys, as beatmania IIDX's 1P side: the lanes, notes, the lanes' lights, the judgement bar, the note flashes, the keyboard and turntable pictures. Display only: the controls, judging and sound are the game's own. Player 2's side is as it was. For the program 988UAA01/02 (UA-A)."
+
+# hiphopmania complete MIX 2 (beatmania complete MIX 2 abroad; 6th MIX's engine came from it: docs/MODS.md
+# "beatmania's 1P side as IIDX's"). The game has a centre layout with player 1's turntable on the
+# left (keys at x 256.., the scratch at 216, a keyboard picture of its own); the mod draws the usual
+# field at x 32..111 the same way, from it.
+#
+# The lanes: the stage screen is a map of 32x32 blocks (16 tile codes, then 16 attribute bytes); each
+# 8-pixel column of the field is one tile in a palette of its own (keys 0x11-0x16, the scratch
+# 0x17; the game lights a lane by its palettes, so the lights go with the tiles): a plain tile
+# (0001) or one with a line (3eac turned over: on its left). Now the scratch's three plain columns
+# at x 32..55, its lined one turned back (the line at x 63), the keys' six at x 64..111, each tile
+# with its palette; the judgement bar's row the same way; under it, the keyboard's and turntable's
+# tiles change places (the frame's bottom row stays).
+
+[[patch]]                      # x 32..63, the lanes: the keys' first four columns -> the scratch's (its line turned over to x 63) (block at y 0..31)
+address = 0x00058880
+original = "000100013eac0001000100013eac0001000100013eac0001000100013eac000111125314111253141112531411125314"
+replace  = "0001000100013eac0001000100013eac0001000100013eac0001000100013eac17171717171717171717171717171717"
+
+[[patch]]                      # x 64..95, the lanes: the keys' last two columns and the scratch's first two -> the keys' first four (block at y 0..31)
+address = 0x000588b0
+original = "3eac00013eac00013eac00013eac00013eac00013eac00013eac00013eac000155165717551657175516571755165717"
+replace  = "000100013eac0001000100013eac0001000100013eac0001000100013eac000111125314111253141112531411125314"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 0..31)
+address = 0x00058b80
+original = "000100010ba139dc000100011e4a26fd00010001275338670001000139d569cf17171010171710101717101017171010"
+replace  = "3eac00010ba139dc3eac00011e4a26fd3eac0001275338673eac000139d569cf55161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 32..63)
+address = 0x00058b20
+original = "0001000139d939da0001000139e139e20001000139e939f00001000139f339f017171010171710101717101017171010"
+replace  = "3eac000139d939da3eac000139e139e23eac000139e939f03eac000139f339f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 64..95)
+address = 0x00058a90
+original = "0001000139f639f00001000139f939f00001000139fc39f00001000139ff39f017171010171710101717101017171010"
+replace  = "3eac000139f639f03eac000139f939f03eac000139fc39f03eac000139ff39f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 96..127)
+address = 0x00058820
+original = "000100013a0339f0000100013a0e39f0000100013a1e39f0000100013a2439f017171010171710101717101017171010"
+replace  = "3eac00013a0339f03eac00013a0e39f03eac00013a1e39f03eac00013a2439f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 128..159)
+address = 0x00058520
+original = "000100013a2739f0000100013a2a39f0000100013a2f39f0000100013a3439f017171010171710101717101017171010"
+replace  = "3eac00013a2739f03eac00013a2a39f03eac00013a2f39f03eac00013a3439f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 160..191)
+address = 0x00058220
+original = "000100013a3739f0000100013a3a39f0000100013a3d39f0000100013a4139f017171010171710101717101017171010"
+replace  = "3eac00013a3739f03eac00013a3a39f03eac00013a3d39f03eac00013a4139f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 192..223)
+address = 0x00058700
+original = "000100013a4539f0000100013a4839f0000100013a4b39f0000100013a5939f017171010171710101717101017171010"
+replace  = "3eac00013a4539f03eac00013a4839f03eac00013a4b39f03eac00013a5939f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 224..255)
+address = 0x00058610
+original = "000100013a6639f0000100013a6a39f0000100013a7239f0000100013a7739f017171010171710101717101017171010"
+replace  = "3eac00013a6639f03eac00013a6a39f03eac00013a7239f03eac00013a7739f055161010551610105516101055161010"
+
+[[patch]]                      # x 96..127, the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 256..287)
+address = 0x000586a0
+original = "000100013a7e39f0000100013a9939f0000100013ad539f0000100013afb39f017171010171710101717101017171010"
+replace  = "3eac00013a7e39f03eac00013a9939f03eac00013ad539f03eac00013afb39f055161010551610105516101055161010"
+
+[[patch]]                      # x 32..63, the judgement bar and the lanes: the keys' first four columns -> the scratch's (its line turned over to x 63) (block at y 288..319)
+address = 0x00058760
+original = "000100013eac0001000100013eac0001000100013eac0001fdc0fdc0fdc1fdc011125314111253141112531411121314"
+replace  = "0001000100013eac0001000100013eac0001000100013eacfdc0fdc0fdc0fdc117171717171717171717171717171757"
+
+[[patch]]                      # x 64..95, the judgement bar and the lanes: the keys' last two columns and the scratch's first two -> the keys' first four (block at y 288..319)
+address = 0x000587f0
+original = "3eac00013eac00013eac00013eac00013eac00013eac0001fdc1fdc0fdc1fdc055165717551657175516571715161717"
+replace  = "000100013eac0001000100013eac0001000100013eac0001fdc0fdc0fdc1fdc011125314111253141112531411121314"
+
+[[patch]]                      # x 96..127, the judgement bar and the lanes: the scratch's last two columns -> the keys' last two (x 96..111), the frame as it was (block at y 288..319)
+address = 0x00058d30
+original = "000100013afe39f0000100013b0139f0000100013b073b0afdc0fdc03b323b3317171010171710101717101017171010"
+replace  = "3eac00013afe39f03eac00013b0139f03eac00013b073b0afdc1fdc03b323b3355161010551610105516101015161010"
+
+[[patch]]                      # x 32..63, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 320..351)
+address = 0x00058070
+original = "39ea39eb39ec39ed39db02520253025539db025c025d025e39db0265414c02661f1f1f1f1f1f1f1f1f1f1f1f1f1f5f1f"
+replace  = "024e024f0250025102580259025a025b0261026202630264026702680269026a1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
+
+[[patch]]                      # x 64..95, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 320..351)
+address = 0x00058040
+original = "39ee39ea024e024f0256025702580259025f026002610262026539db026702681f5f1f1f1f1f1f1f1f1f1f1f5f5f1f1f"
+replace  = "39ea39eb39ec39ed39db02520253025539db025c025d025e39db0265414c02661f1f1f1f1f1f1f1f1f1f1f1f1f1f5f1f"
+
+[[patch]]                      # x 96..127, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 320..351)
+address = 0x00058010
+original = "025002513b3a3b3d025a025b3b4b3b4c026302643b5b3b5c0269026a3b3a000e1f1f10101f1f10101f1f10101f1f1010"
+replace  = "39ee39ea3b3a3b3d025602573b4b3b4c025f02603b5b3b5c026539db3b3a000e1f5f10101f1f10101f1f10105f5f1010"
+
+[[patch]]                      # x 32..63, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 352..383)
+address = 0x00057e60
+original = "39db1eff0001000139db1eff0001000139ea0273027502753a153a133a113a101f1f1f1f1f1f1f1f9f1f1f1f10101010"
+replace  = "026b026c026d026e026f027002710272027702780279027a3a153a133a113a101f1f1f1f1f1f1f1f1f1f1f1f10101010"
+
+[[patch]]                      # x 64..95, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 352..383)
+address = 0x00057e30
+original = "1eff39db026b026c1eff39db026f027002730276027702783a113a0f3a103a115f5f1f1f5f5f1f1f5f1f1f1f50101050"
+replace  = "39db1eff0001000139db1eff0001000139ea0273027502753a113a0f3a103a111f1f1f1f1f1f1f1f9f1f1f1f50101050"
+
+[[patch]]                      # x 96..127, the keyboard and turntable's tiles under their pictures: the turntable's at x 32..63, the keyboard's at 64..111 (block at y 352..383)
+address = 0x00057e00
+original = "026d026e3ba2000e027102723ba2000e0279027a419041923a133a153bac3bbb1f1f10101f1f10101f1f101050501010"
+replace  = "1eff39db3ba2000e1eff39db3ba2000e02730276419041923a133a153bac3bbb5f5f10105f5f10105f1f101050501010"
+
+# The notes: x written by instructions (move.w #x), player 1 and 2 per lane, one set per layout;
+# player 1's standard ones become the centre's less 184 (its field starts at x 216): keys +32, the
+# scratch's two kinds 80 -> 32. The hit flash: an (x, y) table, player 1's six lanes first: keys
+# +32, the scratch 96 -> 48. The keyboard: seven objects a player at the field's left edge (keys,
+# turntable, the panel under it), their animations from a byte table, a row of seven per layout;
+# the instruction that reads it calls a routine in the ROM's unused end, which gives player 1 in
+# the standard layout the centre's row (its keyboard with the turntable on the left).
+
+
+[[patch]]                      # the notes, key 1: x 40 -> 72 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a6d6
+original = "0028"
+replace  = "0048"
+
+[[patch]]                      # the notes, key 2: x 48 -> 80 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a6e2
+original = "0030"
+replace  = "0050"
+
+[[patch]]                      # the notes, key 3: x 56 -> 88 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a6ee
+original = "0038"
+replace  = "0058"
+
+[[patch]]                      # the notes, key 4: x 64 -> 96 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a6fa
+original = "0040"
+replace  = "0060"
+
+[[patch]]                      # the notes, key 5: x 72 -> 104 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a706
+original = "0048"
+replace  = "0068"
+
+[[patch]]                      # the notes, the scratch: x 80 -> 32 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a712
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # the notes, the scratch's second kind: x 80 -> 32 (move.w #x; CENTER PLAY's place less 184)
+address = 0x0000a72a
+original = "0050"
+replace  = "0020"
+
+[[patch]]                      # player 1's hit flashes: x 40 48 56 64 72 96 -> 72 80 88 96 104 48 (y 320 each)
+address = 0x000272a4
+original = "002801400030014000380140004001400048014000600140"
+replace  = "004801400050014000580140006001400068014000300140"
+
+[[patch]]                      # jsr $fd000; nop (was: moveq #0,D5; move.b (A3,D1.w),D5; move.l D5,-(A7)): the animation pushed by a routine
+address = 0x0000ab8c
+original = "7a001a3310002f05"
+replace  = "4eb9000fd0004e71"
+
+[[patch]]                      # the routine: for player 1 (D0 0) in the standard layout (A3 the table's first row) the animation from CENTER PLAY's row (14 bytes on), else as the game did; pushed on the caller's stack
+address = 0x000fd000
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "7a004a40660eb7fc00026d5466061a33100e60041a331000285f2f054ed4"
+
+# The ROM test at power-on sums each program chip's bytes in 16 bits; these bytes in the unused end
+# bring both sums back to the game's own: each chip's sum of (replace - original) over the patches,
+# taken from 65536, is what they take off (0xff - n each, n up to 255; even bytes chip 0, odd chip 1).
+
+[[patch]]                      # keeps the two chips' sums
+address = 0x000fe000
+original = "ffffffffffffffffffffffffffffffffffffffffffffffff"
+replace  = "0000000000008700ff00ff00ff00ff00ff00ff00ff00ff5e"

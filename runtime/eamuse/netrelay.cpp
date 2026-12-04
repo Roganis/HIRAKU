@@ -208,6 +208,7 @@ void RelayServer::run() {
         // behind the key: the bytes as they came (not yet whole records), and the two directions
         uint32_t ip = 0;
         bool decided = false, keyed = false;   // decided: by its first bytes, in clear or behind a key
+        std::string shop;   // whose shop's LAN its broadcasts reach (shop_lan): "key", "clear" or "machine PCBID"
         std::string raw;
         net::Sealer out;
         net::Opener opened;
@@ -237,7 +238,19 @@ void RelayServer::run() {
         return put(fd, bytes.data(), bytes.size());
     };
     auto away = [&](const Cabinet &c, const char *why) { if (turned_away) turned_away(c.ip, why); };
+    int said_here = -1, said_waiting = -1;   // (counted's last: said again only when one changes)
+    auto count = [&] {
+        if (!counted) return;
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        int here = 0, waiting = (int)lobby.waiting(now);
+        for (auto &[fd, c] : cabinets) here += c.greeted;
+        for (auto &[port, l] : pc_lobbies) waiting += (int)l.waiting(now);
+        if (here == said_here && waiting == said_waiting) return;
+        said_here = here, said_waiting = waiting;
+        counted(here, waiting);
+    };
     for (;;) {
+        count();   // (each turn: after a second at most, a lobby's entry that ran out is counted gone)
         std::vector<pollfd> fds{net::watch(listen_fd_, POLLIN)};
         for (auto &[fd, c] : cabinets) fds.push_back(net::watch(fd, POLLIN));
         if (net::poll(fds.data(), fds.size(), 1000) < 0) {
@@ -275,6 +288,7 @@ void RelayServer::run() {
                 if (hello == 0) {
                     if (key.set() || only_machines) { away(c, only_machines ? "without a machine's key, and only machines' own keys are taken" : "without the key"); gone.push_back(fd); continue; }
                     c.decided = true;
+                    c.shop = "clear";
                 } else if (hello == net::keyed::kHello2 && !machine_key) {
                     send_all(fd, key.set() ? net::keyed::kOneKey : net::keyed::kNoKey, 4);
                     away(c, key.set() ? "with a machine's key (hk2.), and this server has one key for all" : "with a machine's key (hk2.), and this server has no key");
@@ -293,8 +307,10 @@ void RelayServer::run() {
                 } else {
                     if (c.raw.size() < hello) continue;
                     net::Key k = key;
+                    c.shop = "key";
                     if (hello == net::keyed::kHello2) {
                         const std::string id = net::keyed::hello_id((const uint8_t *)c.raw.data());
+                        c.shop = "machine " + id;
                         if (!machine_key(id, k)) {
                             send_all(fd, net::keyed::kUnknownMachine, 4);
                             away(c, ("with machine " + id + "'s key, which isn't an enabled machine of the database with a key").c_str());
@@ -326,7 +342,8 @@ void RelayServer::run() {
                 memcpy(&h, c.in.data(), sizeof h);
                 c.in.erase(0, sizeof h);
                 if (h.magic != MAGIC || h.version != VERSION) { gone.push_back(fd); continue; }
-                c.address = next++;
+                do c.address = next++;   // (never an address a broadcast goes to, nor a network's own: x.y.z.0)
+                while ((c.address & 255) == 0 || (c.address & 255) == 255);
                 Hello mine{MAGIC, VERSION, c.address};
                 if (!put(fd, &mine, sizeof mine)) { gone.push_back(fd); continue; }
                 c.greeted = true;
@@ -342,6 +359,17 @@ void RelayServer::run() {
                 Packet k{c.address, h.dst, h.sport, h.dport,
                                    std::vector<uint8_t>(c.in.begin() + sizeof h, c.in.begin() + (ptrdiff_t)(sizeof h + h.size))};
                 c.in.erase(0, sizeof h + h.size);
+                // a broadcast, on a shop's LAN: to the other cabinets of the sender's shop, from its address
+                if (shop_lan && broadcast(k.dst)) {
+                    int reached = 0;
+                    for (auto &[ofd, o] : cabinets)
+                        if (ofd != fd && o.greeted && o.shop == c.shop) {
+                            if (!put_packet(ofd, k)) gone.push_back(ofd);
+                            reached++;
+                        }
+                    if (log) say(dotted(k.src) + " broadcast to port " + std::to_string(k.dport) + ", " + std::to_string(reached) + " reached");
+                    continue;
+                }
                 // to a cabinet: passed on, from the sender's address
                 int to = -1;
                 for (auto &[ofd, o] : cabinets)
@@ -359,7 +387,7 @@ void RelayServer::run() {
                         say(dotted(k.src) + " lobby " + (kind >= 0 && kind < 4 ? kinds[kind] : "?") + " (port " + std::to_string(k.dport) + ")");
                     }
                 }
-                // anywhere else (a broadcast, a shop's LAN): nowhere
+                // anywhere else (a broadcast without shop_lan, an address nobody has): nowhere
             }
         }
         for (int fd : gone)

@@ -3,6 +3,7 @@ id = "popn17"
 title = "pop'n music 17 THE MOVIE"
 family = "pcpopn"       # pop'n on a PC: 9 buttons, the e-AMUSEMENT reader and 10-key, the board's lamps
 core = "pc"             # Konami's own program in HIRAKU's cabinet (runtime/pc/, PLAN.md section 30)
+net_battle = "relay"    # NET TAISEN meets through hiraku-eamuse's lobby and relay: the launcher's rooms (docs/EAMUSE.md)
 
 [pc]
 exe = "popn17.exe"      # in prog/<date>/, the newest date the newest program

@@ -87,6 +87,8 @@
 #include "picturedialog.h"
 #include "unlocksdialog.h"
 #include "webpages.h"
+#include "room.h"
+#include "roomdialog.h"
 #include "settingsdialog.h"
 #include "report.h"
 #include "shell/sys.h"
@@ -644,6 +646,15 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     pagesAct->setToolTip(tr("The server inside HIRAKU's settings, the cards and their PINs, the players and their scores, in "
                             "your browser on this PC (also in Settings, e-AMUSEMENT)"));
     if (const QString missing = webpages::missing(webpages::where()); !missing.isEmpty()) pagesAct->setToolTip(missing);
+    // NET TAISEN rooms (room.h): host one, or join a friend's, without a command line
+    auto *roomAct = file->addAction(theme::icon(mdi::connection), tr("NET TAISEN room…"), this, [this] { openRoom(0); });
+    roomAct->setToolTip(tr("Host a room or join one: pop'n music's NET TAISEN with friends on other PCs"));
+    m_roomLabel = new QLabel;
+    m_roomLabel->setTextFormat(Qt::RichText);
+    connect(m_roomLabel, &QLabel::linkActivated, this, [this] { openRoom(0); });
+    statusBar()->addPermanentWidget(m_roomLabel);
+    connect(&Room::instance(), &Room::changed, this, &MainWindow::roomChanged);
+    roomChanged();
     file->addAction(tr("Open the HIRAKU folder"), this, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(cfg::rootDir())); });
     file->addAction(tr("Open the settings folder"), this, [] {
         QDir().mkpath(cfg::configDir());
@@ -1018,6 +1029,7 @@ void MainWindow::closeEvent(QCloseEvent *e) {
     }
     planBack();
     WebPages::instance().stop();   // the e-AMUSEMENT pages' program goes with the launcher
+    Room::instance().leave();      // ... and a room's server: the room closes
     if (m_menu.state() != QProcess::NotRunning) {   // the game menu goes with the launcher
         m_menu.terminate();
         if (!m_menu.waitForFinished(3000)) m_menu.kill();
@@ -1407,6 +1419,7 @@ void MainWindow::showDetails() {
                         "Game &gt; Install the e-AMUSEMENT network unit.</p>");
         }
         h += eemallHtml(*g);   // the ee'MALL station's state, or what this pop'n music has to do with it
+        h += roomHtml(*g);     // in a NET TAISEN room: whether this game goes there
         // TR: %1 is the game's save folder
         h += (fresh ? tr("<p>Saves: <tt>%1</tt> (none yet)</p>") : tr("<p>Saves: <tt>%1</tt></p>")).arg(cfg::saveDir(g->id).toHtmlEscaped());
         if (const QString mods = ModsDialog::summary(g->id); !mods.isEmpty())
@@ -1597,9 +1610,8 @@ QStringList MainWindow::arguments(const Game &g) const {
     // software one (PLAN.md section 23)
     if (g.core == "python") a << "--renderer" << s.value("video/pythonRenderer", "vk").toString();
     if (g.core == "python" || g.core == "pc") {   // e-AMUSEMENT, as spice2x's options (runtime/shell/eaoptions.h, docs/EAMUSE3.md)
-        const QString url = s.value("eamuse/url", s.value("eamuse/server")).toString();
-        if (!url.isEmpty()) a << "-url" << url;
-        if (!url.isEmpty() && s.value("eamuse/smartea", false).toBool()) a << "-smartea";
+        // the server: a NET TAISEN room's for a game that battles there, else Settings' (room.h)
+        a << room::serverArguments(s, Room::instance().session(), room::battles(g.netBattle));
         if (QString p = s.value("eamuse/pcbid").toString(); !p.isEmpty()) a << "-p" << p;
         for (int n = 0; n < 2; n++)
             if (QString c = s.value(QString("eamuse/card%1").arg(n)).toString(); !c.isEmpty()) a << QString("-card%1").arg(n) << c;
@@ -1659,6 +1671,77 @@ void MainWindow::controls(const QString &family) {
                                 "check there shows each input as it is pressed.").arg(d.testKeys()),
                              60000);
     play(d.gameToTry());
+}
+
+// NET TAISEN rooms (room.h): the room's window, on its own page when in a room
+void MainWindow::openRoom(int page) {
+    if (!m_roomDialog) m_roomDialog = new RoomDialog(m_games, this);
+    if (page == 1) m_roomDialog->showHostSetup();
+    else if (page == 2) m_roomDialog->showJoin();
+    m_roomDialog->show();
+    m_roomDialog->raise();
+    m_roomDialog->activateWindow();
+}
+
+void MainWindow::hostRoom(const QString &game) {
+    openRoom(1);
+    auto *once = new QObject(this);
+    connect(&Room::instance(), &Room::changed, once, [this, once, game] {
+        const room::Session &s = Room::instance().session();
+        if (s.mode != room::Session::Hosting) return;
+        disconnect(&Room::instance(), nullptr, once, nullptr);   // (once only; the lambda's copy of game lives on till its end)
+        once->deleteLater();
+        printf("room: %s\n", room::encode(s.where).toLatin1().constData());
+        fflush(stdout);
+        if (!game.isEmpty()) play(game);
+    });
+    m_roomDialog->openRoom();
+}
+
+void MainWindow::joinRoom(const QString &code, const QString &game) {
+    openRoom(2);
+    auto *once = new QObject(this);
+    connect(&Room::instance(), &Room::changed, once, [this, once, game] {
+        if (Room::instance().session().mode != room::Session::Joined) return;
+        disconnect(&Room::instance(), nullptr, once, nullptr);
+        once->deleteLater();
+        if (!game.isEmpty()) play(game);
+    });
+    m_roomDialog->setCode(code);
+    m_roomDialog->joinNow();
+}
+
+// ... the status bar's word on it, and the chosen game's line
+void MainWindow::roomChanged() {
+    const Room &r = Room::instance();
+    const room::Session &s = r.session();
+    QString t;
+    if (s.mode == room::Session::Hosting)
+        t = r.cabinets() > 0 ? language::trn("MainWindow", "Hosting a NET TAISEN room: %n cabinet", "Hosting a NET TAISEN room: %n cabinets", r.cabinets())
+                             : tr("Hosting a NET TAISEN room");
+    else if (s.mode == room::Session::Joined)
+        // TR: %1 is the room's address (host:port)
+        t = tr("In the NET TAISEN room at %1").arg(room::plainAddress(s.where));
+    m_roomLabel->setText(t.isEmpty() ? QString() : "<a href=\"room\">" + t.toHtmlEscaped() + "</a>");
+    m_roomLabel->setVisible(!t.isEmpty());
+    if (const Game *g = selected(); g && room::battles(g->netBattle)) showDetails();
+}
+
+QString MainWindow::roomHtml(const Game &g) const {
+    const room::Session &s = Room::instance().session();
+    if (s.mode == room::Session::None || g.core.isEmpty()) return {};
+    if (!room::battles(g.netBattle)) {
+        if (g.core == "python" || g.core == "pc")
+            return tr("<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps Settings' e-AMUSEMENT server.</p>");
+        return {};
+    }
+    return s.mode == room::Session::Hosting
+               ? tr("<p><b>In the NET TAISEN room</b> you host: started now, this game uses the room's server, and meets your "
+                    "friends' cabinets in NET TAISEN.</p>")
+               // TR: %1 is the room's address (host:port)
+               : tr("<p><b>In the NET TAISEN room at %1:</b> started now, this game uses the room's server, and meets the others' "
+                    "cabinets in NET TAISEN.</p>")
+                     .arg(room::plainAddress(s.where).toHtmlEscaped());
 }
 
 // The PC games on Windows with an NVIDIA card: its "Vulkan/OpenGL present method" for the program
@@ -1885,9 +1968,8 @@ void MainWindow::play(const QString &id) {
         env.insert("HK_LANG", language::current());   // its language (runtime/lang/lang.h)
         // a server's key (Settings > e-AMUSEMENT): this way and not as -eakey, so that it is in no
         // command line and no run's log (runtime/shell/eaoptions.h)
-        auto &st = cfg::settings();
-        if (const QString key = st.value("eamuse/key").toString();
-            !key.isEmpty() && !st.value("eamuse/url", st.value("eamuse/server")).toString().trimmed().isEmpty())
+        // (in a NET TAISEN room, the room's key for a game that battles there: room.h)
+        if (const QString key = room::serverKey(cfg::settings(), Room::instance().session(), room::battles(g->netBattle)); !key.isEmpty())
             env.insert("HK_EA_KEY", key);
         boxLook(env);
         // the mods' scripts' font, where a mod on asks for it (requires "fonts": launcher/scriptfont.h)
@@ -1913,7 +1995,14 @@ void MainWindow::play(const QString &id) {
     m_unitInstall = unitState(*g) == "install" ? g->id : QString();
     cfg::settings().remove("cassette/" + g->id);   // "Boot once with the install cassette" is used up
     cfg::settings().remove("cd/" + g->id);         // ... and "Boot once with the install CD"
-    statusBar()->showMessage(tr("Running %1").arg(g->title));
+    if (Room::instance().in() && room::battles(g->netBattle)) {
+        // TR: %1 is the game's title
+        statusBar()->showMessage(tr("Running %1 in the NET TAISEN room").arg(g->title));
+        // TR: %1 is the room's server as the game reaches it (host:port)
+        log(tr("NET TAISEN room: the game uses the room's server, %1").arg(room::gameUrl(Room::instance().session())) + "\n");
+    } else {
+        statusBar()->showMessage(tr("Running %1").arg(g->title));
+    }
     cfg::settings().setValue("ui/lastGame", g->id);
     updateActions();
     if (cfg::settings().value("ui/hideWhileRunning", false).toBool()) hide();

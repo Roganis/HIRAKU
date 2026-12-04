@@ -13,6 +13,8 @@
 //                             (machine add: hk2.PCBID....; then it is -p too, unless -p says one).
 //                             Without the option, HK_EA_KEY's value: what the launcher sets, so that
 //                             the key is on no command line and in no log
+//   -earelay PORT             HIRAKU's: with -url, the TCP port of that server's NET TAISEN relay
+//                             (hiraku-eamuse --relay-port; default 5740, eamuse/lobby.h's Lobby::PORT)
 //   -card0 / -card1 NUMBER    player 1's / 2's card number (16 hex digits, E004...). Without it,
 //                             card0.txt / card1.txt: the working directory's, then the save folder's
 //   -autocard off|p1|p2|both  present the card(s) to the reader whenever it waits for one, so
@@ -39,6 +41,7 @@ struct EaOptions {
     bool ea = false, smartea = false;
     std::string url, pcbid;
     std::string key = env_key();       // the server's key ("": none)
+    int relay_port = 5740;             // -earelay: the server's NET TAISEN relay (Lobby::PORT unless told)
     std::string card[2];               // "" = none given
     bool autocard[2] = {false, false};
     bool autopin = false;
@@ -60,6 +63,14 @@ struct EaOptions {
         if (name == "--eakey") {
             key = value();
             if (key.empty()) *error = "-eakey: empty";
+            return true;
+        }
+        if (name == "--earelay") {
+            const std::string v = value();
+            char *end = nullptr;
+            const long n = std::strtol(v.c_str(), &end, 10);
+            if (v.empty() || *end != 0 || n < 1 || n > 65535) *error = "-earelay: a TCP port, 1 to 65535, not \"" + v + "\"";
+            else relay_port = (int)n;
             return true;
         }
         if (name == "--card0" || name == "--card1") {
@@ -142,6 +153,7 @@ struct EaOptions {
                "  -p PCBID             the cabinet's PCBID (20 hex digits) in the game's calls\n"
                "  -eakey KEY           with -url: the key of a hiraku-eamuse that has one, or this machine's own\n"
                "                       of a hiraku-server (hk2.PCBID...: also -p, unless -p says one) (or HK_EA_KEY's value)\n"
+               "  -earelay PORT        with -url: the server's NET TAISEN relay port (default 5740; hiraku-eamuse --relay-port)\n"
                "  -card0 NUMBER        player 1's card number (16 hex digits, E004...); default: card0.txt in\n"
                "                       the working directory or the save folder (-card1, card1.txt: player 2)\n"
                "  -autocard off|p1|p2|both  the card is presented whenever the reader waits for one\n"

@@ -4,6 +4,7 @@ title = "pop'n music 18 せんごく列伝"
 title_latin = "pop'n music 18 Sengoku Retsuden"   # for the game menu's font (ASCII)
 family = "pcpopn"       # pop'n on a PC: 9 buttons, the e-AMUSEMENT reader and 10-key, the board's lamps
 core = "pc"             # Konami's own program in HIRAKU's cabinet (runtime/pc/, PLAN.md section 30)
+net_battle = "relay"    # NET TAISEN meets through hiraku-eamuse's lobby and relay: the launcher's rooms (docs/EAMUSE.md)
 
 [pc]
 exe = "popn18.exe"      # in prog/<date>/, the newest date the newest program

@@ -1869,7 +1869,7 @@ private:
             // the key, the calls' and the relay's
             if (const hk::net::Key key(ea_.key); key.set()) {
                 std::string why;
-                if (!ea_forward_.start(ip, ea_port, key, &why) || !relay_forward_.start(ip, hk::ea::Lobby::PORT, key, &why)) {
+                if (!ea_forward_.start(ip, ea_port, key, &why) || !relay_forward_.start(ip, (uint16_t)ea_.relay_port, key, &why)) {
                     fprintf(stderr, "e-AMUSEMENT: %s\n", why.c_str());
                     return false;
                 }
@@ -1883,8 +1883,8 @@ private:
                 return true;
             }
             set_env("HK_PC_EA", std::string(ip) + ":" + std::to_string(ea_port));
-            // NET TAISEN: hiraku-eamuse's relay, at its lobby's port (runtime/pc/vsock.c)
-            set_env("HK_PC_RELAY", std::string(ip) + ":" + std::to_string(hk::ea::Lobby::PORT));
+            // NET TAISEN: hiraku-eamuse's relay, at its lobby's port unless -earelay says another (runtime/pc/vsock.c)
+            set_env("HK_PC_RELAY", std::string(ip) + ":" + std::to_string(ea_.relay_port));
             printf("e-AMUSEMENT: online, %s\n", ea_.http_url().c_str());
             return true;
         }

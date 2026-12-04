@@ -28,9 +28,15 @@ struct Listener {
     int64_t clock_start = -1;     // --clock; -1: the host's clock in --tz
     int tz_hours = 9;
     bool quiet = false, relay = true;
+    bool shop_lan = false;
+    bool all_cabinets = false;    // --all-cabinets: no cabinets' list (cabinets.txt not read): who has the key is answered        // --shop-lan: the relay passes broadcasts between one key's cabinets (netrelay.h)
+    int relay_port = 5740;        // --relay-port: NET TAISEN's relay (Lobby::PORT unless told; the cabinets' -earelay)
+    // The relay's cabinets and the ones waiting in a lobby, when either changes (netrelay.h's counted;
+    // hiraku-eamuse --parent says them to the launcher). Set before serve()
+    std::function<void(int cabinets, int waiting)> relay_counted;
 
     // argv[i] taken if it is a serving option (--port --bind --allow --cabinets --key-file --clock
-    // --tz --quiet --no-relay), i moved past its value: 1 taken, 0 not one of them, 2 wrong (said:
+    // --tz --quiet --no-relay --relay-port --shop-lan --all-cabinets), i moved past its value: 1 taken, 0 not one of them, 2 wrong (said:
     // the program ends with 2)
     int option(int argc, char **argv, int &i);
 

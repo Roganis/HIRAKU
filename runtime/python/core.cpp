@@ -670,10 +670,10 @@ public:
             // online: NET TAISEN through the server's relay, when it is hiraku-eamuse (netrelay.h)
             if (remote_ && lan_where_.empty()) {
                 std::string why;
-                if (relay_.open(remote_->host(), hk::ea::Lobby::PORT, 3, &why, remote_->key())) {
+                if (relay_.open(remote_->host(), (uint16_t)ea_.relay_port, 3, &why, remote_->key())) {   // (-earelay; Lobby::PORT unless told)
                     const uint32_t a = relay_.address();
-                    printf("e-AMUSEMENT: NET TAISEN online through %s:%u, this cabinet %u.%u.%u.%u\n", remote_->host().c_str(),
-                           hk::ea::Lobby::PORT, a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
+                    printf("e-AMUSEMENT: NET TAISEN online through %s:%d, this cabinet %u.%u.%u.%u\n", remote_->host().c_str(),
+                           ea_.relay_port, a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
                     net_->set_online(a);
                     net_->cable = [this](std::vector<hk::py::LanCable::Packet> &out, std::vector<hk::py::LanCable::Packet> &in) {
                         relay_.exchange(out, in);

@@ -10,6 +10,7 @@
 //
 //   hiraku-eamuse [--port 8080] [--bind 0.0.0.0] [--data DIR] [--allow ADDRESSES] [--cabinets FILE]
 //                 [--key-file FILE] [--clock "2003-06-01 12:00:00"] [--tz 9] [--quiet] [--no-relay]
+//                 [--relay-port 5740] [--shop-lan] [--all-cabinets] [--parent]
 //   hiraku-eamuse [--data DIR] [--cabinets FILE] --new-cabinet [NAME]
 //   hiraku-eamuse [--data DIR] [--key-file FILE] --new-key
 //   hiraku-eamuse [--data DIR] --players | --scores CARD [GAME] | --settings [GAME] | --set GAME NAME VALUE
@@ -42,11 +43,22 @@
 //              games set their clocks to what ntp.get says and stamp their own times "+9")
 //     --quiet  don't print each call
 //     --no-relay  no NET TAISEN relay
+//     --relay-port  the relay's TCP port (default 5740); the cabinets are told it with -earelay PORT
+//     --shop-lan  the relay is one shop's LAN for the cabinets that have the server's key (all of them
+//              on a server without one): their broadcasts reach each other, so the games' in-shop
+//              battles find each other (runtime/eamuse/netrelay.h; the launcher's rooms pass it)
+//     --all-cabinets  no cabinets' list: cabinets.txt in the data folder isn't read (the launcher's
+//              rooms: behind their key, over the folder of the server inside HIRAKU)
+//     --parent  the launcher's child (its NET TAISEN room: launcher/room.h): stops when its stdin
+//              ends (the launcher closing the room, or gone however it went), and says in a line
+//              "relay: N cabinets, M waiting in a lobby" whenever either changes
 // The listener and the commands are runtime/eamuse/listener.h's and admin.h's, which hiraku-server
 // (server/main.cpp) shares; this program keeps its data in a folder.
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 #include "eamuse/admin.h"
 #include "eamuse/eemall.h"
@@ -61,6 +73,7 @@ int main(int argc, char **argv) {
     std::string report, report_card, report_game, set_name, set_value;   // --players, --scores, --settings, --set
     std::string eemall_root;          // --eemall-status's --root
     bool eemall_with_card = false;    // ... and its CARD
+    bool parent = false;              // --parent
     hk::ea::Listener listener;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
@@ -84,12 +97,14 @@ int main(int argc, char **argv) {
             report = a;
             if (i + 1 < argc && argv[i + 1][0] != '-') report_card = argv[++i], eemall_with_card = true;
         } else if (a == "--root") eemall_root = val();
+        else if (a == "--parent") parent = true;
         else if (a == "--set") {
             report = a;
             report_game = val(), set_name = val(), set_value = val();
         } else {
             fprintf(stderr, "usage: hiraku-eamuse [--port N] [--bind ADDR] [--data DIR] [--allow ADDRESSES] [--cabinets FILE] "
                             "[--key-file FILE] [--clock \"YYYY-MM-DD HH:MM:SS\"] [--tz H] [--quiet] [--no-relay]\n"
+                            "                     [--relay-port PORT] [--shop-lan] [--all-cabinets] [--parent]\n"
                             "       hiraku-eamuse [--data DIR] [--cabinets FILE] --new-cabinet [NAME]\n"
                             "       hiraku-eamuse [--data DIR] [--key-file FILE] --new-key\n"
                             "       hiraku-eamuse [--data DIR] --players | --scores CARD [GAME] | --settings [GAME] | --set GAME NAME VALUE\n"
@@ -101,6 +116,10 @@ int main(int argc, char **argv) {
                             "  --key-file FILE     the server's key (default: key.txt in the data folder, when there is one):\n"
                             "                      calls and relay only behind it, nothing in clear on the network\n"
                             "  --new-key           make a key, write it to that file and print it, for the cabinets' -eakey\n"
+                            "  --relay-port PORT   NET TAISEN's relay on this TCP port (default 5740; the cabinets' -earelay PORT)\n"
+                            "  --shop-lan          the relay a shop's LAN for the key's cabinets: in-shop battles between them\n"
+                            "  --all-cabinets      no cabinets' list (cabinets.txt not read): every cabinet with the key\n"
+                            "  --parent            the launcher's child: stops when stdin ends; says the relay's cabinets as they change\n"
                             "  --players           every card the data folder knows, its ref id, each game's player on it and its name\n"
                             "  --scores CARD [GAME]  the card's scores: game, song, chart, score, clear, plays (-1: not kept)\n"
                             "  --settings [GAME]   the owner's settings: game, name, value, default, range, what it does, its label\n"
@@ -137,5 +156,26 @@ int main(int argc, char **argv) {
     hk::sys::make_dir(data);
     if (const int status = listener.start(data, new_cabinet, new_name, new_key); status >= 0) return status;
     hk::ea::Server server(data);   // every game's, by a call's model (runtime/eamuse/server.cpp)
-    return listener.serve(server, data);
+    static std::atomic<int> parent_gone{0};
+    if (parent) {   // the launcher's room: its stdin's end is the room closed
+        listener.stop = &parent_gone;
+        listener.relay_counted = [](int cabinets, int waiting) {
+            hk::ea::say_line("hiraku-eamuse: relay: " + std::to_string(cabinets) + (cabinets == 1 ? " cabinet, " : " cabinets, ") +
+                             std::to_string(waiting) + " waiting in a lobby");
+        };
+        std::thread([] {
+            char buf[256];
+            while (std::fgets(buf, sizeof buf, stdin)) {}
+            parent_gone = 1;
+        }).detach();
+    }
+    const int status = listener.serve(server, data);
+    if (parent && parent_gone) {
+        printf("hiraku-eamuse: stopped (the launcher closed the room)\n");
+        fflush(stdout);
+        // (the relay's thread still runs on serve()'s RelayServer, gone with serve(): the process
+        // ends here, at once, before that thread looks at it again)
+        std::_Exit(status);
+    }
+    return status;
 }

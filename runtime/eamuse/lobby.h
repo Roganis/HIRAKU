@@ -44,6 +44,12 @@ public:
 
     // One datagram in, at `now` seconds; the answer (empty: none, the request was malformed)
     std::vector<uint8_t> handle(const uint8_t *d, size_t n, double now);
+    // The cabinets entered and waiting for others at `now` (a match forming: the launcher's room)
+    size_t waiting(double now) const {
+        size_t n = 0;
+        for (const Entry &e : entries_) n += e.until > now;
+        return n;
+    }
 
 private:
     struct Entry {

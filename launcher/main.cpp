@@ -6,6 +6,9 @@
 //   hiraku --add FILE...     add a game from its files (ROM set, CHDs, images, folders),
 //                            as dropping them on the window does; the log goes to stderr too
 //   hiraku --updated VERSION | --update-failed WHY   (tools/update.py, restarting it after an update)
+//   hiraku --host-room [GAME]    a NET TAISEN room opened (launcher/room.h) with the room's saved
+//                            choices, its code printed ("room: CODE"); then GAME started in it
+//   hiraku --join-room CODE [GAME]   that room joined (once it answers), then GAME started in it
 //   hiraku --show WHAT [--shot FILE]   open a window (settings, controls, lights, picture, unlocks,
 //                            about, capture, the ee'MALL station's eemall-settings, eemall-start and
 //                            eemall-added, the NET TAISEN room's room, room-host, room-hosting (a room
@@ -27,6 +30,8 @@
 #include "language.h"
 #include "lightsdialog.h"
 #include "picturedialog.h"
+#include "room.h"
+#include "roomdialog.h"
 #include "settingsdialog.h"
 #include "unlocksdialog.h"
 
@@ -167,6 +172,35 @@ int main(int argc, char **argv) {
             win = what == "eemall-start" ? Eemall::startBox(&w, st, EemallWatch::card0State(), EemallWatch::card0())
                                          : Eemall::addedBox(&w, st, EemallWatch::card0State(), EemallWatch::card0());
         }
+        else if (what.startsWith("room")) {   // the NET TAISEN room's pages (room.h); a made-up room on a documentation address
+            auto *d = new RoomDialog(scanGames(), &w);
+            room::Address sample{"192.0.2.10", room::kPort, room::kRelayPort, QByteArray::fromHex("0123456789abcdef")};
+            if (what == "room-host") d->showHostSetup();
+            else if (what == "room-hosting") {
+                QObject::connect(&Room::instance(), &Room::changed, d, [] {
+                    static bool said = false;
+                    if (said || Room::instance().session().mode != room::Session::Hosting) return;
+                    said = true;
+                    printf("room: %s\n", room::encode(Room::instance().session().where).toLatin1().constData());
+                    fflush(stdout);
+                });
+                d->openRoom();
+            }
+            else if (what.startsWith("room-join")) {
+                d->showJoin();
+                if (what == "room-join") d->setCode(room::encode(sample));
+                else if (what == "room-join-bad") d->setCode(room::encode(sample).replace(5, 1, "Z").replace(6, 1, "Z"));
+                else if (what == "room-join-refused") d->setCode(room::encode({"127.0.0.1", 1, room::kRelayPort, sample.secret}));
+                else if (what == "room-joined") Room::instance().join(sample, room::keyOf(sample.secret));
+                if (what == "room-join-bad" || what == "room-join-refused") d->joinNow();
+            } else if (what == "room-main") {
+                Room::instance().join(sample, room::keyOf(sample.secret));
+                delete d;
+                d = nullptr;
+                w.resize(1280, 860);
+            }
+            if (d) win = d;
+        }
         else if (what == "nvidia") {   // the PC games' NVIDIA notice, with a sample value
             nv::PresentMethod sample;
             sample.nvidia = true, sample.value = 2, sample.from = "the global profile";
@@ -191,6 +225,10 @@ int main(int argc, char **argv) {
                 // TR: %1 is why, in English (the update script's words)
                 QMessageBox::warning(&w, "HIRAKU", language::tr("Updater", "The update could not be put in; this is still the version you had.\n\n%1").arg(why));
             });
+    } else if (!args.isEmpty() && args.first() == "--host-room") {   // a NET TAISEN room (room.h)
+        QTimer::singleShot(0, &w, [&w, game = args.value(1)] { w.hostRoom(game); });
+    } else if (args.size() >= 2 && args.first() == "--join-room") {
+        QTimer::singleShot(0, &w, [&w, code = args[1], game = args.value(2)] { w.joinRoom(code, game); });
     } else if (!args.isEmpty() && args.first() == "--menu") {   // a cabinet's shortcut: start in the game menu
         QTimer::singleShot(0, &w, [&w] { w.openMenu(w.lastGame()); });
     } else if (!args.isEmpty()) {

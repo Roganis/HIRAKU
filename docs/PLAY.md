@@ -827,7 +827,9 @@ OPTIONS from pop'n 10).
 - pop'n 14's card is an IC card (`E004` and 12 hex digits); HIRAKU makes one if none is set.
 
 **NET TAISEN** (pop'n 12 from phase 2, 13 and 14): with e-AMUSEMENT on and a card in, choose NET対戦
-on the mode wheel. Alone, nobody comes and the credit plays as CHALLENGE. Online, point every
+on the mode wheel. Alone, nobody comes and the credit plays as CHALLENGE. With friends on other
+PCs: **File > NET TAISEN room…**, one hosts and gives the others the room's code
+([EAMUSE.md](EAMUSE.md#rooms-net-taisen-with-friends)). Or point every
 cabinet at one `hiraku-eamuse` and open TCP port 5740 in its firewall. From a terminal, two
 cabinets join with `--lan-host SOCKET` and `--lan-join SOCKET`, each with its own `--nvram`. pop'n
 13 and 14 give the INTERNET RANKING instead if `net_event-E13` / `net_event-F14` in the server's
@@ -873,7 +875,9 @@ controls and cards around it.
 
 **pop'n music 15–18:** e-AMUSEMENT on in test mode > NETWORK OPTIONS; the title says NETWORK OK.
 Cards, the PIN and players work; clear marks and best scores are shared with pop'n 9–14. NET
-TAISEN: point every cabinet at one `hiraku-eamuse` (lobby port 5741, relay TCP 5740); alone,
+TAISEN: a room (**File > NET TAISEN room…**: host one, or join with a friend's code;
+[EAMUSE.md](EAMUSE.md#rooms-net-taisen-with-friends)), or every cabinet pointed at one
+`hiraku-eamuse` (lobby port 5741, relay TCP 5740); alone,
 pop'n 15 plays the credit as CHALLENGE, 16–18 wait at CUSTOMIZE. A second cabinet on one PC needs its own `--nvram FOLDER`. Not yet:
 pop'n 18's boss battles, mods that replace data files, a real board or reader. On Windows 10 they
 start and run.

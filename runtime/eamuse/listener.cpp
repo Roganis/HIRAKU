@@ -147,13 +147,24 @@ int Listener::option(int argc, char **argv, int &i) {
     else if (a == "--key-file") key_file = val();
     else if (a == "--quiet") quiet = true;
     else if (a == "--no-relay") relay = false;
+    else if (a == "--shop-lan") shop_lan = true;
+    else if (a == "--all-cabinets") all_cabinets = true;
+    else if (a == "--relay-port") {
+        const char *v = val();
+        char *end = nullptr;
+        const long n = strtol(v, &end, 10);
+        if (*v == 0 || *end != 0 || n < 1 || n > 65535) { fprintf(stderr, "--relay-port: a port, 1 to 65535\n"); return 2; }
+        relay_port = (int)n;
+    }
     else return 0;
     return 1;
 }
 
 int Listener::start(const std::string &folder, bool new_cabinet, const std::string &new_name, bool new_key) {
     // The cabinets it answers (eamuse/access.h)
-    cabinets.open(cabinets_file.empty() ? folder + "/cabinets.txt" : cabinets_file);
+    // (--all-cabinets: no list, whatever the folder holds: a launcher's room shares the folder of the
+    // server inside HIRAKU, whose cabinets.txt, if one was made there, names the host's cabinets only)
+    cabinets.open(all_cabinets ? std::string() : cabinets_file.empty() ? folder + "/cabinets.txt" : cabinets_file);
     if (new_cabinet) {
         const std::string id = new_pcbid();
         if (!cabinets.add(id, new_name)) { fprintf(stderr, "%s: can't write %s\n", program, cabinets.file().c_str()); return 1; }
@@ -195,7 +206,7 @@ int Listener::start(const std::string &folder, bool new_cabinet, const std::stri
             return 1;
         }
     }
-    if (!cabinets_file.empty() && !cabinets.in_force()) {
+    if (!cabinets_file.empty() && !all_cabinets && !cabinets.in_force()) {
         fprintf(stderr, "%s: --cabinets: no %s (--new-cabinet makes it)\n", program, cabinets_file.c_str());
         return 1;
     }
@@ -345,8 +356,11 @@ int Listener::serve(Server &server, const std::string &kept) {
         relay_server.machines_only = machines_only;
         relay_server.turned_away = [&](uint32_t ip, const char *why) { turned_away(ip, "the relay", why); };
         relay_server.admit = [&](uint32_t ip) { return from_allowed(ip, "the relay"); };
-        if (relay_server.start(bind, Lobby::PORT))
-            printf("%s%s: NET TAISEN lobby and relay on %s:%u\n", head().c_str(), me, bind.c_str(), Lobby::PORT);
+        relay_server.counted = relay_counted;
+        relay_server.shop_lan = shop_lan;
+        if (relay_server.start(bind, (uint16_t)relay_port))
+            printf("%s%s: NET TAISEN lobby and relay on %s:%d%s\n", head().c_str(), me, bind.c_str(), relay_port,
+                   !shop_lan ? "" : key.set() ? "; a shop's LAN for the key's cabinets (in-shop battles)" : "; a shop's LAN for every cabinet (in-shop battles)");
     }
     fflush(stdout);
     // The game makes one request per connection (HTTP/1.0). Each connection is read and answered on a

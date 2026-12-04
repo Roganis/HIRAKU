@@ -3,6 +3,8 @@ id = "popn15"
 title = "pop'n music 15 ADVENTURE"
 family = "pcpopn"       # pop'n on a PC: 9 buttons, the e-AMUSEMENT reader and 10-key, the board's lamps
 core = "pc"             # Konami's own program in HIRAKU's cabinet (runtime/pc/, PLAN.md section 30)
+net_battle = "relay"    # NET TAISEN meets through hiraku-eamuse's lobby and relay: the launcher's rooms (docs/EAMUSE.md)
+shop_battle = "relay"   # ... and its in-shop battle (店内対戦) between a room's cabinets (hiraku-eamuse --shop-lan)
 
 [pc]
 exe = "popn15.exe"      # in prog/<date>/, the newest date the newest program

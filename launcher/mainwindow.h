@@ -29,6 +29,7 @@ class GameHead;
 struct Card;
 class MusicPlayer;
 class EemallWatch;
+class RoomDialog;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -36,6 +37,11 @@ public:
     MainWindow();
     ~MainWindow() override;
     void play(const QString &id);
+    // A NET TAISEN room from the command line (hiraku --host-room / --join-room: a cabinet's shortcut):
+    // hosted with the room's saved choices, or joined with a code; then `game` started in it, if one
+    // is named. The host's code is printed ("room: CODE") for whoever started it
+    void hostRoom(const QString &game);
+    void joinRoom(const QString &code, const QString &game);
     // the game menu, opening on that game (the one just left); `notice` is said in it first
     void openMenu(const QString &left, const QString &notice = QString());
     QString lastGame() const;
@@ -128,6 +134,13 @@ private:
     void stationSettings();
     void playChosen(const QString &id);   // play(), started from the launcher's window: a notice first where one is due
     QAction *m_settingsAct = nullptr;     // File > Settings (the station's panel opens it at card 0)
+    // NET TAISEN rooms (room.h): their window, opened on a page (0 its own, 1 host, 2 join), the
+    // status bar's word on the room, and the chosen game's line about it
+    RoomDialog *m_roomDialog = nullptr;
+    QLabel *m_roomLabel = nullptr;
+    void openRoom(int page);
+    void roomChanged();
+    QString roomHtml(const Game &g) const;
     void checkFiles(const QString &id, bool big);
     QString filesHtml(const Game &g);
     QString m_running;          // game id, while one runs

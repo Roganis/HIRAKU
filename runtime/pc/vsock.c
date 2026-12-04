@@ -12,10 +12,12 @@
 // address, 10.57.x.y. Then:
 //   - a datagram to the lobby (the services' globby URL, port 5741: the PC games' lobby, apart
 //     from pop'n 12-14's) goes to the relay as it is, and its answer comes back the same way;
-//   - a datagram to another cabinet (10.57.x.y) goes to it through the relay;
+//   - a datagram to another cabinet (10.57.x.y) goes to it through the relay; so does one to the
+//     network's broadcast address, 10.57.255.255 (the game's in-shop search, port 2096), which the
+//     relay passes to the cabinets of the same key when it is a shop's LAN (netrelay.h shop_lan);
 //   - a TCP connection (the battle's MASTER takes the others' connections) is carried as messages
 //     through the relay, which delivers them whole and in order: open, opened, data, closed.
-// Everything else (a broadcast for a shop's LAN) goes nowhere. The game is told the relay's
+// Everything else (a broadcast to 255.255.255.255) goes nowhere. The game is told the relay's
 // address is its own (avs_net_ctrl) and its router's (ea3_query's portfw address), so the lobby
 // hands out addresses the relay knows.
 #ifndef _WIN32_WINNT

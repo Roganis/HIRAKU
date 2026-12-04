@@ -170,7 +170,7 @@ PCBID to add. Only the key hides the traffic; a VPN under the server does too.
 | Port | For |
 |---|---|
 | the one given to `--port` (8080 above) | the games' calls |
-| TCP 5740 | pop'n music 12–18's NET TAISEN relay. The lobbies (5741 for pop'n 15, 5742–5744 for 16–18) go through it. `--no-relay` turns it off |
+| TCP 5740 | pop'n music 12–18's NET TAISEN relay. The lobbies (5741 for pop'n 15, 5742–5744 for 16–18) go through it. `--no-relay` turns it off; `--relay-port N` moves it (the cabinets then need `-earelay N`); `--shop-lan` makes it one shop's network for the cabinets with the server's key (in-shop battles) |
 
 The cabinets connect out: only the server's ports need to be reachable.
 
@@ -208,6 +208,7 @@ Battles between cabinets, three players to a match, CPUs in the empty seats. In 
 - **Alone** (pop'n 12–15), nobody comes: the game says so and plays the credit in CHALLENGE mode.
   pop'n 15 waits about two minutes first, while you set up your battle. pop'n 16–18 wait at
   CUSTOMIZE for opponents; what follows alone hasn't been looked at yet.
+- **With friends on other PCs:** a room (below) does it all from the launcher.
 - **Online:** point every cabinet at one `hiraku-eamuse` (EA Service URL) and open TCP port 5740
   in the server's firewall. The cabinets need nothing opened. Each cabinet says at start whether
   it reached the relay; one that doesn't answer is given up after a few seconds, and the game goes
@@ -224,6 +225,74 @@ Battles between cabinets, three players to a match, CPUs in the empty seats. In 
 Details: [EAMUSE3.md](EAMUSE3.md#net-taisen-popn-music-1214),
 [pop'n 15](EAMUSE3.md#popn-music-15-a-pc-game), [16–18](EAMUSE3.md#popn-music-16-17-18-pc-games),
 [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-popn-music-914)
+
+## Rooms: NET TAISEN with friends
+
+Two or three players on different PCs battle without a command line: one launcher hosts a room,
+the others join it with its code. **File > NET TAISEN room…** (or the room's word in the status
+bar, once in one).
+
+**Host a room.** Choose the address that goes in the code: this PC's on its network (listed), or,
+for play over the internet, your public address or a host name that leads to it. Then **Open the
+room**. The launcher runs `hiraku-eamuse` while the room is open; **Close the room**, or closing
+the launcher, ends it. Give your friends the code (**Copy the code**): groups of four letters and
+digits, `2689-Y222-…`. Under it are the same as plain text, the address and the room's key, for
+typing by hand.
+
+- **On one network** (a home, a party): nothing to set up.
+- **Over the internet:** on your router, forward the room's two TCP ports to the host's PC: 5739
+  (the games' calls) and 5740 (NET TAISEN's relay), or the two you chose. The guests' routers
+  need nothing. On Windows, the first time, Windows asks whether `hiraku-eamuse` may use the
+  network: allow it.
+- **New code** opens the room again with a new key: the old code no longer gets in. Otherwise the
+  code stays the same from one evening to the next.
+- The host's window shows the cabinets in the room and how many wait in NET TAISEN for opponents,
+  and the last connection it refused (one without the room's key).
+
+**Join a room.** Paste the code and **Join**: the launcher checks that the room answers (its two
+ports), then your games that battle use it. **Leave the room** puts them back. The address and key
+typed by hand join any `hiraku-eamuse` the same way.
+
+**In-shop battles.** A room is also one shop: in pop'n music 15, NET TAISEN asks 全国対戦
+(nationwide: the lobby, as above) or 店内対戦 (in-shop: the room's cabinets only, no lobby). The
+cabinets find each other as on a shop's network, by broadcasts that the room's server passes
+between the cabinets that have the room's key, and nobody else's (`hiraku-eamuse --shop-lan`).
+Both players choose 店内対戦; the first waits, the second joins it, a CPU in the third seat.
+
+**Which games:** those whose NET TAISEN goes through `hiraku-eamuse`'s lobby and relay, pop'n music
+12 to 18 (pop'n 12 from event phase 2: right-click > Unlocks); their `game.toml` says
+`net_battle = "relay"`. Started while in a room, such a game uses the room's server (the log and
+the status bar say so); every other game keeps Settings' server. Turn e-AMUSEMENT on in each
+game's test mode once.
+
+**What is shared.** The room's server keeps its data where the server inside HIRAKU does, on the
+host's PC (`eamuse/` beside the saves; the e-AMUSEMENT pages show it, and both run at once). The
+host's cards, players and scores are the usual ones, in the room or not. A guest's players are
+kept on the host's PC: a card new there starts a new player, and the guest's own players at home
+stay as they were. Everything goes behind the room's key: who hasn't the code gets no answer.
+
+**Settings stay as saved.** Hosting or joining never changes **Settings > e-AMUSEMENT**: a room
+lasts until it is left or the launcher closes, and the launcher starts in no room.
+
+**Limits:**
+
+- Three players to a match; a fourth cabinet waits for a match of its own.
+- IPv4 only: an IPv6 address doesn't go in a room's code yet.
+- No list of rooms: the code goes from the host to the guests by hand. Nothing opens the router's
+  ports by itself.
+- **In-shop battles** (店内対戦) work in a room for pop'n music 15 only so far (its `game.toml`
+  says `shop_battle = "relay"`). pop'n 12–14 run on the Python core, whose in-shop battle gives the
+  cabinets' own network addresses, not the room's: it isn't carried yet. For them on one network,
+  the LAN cable does it (`--lan-host`/`--lan-join`, above). pop'n 16–18 have the mode too; it
+  hasn't been tried in a room.
+- With a save folder of your own (Settings > General), the games keep their own e-AMUSEMENT data
+  each; in a room the host's games use the shared folder's.
+
+**From a terminal:** `hiraku --host-room [GAME]` opens the room with its last choices and prints
+its code; `hiraku --join-room CODE [GAME]` joins one; each then starts GAME in it. By hand:
+`hiraku-eamuse --port 5739 --relay-port 5740 --key-file FILE --shop-lan --all-cabinets`
+(`--all-cabinets`: a `cabinets.txt` in the data folder doesn't shut the guests out) and, for each game, `-url
+HOST:5739 -earelay 5740` with the key in `-eakey` (or `HK_EA_KEY`).
 
 ## Not there yet
 

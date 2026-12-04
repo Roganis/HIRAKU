@@ -487,6 +487,11 @@ if(SQLite3_FOUND)
   target_compile_definitions(test_store PRIVATE HK_TEST_SQLITE=1)
 endif()
 # NET TAISEN's lobby (runtime/eamuse/lobby.h): what it holds is bounded
+# NET TAISEN's relay as a shop's LAN (netrelay.h shop_lan; the launcher's rooms): broadcasts between one
+# key's cabinets only, a machine's key a shop of its own, a stranger's key no connection, the lobby as before
+add_executable(test_relay_shop eamuse/test_relay_shop.cpp)
+target_link_libraries(test_relay_shop PRIVATE hiraku_eamuse)
+add_test(NAME eamuse_relay_shop COMMAND test_relay_shop)
 add_executable(test_lobby eamuse/test_lobby.cpp ${CMAKE_SOURCE_DIR}/runtime/eamuse/lobby.cpp)
 target_include_directories(test_lobby PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME eamuse_lobby_bounds COMMAND test_lobby)
@@ -656,6 +661,18 @@ if(Qt6_FOUND)
     target_link_libraries(test_webpages PRIVATE Qt6::Widgets Qt6::Network hiraku_lang)
     add_test(NAME launcher_webpages COMMAND test_webpages $<TARGET_FILE:hiraku-server> ${CMAKE_SOURCE_DIR}/web ${CMAKE_CURRENT_BINARY_DIR}/webpages)
     set_tests_properties(launcher_webpages PROPERTIES TIMEOUT 120)
+  endif()
+  # NET TAISEN rooms, the launcher's side (launcher/roomcode.h, room.h): the room's code, the server's
+  # and the games' arguments, Settings left as saved, the games' net_battle, and the real hiraku-eamuse
+  # as the room's child on ports of the test's own (HK_TEST_ROOM_PORT: four free ones from it)
+  if(TARGET Qt6::Network AND NOT CMAKE_CROSSCOMPILING)   # (hiraku-eamuse: made later in the top CMakeLists.txt)
+    add_executable(test_room launcher/test_room.cpp ${CMAKE_SOURCE_DIR}/launcher/room.cpp ${CMAKE_SOURCE_DIR}/launcher/roomcode.cpp)
+    set_target_properties(test_room PROPERTIES AUTOMOC ON)
+    target_include_directories(test_room PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
+    target_link_libraries(test_room PRIVATE Qt6::Core Qt6::Network)
+    set(HK_TEST_ROOM_PORT 47391 CACHE STRING "test_room's first TCP port (it uses four from it)")
+    add_test(NAME launcher_room COMMAND test_room $<TARGET_FILE:hiraku-eamuse> ${CMAKE_SOURCE_DIR}/games ${CMAKE_CURRENT_BINARY_DIR}/room ${HK_TEST_ROOM_PORT})
+    set_tests_properties(launcher_room PROPERTIES TIMEOUT 120)
   endif()
   # the games as cards (launcher/gamecards.h): their shelves, and a game picked there or in the list
   if(TARGET Qt6::Widgets)

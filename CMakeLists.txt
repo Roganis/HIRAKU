@@ -830,7 +830,10 @@ if(Qt6_FOUND AND TARGET hiraku_hidout)
     launcher/nvidia.cpp
     launcher/gamecards.cpp
     launcher/eemall.cpp
-    launcher/eemallstatus.cpp)
+    launcher/eemallstatus.cpp
+    launcher/room.cpp
+    launcher/roomcode.cpp
+    launcher/roomdialog.cpp)
   qt_add_resources(hiraku "launcher_res" PREFIX "/" BASE launcher/res
     FILES launcher/res/icon.png launcher/res/logo.png)
   target_compile_definitions(hiraku PRIVATE ${HK_ROOT_DEFINE})

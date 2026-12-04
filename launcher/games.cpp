@@ -62,6 +62,8 @@ void readManifest(const QString &path, Game &g) {
         else if (k == "core") g.core = v;
         else if (k == "first_boot") g.firstBoot = v;
         else if (k == "install_cassette") g.installCassette = v == "yes";
+        else if (k == "net_battle") g.netBattle = v;
+        else if (k == "shop_battle") g.shopBattle = v;
     }
 }
 

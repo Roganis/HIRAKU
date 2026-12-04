@@ -10,7 +10,7 @@
 // there. A datagram from a game goes to the relay with the address and port the game sent it
 // to: to the lobby's port at an address that isn't a cabinet's, the relay's lobby answers it;
 // to a cabinet's address, it goes to that cabinet, its sender the sending cabinet's address.
-// Broadcasts (a shop's LAN) go nowhere.
+// Broadcasts (a shop's LAN) go nowhere, unless the relay is a shop's LAN for its key's cabinets (shop_lan).
 //
 // Nothing here is in lockstep: datagrams arrive when the network brings them, and each cabinet
 // takes them at its next frame, as real cabinets took theirs. (The LAN cable, python/lancable.h, is
@@ -78,6 +78,20 @@ public:
     std::function<bool()> machines_only;
     // A connection let go for the key's sake, and why ("without the key", "with another key")
     std::function<void(uint32_t ip, const char *why)> turned_away;
+    // How many cabinets are here and how many wait in a lobby for others (a match forming), said
+    // when either changes (the launcher's room: hiraku-eamuse --parent). Set before start(); called
+    // on the relay's thread
+    std::function<void(int cabinets, int waiting)> counted;
+    // A shop's LAN for the cabinets of one key (hiraku-eamuse --shop-lan; the launcher's rooms): a
+    // broadcast a cabinet sends (to 255.255.255.255, or to 10.57's own broadcast addresses: x.y.z.255)
+    // reaches the other cabinets that came behind the same key, as on one shop's network, so the
+    // games' in-shop battles (pop'n 15's local search to port 2096) find each other; their replies
+    // and what follows go to the cabinets' own addresses, as any datagram. Cabinets in clear are one
+    // shop together only on a server that has no key; a machine's own key (hiraku-server's) is a shop
+    // of its own. Off: broadcasts go nowhere, as before. Set before start()
+    bool shop_lan = false;
+    // Whether an address is one a broadcast goes to (above); the relay never gives a cabinet one
+    static bool broadcast(uint32_t a) { return a == 0xffffffffu || ((a >> 16) == 0x0a39 && (a & 255) == 255); }
 
 private:
     void run();

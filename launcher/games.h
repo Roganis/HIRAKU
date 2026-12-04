@@ -23,6 +23,12 @@ public:
     bool hidden = false;                 // the AVS2 PC games ([pc] loader = "pc64", "pc32"): listed once unlocked
     QString loader;                      // [pc] loader: "pc64", "pc32", or none
     bool python2 = false;                // Konami Python 2 ([python] board = "python2"): added from its .py2
+    // net_battle: how its battles between cabinets meet, "relay" for NET TAISEN through hiraku-eamuse's
+    // lobby and relay (pop'n music 12-18): such a game uses a NET TAISEN room's server (launcher/room.h)
+    QString netBattle;
+    // shop_battle: "relay" when its in-shop battles (the cabinets of one shop finding each other by
+    // their LAN's broadcasts) work between a room's cabinets too (hiraku-eamuse --shop-lan)
+    QString shopBattle;
     // Unavailable: a package (no source beside it) without a binary for the game: Firebeat and
     // Konami Python games in a release (PLAN.md section 28)
     enum Status { Ready, NotBuilt, NotInstalled, Unavailable } status = NotInstalled;

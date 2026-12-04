@@ -1120,11 +1120,14 @@ different PCs meet online through `hiraku-eamuse`'s relay (below, "Online").
     nationwide (the lobby) or in-shop (the LAN, no lobby); left to its timer it takes nationwide.
 - **Online** (`runtime/eamuse/netrelay.h`): `hiraku-eamuse` keeps the lobby and a relay on TCP
   port 5740, the port its `globby` URL names. Each cabinet with `-url` pointing at it connects
-  there at start, and the relay gives it an address of its own, 10.57.0.N. The cabinet puts that
+  there at start (`hiraku-eamuse --relay-port N` puts the relay's TCP port elsewhere, and the cabinets
+  are told with `-earelay N`; the `globby` URL still names 5740, the lobby's address inside the relay;
+  so do the launcher's rooms when the host picks another port, docs/EAMUSE.md "Rooms"), and the relay gives it an address of its own, 10.57.0.N. The cabinet puts that
   address in its `portfw` answer (port 5700), as a shop router's address would be, so the other
   games send there. The game's datagrams go over the connection with the address and port the
   game used: to the lobby's port at an address that isn't a cabinet's, the relay's lobby answers;
-  to a cabinet's, the relay passes it on, from the sender's address; broadcasts go nowhere. The
+  to a cabinet's, the relay passes it on, from the sender's address; broadcasts go nowhere (with
+  `--shop-lan`, to the other cabinets of the sender's key: pop'n 15's 店内対戦, below). The
   cabinets connect out, so no port forwarding is needed at the cabinets; only the server's 5740
   must be reachable. Not in lockstep: datagrams arrive when the network brings them, and the
   cabinets run free, as real ones did. Checked with two headless cabinets on one PC paced at real
@@ -1173,6 +1176,16 @@ show MATCHING with each other and a CPU, and they battle.
   type 1 a broadcast at start-up for cabinets of the same shop (port 2096). The game's own address
   is `avs_net_ctrl(0)` (the network card), its address for the world `ea3_query(8)` (facility's
   portfw `globalip`), and `matching_sec` must be more than 0 or a cabinet leaves the lobby at once.
+- **店内対戦 (in-shop)**, as seen in HIRAKU with `hiraku-eamuse --shop-lan` (the launcher's rooms):
+  each cabinet broadcasts type 1 to its network's broadcast address (10.57.255.255, port 2096) at
+  start-up, and each that hears it answers type 7 to the sender; a cabinet that has heard another
+  asks, on entering NET対戦, 全国対戦 (the lobby, as above) or 店内対戦. In-shop, no lobby call at
+  all: the first cabinet at music select broadcasts type 2 (recruiting) every few seconds, the
+  second answers it with type 6 (join) to the first's address, then 7 and 5 as a lobby match,
+  MATCHING with a CPU in the third seat, and the battle. The relay passes a broadcast (255.255.255.255,
+  or an address in 10.57 ending in .255; no cabinet is given one) to the other cabinets that came
+  behind the same key: one shop a key (a machine's own key, hiraku-server's, a shop of its own;
+  cabinets in clear one shop on a server without a key). Without `--shop-lan` broadcasts go nowhere.
 - **game_get's battle settings:** `local_matching_enable`, `matching_sec` (seconds a cabinet waits
   in the lobby for others; 0 leaves at once), `ojama_gauge_rate` and `cpu_level` (×10, the CPUs'
   strength) in percent of the game's own, `downlimit_win` and `downlimit_class` (the wins that keep

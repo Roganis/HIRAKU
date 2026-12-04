@@ -13,6 +13,7 @@
 //   hiraku-eamuse [--data DIR] [--cabinets FILE] --new-cabinet [NAME]
 //   hiraku-eamuse [--data DIR] [--key-file FILE] --new-key
 //   hiraku-eamuse [--data DIR] --players | --scores CARD [GAME] | --settings [GAME] | --set GAME NAME VALUE
+//   hiraku-eamuse [--data DIR] --eemall-status [CARD] [--root DIR]
 //     --data   where it keeps what it must remember (default ./eamuse-data)
 //     --allow  the addresses it takes connections from, calls and relay: 192.168.1.0/24,10.0.0.5
 //              (and this computer's own); without it, any
@@ -31,6 +32,11 @@
 //              GAME: a game's id (popn14, iidx16...: --settings lists them) or model (E03), or
 //              "server" for the settings that are no game's. --set's VALUE is checked against the
 //              setting's range; "" puts the default back (the setting's file emptied, as if none)
+//     --eemall-status  the ee'MALL station's state as one JSON object (runtime/eamuse/eemall.h,
+//              docs/EAMUSE3.md "ee'MALL"): station mode, the shop (DIR/eemall-shop), the station's
+//              settings, and with CARD that card's points and songs (the number itself never
+//              printed). --root: HIRAKU's folder, whose dumps/ say which games are installed. Reads
+//              only; a data folder that isn't there yet reads as empty
 //     --clock  the cabinets' time (ntp.get), running from this start (default: the host's clock)
 //     --tz     with the host's clock: the cabinets' time zone, hours from UTC (default 9, Japan: the
 //              games set their clocks to what ntp.get says and stamp their own times "+9")
@@ -43,6 +49,7 @@
 #include <string>
 
 #include "eamuse/admin.h"
+#include "eamuse/eemall.h"
 #include "eamuse/listener.h"
 #include "eamuse/server.h"
 #include "shell/sys.h"
@@ -52,6 +59,8 @@ int main(int argc, char **argv) {
     bool new_cabinet = false, new_key = false;
     std::string new_name;
     std::string report, report_card, report_game, set_name, set_value;   // --players, --scores, --settings, --set
+    std::string eemall_root;          // --eemall-status's --root
+    bool eemall_with_card = false;    // ... and its CARD
     hk::ea::Listener listener;
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
@@ -71,7 +80,11 @@ int main(int argc, char **argv) {
             report = a;
             if (a == "--scores") report_card = val();
             if (i + 1 < argc && argv[i + 1][0] != '-') report_game = argv[++i];
-        } else if (a == "--set") {
+        } else if (a == "--eemall-status") {   // (its card is optional: the next word unless that is an option)
+            report = a;
+            if (i + 1 < argc && argv[i + 1][0] != '-') report_card = argv[++i], eemall_with_card = true;
+        } else if (a == "--root") eemall_root = val();
+        else if (a == "--set") {
             report = a;
             report_game = val(), set_name = val(), set_value = val();
         } else {
@@ -80,6 +93,7 @@ int main(int argc, char **argv) {
                             "       hiraku-eamuse [--data DIR] [--cabinets FILE] --new-cabinet [NAME]\n"
                             "       hiraku-eamuse [--data DIR] [--key-file FILE] --new-key\n"
                             "       hiraku-eamuse [--data DIR] --players | --scores CARD [GAME] | --settings [GAME] | --set GAME NAME VALUE\n"
+                            "       hiraku-eamuse [--data DIR] --eemall-status [CARD] [--root DIR]\n"
                             "  --allow ADDRESSES   take connections only from these (192.168.1.0/24,10.0.0.5) and this computer\n"
                             "  --cabinets FILE     answer only the cabinets whose PCBIDs it lists, one a line\n"
                             "                      (default: cabinets.txt in the data folder, when there is one)\n"
@@ -89,11 +103,25 @@ int main(int argc, char **argv) {
                             "  --new-key           make a key, write it to that file and print it, for the cabinets' -eakey\n"
                             "  --players           every card the data folder knows, its ref id, each game's player on it and its name\n"
                             "  --scores CARD [GAME]  the card's scores: game, song, chart, score, clear, plays (-1: not kept)\n"
-                            "  --settings [GAME]   the owner's settings: game, name, value, default, range, what it does\n"
-                            "  --set GAME NAME VALUE  change one (GAME \"server\": the server's own); VALUE \"\": back to the default\n");
+                            "  --settings [GAME]   the owner's settings: game, name, value, default, range, what it does, its label\n"
+                            "  --set GAME NAME VALUE  change one (GAME \"server\": the server's own); VALUE \"\": back to the default\n"
+                            "  --eemall-status [CARD]  the ee'MALL station's state as JSON: station mode, the shop, its settings,\n"
+                            "                      the card's points and songs; --root DIR: HIRAKU's folder (which games are installed)\n");
             return a == "--help" || a == "-h" ? 0 : 2;
         }
     }
+    if (report == "--eemall-status") {   // (reads only; a folder not made yet reads as empty)
+        if (eemall_with_card && hk::ea::eemall_card(report_card).empty()) {
+            fprintf(stderr, "hiraku-eamuse: --eemall-status: not a card number (letters and digits)\n");
+            return 2;
+        }
+        const hk::ea::FolderStore st(hk::sys::exists(data) ? data : "");
+        hk::ea::EemallAsk ask{data + "/eemall-shop", eemall_root, eemall_with_card ? &report_card : nullptr};
+        const std::string out = hk::ea::eemall_status_json(st, ask);
+        fwrite(out.data(), 1, out.size(), stdout);
+        return 0;
+    }
+    if (!eemall_root.empty()) { fprintf(stderr, "hiraku-eamuse: --root is --eemall-status's\n"); return 2; }
     if (!report.empty()) {   // what the data folder holds, or a setting changed, and no server
         if (!hk::sys::exists(data)) { fprintf(stderr, "hiraku-eamuse: no folder %s (--data)\n", data.c_str()); return 1; }
         if (!report_game.empty() && report_game != "server" && !hk::ea::game_by_id(report_game)) {

@@ -46,8 +46,9 @@ QString missing(const Where &);
 // folder of the player's own (paths/nvram), that each game keeps its own data there
 QString note(const QString &serverUrl, bool ownSaveFolder);
 // Starts it (or asks the running one) and opens the address in the default browser; a message box
-// over `parent` if it can't. HK_WEBPAGES_PRINT=1 (tests): the address printed on stdout, no browser
-void open(QWidget *parent);
+// over `parent` if it can't. HK_WEBPAGES_PRINT=1 (tests): the address printed on stdout, no browser.
+// `page`: the pages' own place to open at (admin/cards?card=NUMBER: a card's page), "" their home
+void open(QWidget *parent, const QString &page = QString());
 
 }  // namespace webpages
 

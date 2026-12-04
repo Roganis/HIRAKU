@@ -74,7 +74,7 @@ text = "The event ends; the sixth story's released."
 value = 9
 name = "MAX. ALL DATA RELEASE + ee'MALL MUSIC RELEASE"
 code = "Q2KWRWXHSN"
-text = "Everything, and the ee'MALL songs."
+text = "Everything, and the ee'MALL songs. (They open here, by this level: not at the ee'MALL station, which sells pop'n 12's and 13's.)"
 
 # The SHOP EVENT (phases 1-7, フィーバー戦士ポップン14): the shop's. Its record, in the settings (both
 # copies; little-endian, 0x164c894 in RAM): from +0x54 a counter per story (six), then at +0x6c the

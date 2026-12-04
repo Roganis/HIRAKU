@@ -24,6 +24,7 @@
 #include <memory>
 
 #include "config.h"
+#include "eemall.h"
 
 static QString gameFile(const QString &game, const QString &name) { return cfg::rootDir() + "/games/" + game + "/" + name; }
 
@@ -430,6 +431,9 @@ void UnlocksDialog::rebuild() {
         bv->addWidget(t);
         v->addWidget(box);
     }
+    // pop'n music 12's and 13's ee'MALL songs: locked until bought at the station, or all open (eemall.h)
+    if (m_game == "popn12" || m_game == "popn13")
+        if (QGroupBox *songs = Eemall::songsBox(m_game, m_content)) v->addWidget(songs);
     addMacros(v);
     v->addStretch(1);
 }

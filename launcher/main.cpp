@@ -7,7 +7,12 @@
 //                            as dropping them on the window does; the log goes to stderr too
 //   hiraku --updated VERSION | --update-failed WHY   (tools/update.py, restarting it after an update)
 //   hiraku --show WHAT [--shot FILE]   open a window (settings, controls, lights, picture, unlocks,
-//                            about, capture, or main) over the launcher; --shot saves a picture of it and quits
+//                            about, capture, the ee'MALL station's eemall-settings, eemall-start and
+//                            eemall-added, the NET TAISEN room's room, room-host, room-hosting (a room
+//                            really opened), room-join, room-join-bad, room-join-refused, room-joined
+//                            and room-main, or main) over the launcher; --shot saves a picture of it and quits
+//                            (after SECONDS, 2 unless given: --shot FILE SECONDS; room-hosting prints its
+//                            code, "room: CODE", for what connects to it meanwhile)
 //                            (HK_LANG=fr: in that language)
 //                            (checking how the windows fit a small screen: launcher/fit.h)
 #include <QApplication>
@@ -18,6 +23,7 @@
 #include "aboutdialog.h"
 #include "capturedialog.h"
 #include "controlsdialog.h"
+#include "eemall.h"
 #include "language.h"
 #include "lightsdialog.h"
 #include "picturedialog.h"
@@ -144,6 +150,13 @@ int main(int argc, char **argv) {
         else if (what == "about") win = new AboutDialog(&w);
         else if (what == "capture") win = new CaptureDialog("P1 Turntable", false, &w);   // (one binding, its 6 s)
         else if (what == "capture-all") win = new CaptureDialog("P1 Button 3", false, &w, "3 of 16", true);   // (Bind all's walk)
+        else if (what == "main") w.resize(1280, 860);   // (the chosen game's panel wide enough to read)
+        else if (what == "eemall-settings") win = new StationSettingsDialog(&w);
+        else if (what == "eemall-start" || what == "eemall-added") {   // the station's notices, over the data folder as it is
+            const eemall::Status st = EemallWatch::readNow();
+            win = what == "eemall-start" ? Eemall::startBox(&w, st, EemallWatch::card0State(), EemallWatch::card0())
+                                         : Eemall::addedBox(&w, st, EemallWatch::card0State(), EemallWatch::card0());
+        }
         else if (what == "nvidia") {   // the PC games' NVIDIA notice, with a sample value
             nv::PresentMethod sample;
             sample.nvidia = true, sample.value = 2, sample.from = "the global profile";
@@ -151,7 +164,7 @@ int main(int argc, char **argv) {
         }
         if (win != &w) win->show();
         if (args.size() >= 4 && args[2] == "--shot")
-            QTimer::singleShot(2000, &w, [win, file = args[3]] {
+            QTimer::singleShot(args.size() >= 5 ? qRound(args[4].toDouble() * 1000) : 2000, &w, [win, file = args[3]] {
                 const bool ok = win->grab().save(file);
                 fprintf(stderr, "--shot: %s %dx%d -> %s%s\n", win->metaObject()->className(), win->width(), win->height(),
                         file.toLocal8Bit().constData(), ok ? "" : " (not saved)");

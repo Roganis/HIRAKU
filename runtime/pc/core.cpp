@@ -104,6 +104,7 @@ extern char **environ;
 #include "shell/keyed.h"
 #include "shell/net.h"
 #include "shell/kvfile.h"
+#include "shell/popn9card.h"
 #include "shell/sys.h"
 #include "shell/userdir.h"
 
@@ -447,7 +448,7 @@ public:
             mkdirs(save_ + "/cards");
             set_env("HK_PC_CARDS", win_path(save_ + "/cards"));
             set_env("HK_PC_CARD1", win_path(save_ + "/card.bin"));
-            c33_popn9_cards_ = hk::user_data_dir(o.root) + "/popn9/cards";
+            c33_saves_ = hk::user_data_dir(o.root);
         } else if (!ea_.pcbid.empty()) {
             // pop'n 15-18: the e-AMUSEMENT plug's id, which the game sends as its PCBID (runtime/pc/ezusb.c)
             set_env("HK_PC_PCBID", ea_.pcbid);
@@ -1714,17 +1715,19 @@ private:
     // never had is a fresh, never-played pop'n 9 card, which the station itself turns away with its
     // own message: the owner's one choice, here (a station that let any card in would make the card
     // as pop'n 9 registers one: header 68 23 41 01, the number in bytes 6-13 backwards)
-    std::string c33_popn9_cards_;   // pop'n music 9's cards (<saves>/popn9/cards)
+    std::string c33_saves_;   // the saves' folder: pop'n music 9's cards are in <saves>/popn9/cards, and
+                              // in <saves>/popn9+<mod>/cards when it is played with mods
+    // pop'n music 9's file of a card: the one written last among its save folders (the clean game's
+    // and each set of mods': a card registered in a game with mods is a never-played one in the
+    // clean game's folder, which the station turns away). The launcher reads it by the same rule
+    // (shell/popn9card.h) to tell the player before a visit
+    std::string c33_popn9_card(const std::string &number) const { return hk::popn9card::file(c33_saves_, number); }
     void c33_card(const std::string &number) {
         static const uint8_t FRESH[4] = {0x28, 0x23, 0x41, 0x01};   // a new pop'n 9 card's header
         std::vector<uint8_t> card;
         if (number.size() == 16) {
-            const std::string from = c33_popn9_cards_ + "/" + number + ".bin";
-            if (FILE *f = fopen(from.c_str(), "rb")) {
-                card.resize(128);
-                if (fread(card.data(), 1, 128, f) != 128) card.clear();
-                fclose(f);
-            }
+            const std::string from = c33_popn9_card(number);
+            hk::popn9card::load(from, card);
             if (card.empty()) printf("e-AMUSEMENT: pop'n music 9 has no card %s: the station is given a card never played\n", number.c_str());
             else printf("e-AMUSEMENT: card %s: pop'n music 9's card (%s)\n", number.c_str(), from.c_str());
         }
@@ -1805,9 +1808,8 @@ private:
         // place), so a card's player carries from one to the next; with --nvram elsewhere, its own
         const std::string saves = hk::user_data_dir(root);
         // (a game with mods keeps its saves beside the clean game's, <game>+<mod>: its players are the
-        // network's, the same)
-        const std::string mine = saves + "/" + game_;
-        const std::string dir = save_ == mine || save_.rfind(mine + "+", 0) == 0 ? saves + "/eamuse" : save_ + "/eamuse";
+        // network's, the same; however its path is spelled: userdir.h)
+        const std::string dir = hk::default_saves(root, game_, save_) ? saves + "/eamuse" : save_ + "/eamuse";
         hk::sys::make_dir(dir);
         server_ = std::make_unique<hk::ea::Server>(dir);
         server_->now = [] { return (int64_t)time(nullptr) + 9 * 3600; };   // the cabinet's clock: Japan's
@@ -1834,6 +1836,11 @@ private:
         else if (relay_.start("127.0.0.1", 0)) set_env("HK_PC_RELAY", "127.0.0.1:" + std::to_string(relay_.port()));
         ea_dir_ = dir;
         printf("e-AMUSEMENT: HIRAKU's server, data in %s\n", dir.c_str());
+        // the ee'MALL station without a shop (tools/eemall_catalogue.py makes it from pop'n music 12 or
+        // 13): what that closes, said once, so it isn't taken for a fault (docs/PLAY.md)
+        if (c33_ && !hk::sys::exists(server_->eemall_shop + "/sum/file.xml"))
+            printf("ee'MALL: no shop in %s/eemall-shop (it is made from pop'n music 12 or 13, when added): RECORDS and POLICE BOX "
+                   "stay closed, and test mode's SHOP SERVER CHECK says FAILED\n", dir.c_str());
         std::thread([this] { serve(); }).detach();
         return true;
     }

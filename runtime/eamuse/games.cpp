@@ -136,7 +136,12 @@ const Setting EEMALL_STATION = {"station", "Songs locked until bought", NUMBER, 
                                 "eemall-CARD lists, as before; -1: 1 once a station has booted against this server or the shop's "
                                 "catalogue (tools/eemall_catalogue.py) is in its folder, else 0.",
                                 BY_GAME};
-const Setting EEMALL_CREDIT = {"credit_points", "Points a pop'n credit earns", NUMBER, 0, 1000, "100",
+const Setting EEMALL_OPEN = {"songs_open", "ee'MALL songs open without buying", NUMBER, 0, 1, "0",
+                             "1: pop'n music 12 and 13 are given all 87 of their ee'MALL songs, bought or not (the game "
+                             "still asks only for a card with a KONAMI ID; the station keeps its points, RECORDS and "
+                             "purchases); 0: as the station setting says (with a station: only the songs bought there).",
+                             BY_GAME};
+const Setting EEMALL_CREDIT ={"credit_points", "Points a pop'n credit earns", NUMBER, 0, 1000, "100",
                                "ee'MALL points a pop'n credit played with a card earns, handed to the station at its next visit "
                                "(HIRAKU's guess, a song for three credits: the owner's choice, 2026-11-24; 30 was too slow).",
                                BY_GAME};
@@ -262,7 +267,7 @@ const std::vector<Game> &games() {
         {"gfdm573-gf", "GuitarFreaks (System 573)", "?39", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"gfdm573-dm", "DrumMania (System 573)", "?40", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"eemall", "ee'MALL 1st Avenue", "C33", Family::eemall, {&S::answer_eemall, shared, popn9},
-         {EEMALL_STATION, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
+         {EEMALL_STATION, EEMALL_OPEN, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
         // the 64-bit PC beatmania IIDX (games/iidx33): its modules' prefix moves with each version
         {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {&S::answer_ldj, later, shared, popn9},
          {SONGS_LDJ, CHARTS_LDJ, PASELI_LDJ}, &IIDX_READERS, /*unlisted*/ true, "IIDX33"},

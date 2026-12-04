@@ -101,7 +101,7 @@ int usage(int status) {
             "       hiraku-server --version                 the build\n"
             "       hiraku-server players --db FILE         every card, its ref id, each game's player on it and its name\n"
             "       hiraku-server scores CARD [GAME] --db FILE   the card's scores: game, song, chart, score, clear, plays\n"
-            "       hiraku-server settings [GAME] --db FILE      the owner's settings: game, name, value, default, range, what it does\n"
+            "       hiraku-server settings [GAME] --db FILE      the owner's settings: game, name, value, default, range, what it does, its label\n"
             "       hiraku-server set GAME NAME VALUE --db FILE  change one (GAME \"server\": the server's own); VALUE \"\": the default\n"
             "  serve's options are hiraku-eamuse's; cabinets.txt and key.txt are beside the database by default.\n"
             "  Once there are machines, each is answered behind its own key only (machine add, machine key);\n"
@@ -725,6 +725,7 @@ int local_pages(srv::ApiOptions api, const std::string &data, std::string accoun
     if (!api.api_given) api.port = 0;   // (any free port)
     api.local = true, api.quiet = true;   // (no line a request: the launcher reads the address's line only)
     api.game_running = [] { return g_game.load(); };
+    api.eemall_shop = data + "/eemall-shop";   // (the station's shop, tools/eemall_catalogue.py's)
     if (!hk::sys::make_dirs(data)) { fprintf(stderr, "%s: local: no folder %s, and it can't be made (--data)\n", ME, data.c_str()); return 1; }
     if (accounts.empty()) accounts = accounts_beside(data);
     std::error_code ec;

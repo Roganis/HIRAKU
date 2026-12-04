@@ -45,8 +45,7 @@ inline std::string shown(const std::string &number) {
 // save folder: no card's medium can be kept)
 inline std::string folder(const std::string &root, const std::string &game, const std::string &nvram_dir) {
     if (nvram_dir.empty()) return {};
-    const std::string saves = user_data_dir(root), mine = saves + "/" + game;
-    if (nvram_dir == mine || nvram_dir.rfind(mine + "+", 0) == 0) return saves + "/card-media";
+    if (default_saves(root, game, nvram_dir)) return user_data_dir(root) + "/card-media";
     return nvram_dir + "/cards";
 }
 

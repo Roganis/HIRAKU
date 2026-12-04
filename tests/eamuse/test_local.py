@@ -144,7 +144,7 @@ try:
     s, h, _ = ask(port, 'GET', f'/signin?t={token}', headers={'Sec-Fetch-Site': 'none'})
     cookie_line = h.get('set-cookie', '')
     cm = re.match(r'(hk_local=[^;]+);', cookie_line)
-    check(s == 303 and h.get('location') == '/#/home', f'the address: 303 to the pages ({s}, {h.get("location")})')
+    check(s == 303 and h.get('location') == '/', f'the address: 303 to the pages, the address\'s own #... kept ({s}, {h.get("location")})')
     check(bool(cm) and 'HttpOnly' in cookie_line and 'SameSite=Strict' in cookie_line and 'Secure' not in cookie_line,
           'its cookie: hk_local, HttpOnly, SameSite=Strict (plain HTTP on this PC: not Secure)')
     cookie = cm.group(1) if cm else ''
@@ -258,6 +258,18 @@ try:
     check(unset and s == 200 and (js(b) or {}).get('set') is True, 'GET /names: set only once eamuse-pages/names is there')
     s, _, b = ask(port, 'GET', f'/api/v1/cards/{CARD_A}', headers=C)
     check(s == 200 and (js(b) or {}).get('known') is True, 'GET /cards/CARD: known')
+    # (the ee'MALL station's part of a card's page: a made-up visit's points, put in and taken out again)
+    visit = os.path.join(DATA, f'player-C33-{CARD_A}')
+    with open(visit, 'w') as f:
+        f.write('point=700\tpending=200\tticket=3\tdate=2026-11-28\tseq=4\n')
+    s, _, b = ask(port, 'GET', f'/api/v1/cards/{CARD_A.lower()}/eemall', headers=C)
+    e = js(b) or {}
+    os.remove(visit)
+    check(s == 200 and e.get('station_mode') is False and e.get('shop', {}).get('why_none') == 'not_made' and
+          (e.get('card') or {}).get('points') == 700 and e['card'].get('points_waiting') == 200 and CARD_A.encode() not in b,
+          "GET /cards/CARD/eemall: the station's state and the card's points, never its number")
+    s, _, b = ask(port, 'GET', '/api/v1/cards/not.a.card/eemall', headers=C)
+    check(s == 404, f'GET /cards/WORD/eemall, not a card number: 404 ({s})')
     check(not any(pin.encode() in a for a in answers for pin in (PIN_A, PIN_B, PIN_NEW)), f'no PIN in any of the {len(answers)} answers')
 
     # --- the second address still works (once), in another "browser"

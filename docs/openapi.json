@@ -2902,6 +2902,115 @@
     }
    }
   },
+  "/cards/{card}/eemall": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/Card"
+    }
+   ],
+   "get": {
+    "operationId": "getCardEemall",
+    "tags": [
+     "admin-cards"
+    ],
+    "summary": "The ee'MALL station's state and a card's points and songs there",
+    "description": "Role: admin. The same object as `hiraku-eamuse --eemall-status CARD` prints (docs/EAMUSE3.md,\n\"ee'MALL\"): station mode, the shop (`hiraku-server local`: the data folder's `eemall-shop`; a\ndatabase's server has none), the station's settings, and the card's points, points waiting and\nsongs. Never the card's number. Not a card number (letters and digits): 404. A card the server\ndoesn't know answers 200 with `known: false`.\n",
+    "x-hiraku-role": "admin",
+    "security": [
+     {
+      "sessionCookie": []
+     },
+     {
+      "bearerToken": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The station and the card.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EemallStatus"
+        },
+        "example": {
+         "station_mode": true,
+         "station_mode_why": "station_booted",
+         "station_booted": true,
+         "songs_open": false,
+         "installed": null,
+         "shop": {
+          "made": true,
+          "served": true,
+          "songs": 87,
+          "games": [
+           "popn12",
+           "popn13"
+          ],
+          "price": 300,
+          "made_at": "2026-11-30T12:00:00Z",
+          "summary": "shop.txt",
+          "why_none": null,
+          "detail": null
+         },
+         "settings": {
+          "station": -1,
+          "songs_open": 0,
+          "credit_points": 100,
+          "song_price": 300,
+          "restaurant_gift": 1,
+          "restaurant_specials": 3
+         },
+         "card": {
+          "valid": true,
+          "known": true,
+          "konami_id": true,
+          "visited": true,
+          "points": 700,
+          "points_waiting": 200,
+          "tickets": 3,
+          "last_visit": "2026-11-30",
+          "kept_until": "2027-01-29",
+          "bought": {
+           "D11": 1,
+           "C20": 0
+          },
+          "owner_list": 0,
+          "songs": {
+           "popn10": 0,
+           "popn12": 1,
+           "popn13": 1
+          },
+          "owned": [
+           {
+            "family": "D11",
+            "item": 5,
+            "station": 11005,
+            "title": null
+           }
+          ]
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/ServerError"
+     }
+    }
+   }
+  },
   "/cards/{card}/unlock": {
    "parameters": [
     {
@@ -4955,6 +5064,246 @@
         },
         "player_hex": {
          "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
+   "EemallStatus": {
+    "type": "object",
+    "required": [
+     "station_mode",
+     "station_mode_why",
+     "station_booted",
+     "songs_open",
+     "installed",
+     "shop",
+     "settings"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "station_mode": {
+      "type": "boolean",
+      "description": "The pop'n games' ee'MALL songs locked until bought, and credits earning points."
+     },
+     "station_mode_why": {
+      "type": "string",
+      "enum": [
+       "setting",
+       "off_by_setting",
+       "station_booted",
+       "shop",
+       "none"
+      ]
+     },
+     "station_booted": {
+      "type": "boolean",
+      "description": "A station has booted against this data."
+     },
+     "songs_open": {
+      "type": "boolean",
+      "description": "The setting songs_open: pop'n 12 and 13 given every ee'MALL song."
+     },
+     "installed": {
+      "description": "The games installed in HIRAKU's folder (hiraku-eamuse's --root); null: not asked.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "required": [
+         "eemall",
+         "popn12",
+         "popn13"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "eemall": {
+          "type": "boolean"
+         },
+         "popn12": {
+          "type": "boolean"
+         },
+         "popn13": {
+          "type": "boolean"
+         }
+        }
+       }
+      ]
+     },
+     "shop": {
+      "type": "object",
+      "required": [
+       "made",
+       "served",
+       "songs",
+       "games",
+       "price",
+       "made_at",
+       "summary",
+       "why_none",
+       "detail"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "made": {
+        "type": "boolean"
+       },
+       "served": {
+        "type": "boolean",
+        "description": "Made and station mode on: the station fetches it."
+       },
+       "songs": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "games": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "price": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "made_at": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "summary": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "shop.txt",
+         "catalogue.txt",
+         null
+        ]
+       },
+       "why_none": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "no_station",
+         "no_popn12_13",
+         "no_songs_read",
+         "failed",
+         "not_made",
+         null
+        ]
+       },
+       "detail": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "settings": {
+      "type": "object",
+      "additionalProperties": {
+       "type": [
+        "integer",
+        "string"
+       ]
+      }
+     },
+     "card": {
+      "type": "object",
+      "required": [
+       "valid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "valid": {
+        "type": "boolean"
+       },
+       "known": {
+        "type": "boolean"
+       },
+       "konami_id": {
+        "type": "boolean"
+       },
+       "visited": {
+        "type": "boolean"
+       },
+       "points": {
+        "type": "integer"
+       },
+       "points_waiting": {
+        "type": "integer"
+       },
+       "tickets": {
+        "type": "integer"
+       },
+       "last_visit": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "kept_until": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "bought": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "owner_list": {
+        "type": "integer"
+       },
+       "songs": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       },
+       "owned": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "family",
+          "item",
+          "station",
+          "title"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "family": {
+           "type": "string"
+          },
+          "item": {
+           "type": "integer"
+          },
+          "station": {
+           "type": "integer"
+          },
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
         }
        }
       }

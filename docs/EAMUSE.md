@@ -183,9 +183,14 @@ pop'n 9's title screen on every cabinet from its next start. A number in `limit-
 **What the folder holds:** `hiraku-eamuse --data DIR --players` lists every card, its ref id and
 each game's player on it with its name; `--scores CARD [GAME]` the card's scores (game, song,
 chart, score, clear, plays; -1 where the game keeps none). `--settings [GAME]` lists every setting
-above and the games' others (value, default, range, what it does); `--set GAME NAME VALUE` changes
+above and the games' others (value, default, range, what it does, its label); `--set GAME NAME VALUE` changes
 one, checked against its range (GAME `server` for the message and the limits; VALUE `""` puts the
 default back). Each prints tab-separated lines and ends; no PIN or password is printed.
+`--eemall-status [CARD] [--root HIRAKU]` prints the ee'MALL station's state as JSON instead (station
+mode, the shop, the station's settings, a card's points and songs; never the card's number;
+[EAMUSE3.md](EAMUSE3.md#eemall-the-station-and-the-popn-games-songs), "The station's status").
+The station's switch `songs_open` (`--set eemall songs_open 1`) gives pop'n 12 and 13 every
+ee'MALL song without buying.
 
 **Other servers:** any server that implements [EAMUSE3.md](EAMUSE3.md) works, through the same
 EA Service URL. For pop'n 9 on bemaniutils there is a patch for server owners' own installs,

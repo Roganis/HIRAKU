@@ -27,6 +27,7 @@
 
 #include "accounts.h"
 #include "names.h"
+#include "eamuse/eemall.h"
 #include "eamuse/games.h"
 #include "eamuse/listener.h"
 #include "shell/crypt.h"
@@ -528,6 +529,7 @@ int ApiOptions::option(int argc, char **argv, int &i) {
 
 struct Api::Impl {
     Accounts acc;   // the API's own connection to the database (accounts.h), one request's at a time
+    ea::Store &store;   // the games' things (read under `one`, as acc reads them: the ee'MALL station's state)
     std::mutex one;
     ApiOptions o;
     Limits limits;
@@ -548,7 +550,7 @@ struct Api::Impl {
     const char *cookie_name() const { return o.local ? "hk_local" : COOKIE; }
 
     Impl(const std::string &file, ea::Store &store, const ApiOptions &opt)
-        : acc(file, store), o(opt), names(opt.names.empty() ? names_beside(file) : opt.names, opt.quiet) {}
+        : acc(file, store), store(store), o(opt), names(opt.names.empty() ? names_beside(file) : opt.names, opt.quiet) {}
     static std::string names_beside(const std::string &db) {
         const std::filesystem::path p = std::filesystem::path(db).parent_path();
         return ((p.empty() ? std::filesystem::path(".") : p) / "names").string();
@@ -622,7 +624,7 @@ struct Api::Impl {
         static const std::set<std::string> OFFERED{
             "GET /health", "GET /openapi.yaml", "GET /openapi.json", "GET /server", "POST /logout", "GET /me", "GET /me/cards",
             "GET /me/stats", "GET /games", "GET /games/:id/songs", "GET /games/:id/top", "GET /config", "PUT /config",
-            "GET /cards/:card", "PUT /cards/:card/pin", "GET /settings", "PUT /settings", "GET /names", "GET /audit"};
+            "GET /cards/:card", "GET /cards/:card/eemall", "PUT /cards/:card/pin", "GET /settings", "PUT /settings", "GET /names", "GET /audit"};
         return OFFERED.count(std::string(method) + " " + path) > 0;
     }
 
@@ -754,7 +756,10 @@ struct Api::Impl {
             }
             res.set_header("Set-Cookie", std::string(cookie_name()) + "=" + token + "; Path=/; Max-Age=" + std::to_string(Accounts::SESSION_SECONDS) +
                                              "; HttpOnly; SameSite=Strict");
-            res.set_header("Location", "/#/home");   // (the address with its token gone from the bar)
+            // (the address with its token gone from the bar; no fragment of its own, so the browser keeps
+            // the one the address came with: the launcher opens a card's page, #/admin/cards?card=...,
+            // and an address without one goes on to #/home)
+            res.set_header("Location", "/");
             res.status = 303;
             res.set_content("Signed in: on to the pages.\n", "text/plain; charset=utf-8");
         });
@@ -1230,6 +1235,15 @@ void Api::Impl::routes() {
                      {"wrong_pins", i.tries},
                      {"tries_left", i.locked ? 0 : std::max(0, Accounts::LOCK_TRIES - i.tries)},
                      {"games", games}});
+    });
+    // the ee'MALL station's state and the card's points and songs there (eamuse/eemall.h: the same
+    // object as hiraku-eamuse --eemall-status CARD prints; the card's number isn't in it)
+    route("GET", "/cards/:card/eemall", admin, [this](Caller &, const Request &req, In &, Response &res) {
+        const std::string card = ea::eemall_card(req.path_params.at("card"));
+        if (card.empty()) return fail(res, 404, "not_found", "no card " + req.path_params.at("card"));
+        const json j = json::parse(ea::eemall_status_json(store, ea::EemallAsk{o.eemall_shop, "", &card}), nullptr, false);
+        if (j.is_discarded()) return fail(res, 500, "server_error", "the server could not answer that");
+        answer(res, j);
     });
     route("POST", "/cards/:card/unlock", admin,[this](Caller &c, const Request &req, In &, Response &res) {
         if (const auto why = acc.unlock_card(c.who, req.path_params.at("card")); !why.empty()) return refused(res, why);

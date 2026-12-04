@@ -29,7 +29,9 @@ std::string trimmed(std::string v) {
 
 void print_setting(const std::string &game, const Setting &s, const std::string &now) {
     const std::string range = s.kind == Setting::number ? std::to_string(s.min) + ".." + std::to_string(s.max) : "text";
-    const std::string line = game + "\t" + s.name + "\t" + trimmed(now) + "\t" + s.by_default + "\t" + range + "\t" + s.help;
+    // (its label last: a column added after the others, which readers take by their place; the
+    // launcher's station settings name each setting by it)
+    const std::string line = game + "\t" + s.name + "\t" + trimmed(now) + "\t" + s.by_default + "\t" + range + "\t" + s.help + "\t" + s.label;
     fwrite(line.data(), 1, line.size(), stdout);
     fputc('\n', stdout);
 }

@@ -150,6 +150,7 @@ export async function cards(view, {query}) {
   // A card: what the server knows of it first (GET /cards/CARD), then what may be done to it
   function cardRow(number) {
     const facts = h('div', {}, loading());
+    const eemallPart = h('div');   // (the ee'MALL station's part: filled once its answer comes)
     const said = h('div', {'aria-live': 'polite'});
     const lock = h('span');   // (Unlock, or Forget wrong PINs, or nothing: as the card is)
     const unlink = h('span');   // (Unlink: only a card linked to an account)
@@ -171,7 +172,9 @@ export async function cards(view, {query}) {
         !local && wrong ? h('p', {class: 'muted small', text: `Wrong PINs so far: ${wrong}.`}) : null,
         c.games.length ? h('p', {class: 'chips', 'aria-label': 'Games with a player on this card'},
           c.games.map((g) => h('span', {class: 'chip chip-game'}, `${g.title}: `, playerName(g) || '(no name)')))
-          : h('p', {class: 'muted small', text: 'No game has a player on this card.'}));
+          : h('p', {class: 'muted small', text: 'No game has a player on this card.'}),
+        eemallPart);
+      eemall(number, eemallPart);
       if (local) return;   // (no lock for linking, no link: nothing more to offer than the PIN)
       // (the unlock call forgets the wrong PINs too: offered as that when the card isn't locked)
       clear(lock, c.locked ? button('Unlock', 'small', () => act(async () => {
@@ -203,6 +206,38 @@ export async function cards(view, {query}) {
           }))),
         said));
   }
+}
+
+// --- a card at the ee'MALL station (GET /cards/CARD/eemall): its points, the songs it holds in the
+// pop'n games, where points come from. Shown when the folder has a station or the card has been to
+// one; titles come from the player's own shop (the data folder's eemall-shop), never from the pages
+
+async function eemall(number, into) {
+  let e;
+  try { e = await get('/cards/' + enc(number) + '/eemall'); } catch { return; }   // (a server without it: nothing)
+  const c = e.card;
+  if (!c || !c.valid) return;
+  const bought = (c.bought.D11 || 0) + (c.bought.C20 || 0);
+  if (!e.station_mode && !e.songs_open && !c.visited && !bought && !c.points_waiting) return;
+  const credit = e.settings.credit_points;
+  const titled = c.owned.filter((s) => s.title);
+  clear(into,
+    h('h3', {text: 'ee\u2019MALL 1st Avenue'}),
+    h('p', {class: 'chips'},
+      chip(`${count(c.points, 'point')}`, 'game'),
+      c.points_waiting ? chip(`${count(c.points_waiting, 'point')} waiting`, 'ok') : null,
+      c.tickets ? chip(count(c.tickets, 'ticket')) : null,
+      chip(c.konami_id ? 'KONAMI ID' : 'no KONAMI ID', c.konami_id ? 'ok' : 'warn')),
+    c.points_waiting ? h('p', {class: 'muted small', text: `${count(c.points_waiting, 'point')} from pop\u2019n music credits are handed to the station at the card\u2019s next visit.`}) : null,
+    c.last_visit ? h('p', {class: 'muted small', text: `Last visit ${c.last_visit}: its points and tickets last until ${c.kept_until} (60 days), and a visit before then keeps them.`}) : null,
+    h('p', {class: 'muted small', text: 'Points come from the station\u2019s mini-games and RESTAURANT, and from pop\u2019n music 9 to 14 credits played with this card'
+      + (credit ? ` (${count(credit, 'point')} a credit)` : ' (none a credit: the setting is 0)') + '. RECORDS sells pop\u2019n music 12\u2019s and 13\u2019s ee\u2019MALL songs for them.'}),
+    e.songs_open ? note('info', 'Every ee\u2019MALL song is open in pop\u2019n music 12 and 13 (the setting \u201cee\u2019MALL songs open without buying\u201d), for a card with a KONAMI ID.')
+      : e.station_mode ? h('p', {}, `Songs bought: ${count(c.bought.D11 || 0, 'song')} for pop\u2019n music 12 and 13`,
+        c.bought.C20 ? `, ${count(c.bought.C20, 'song')} for pop\u2019n music 10` : null, '.',
+        !c.konami_id && c.bought.D11 ? h('span', {class: 'muted', text: ' pop\u2019n music 12 and 13 open them only for a card with a KONAMI ID (made at the station).'}) : null)
+      : h('p', {class: 'muted small', text: 'No station among the games: the ee\u2019MALL songs are as the server\u2019s settings give them.'}),
+    titled.length ? h('ul', {class: 'small', 'aria-label': 'Songs bought'}, titled.map((s) => h('li', {text: s.title}))) : null);
 }
 
 // --- the server's settings

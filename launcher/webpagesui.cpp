@@ -58,20 +58,22 @@ QString note(const QString &serverUrl, bool ownSaveFolder) {
     return n;
 }
 
-void open(QWidget *parent) {
+void open(QWidget *parent, const QString &page) {
     const Where w = where();
     if (const QString why = missing(w); !why.isEmpty()) {
         QMessageBox::warning(parent, "HIRAKU", why);
         return;
     }
     QPointer<QWidget> over(parent);
-    WebPages::instance().address(w, [over](const QString &url, const QString &error) {
-        if (url.isEmpty()) {
+    WebPages::instance().address(w, [over, page](const QString &got, const QString &error) {
+        // (the sign-in address leads on to the pages keeping its #...: server/api.cpp, local_signin)
+        const QString url = got.isEmpty() || page.isEmpty() ? got : got + "#/" + page;
+        if (got.isEmpty()) {
             QMessageBox::warning(over, "HIRAKU", language::tr("WebPages", "The e-AMUSEMENT pages couldn't be opened: %1").arg(error));
             return;
         }
         if (qEnvironmentVariableIntValue("HK_WEBPAGES_PRINT") == 1) {   // (tests: never a browser)
-            printf("web pages: %s\n", url.toUtf8().constData());
+            printf("web pages: %s\n", (page.isEmpty() ? url : got + " #/" + page.section('?', 0, 0)).toUtf8().constData());   // (no card's number)
             fflush(stdout);
             return;
         }

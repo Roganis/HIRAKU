@@ -38,6 +38,25 @@ inline std::string user_data_dir(const std::string &root) {
     return (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.local/share") + "/hiraku";
 }
 
+// A game's save folder `nvram_dir` is its default one in the saves' folder, or that one with mods
+// (<saves>/<game>+<mod>...): its players then are the network's, kept in the saves' shared folders
+// (eamuse/, card-media/). Spelled as the launcher or a command line gives it: on Windows with either
+// slash and in any case (the launcher's Qt writes '/', %LOCALAPPDATA% and a typed path '\')
+inline bool default_saves(const std::string &root, const std::string &game, const std::string &nvram_dir) {
+    const auto norm = [](std::string p) {
+#ifdef _WIN32
+        for (char &c : p) {
+            if (c == '\\') c = '/';
+            if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        }
+#endif
+        while (p.size() > 1 && p.back() == '/') p.pop_back();
+        return p;
+    };
+    const std::string mine = norm(user_data_dir(root) + "/" + game), save = norm(nvram_dir);
+    return save == mine || save.rfind(mine + "+", 0) == 0;
+}
+
 // the launcher's settings' folder (its launcher.ini: QSettings' GenericConfigLocation + /hiraku)
 inline std::string user_config_dir(const std::string &root) {
     if (portable(root)) return root + "/user/config";

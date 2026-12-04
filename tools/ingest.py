@@ -2144,14 +2144,22 @@ def ingest_rest(args) -> int:
 
 
 def eemall_shop(started: float, rc: int) -> int:
-    """The ee'MALL station's shop (tools/eemall_catalogue.py) made again when the station, pop'n 12
-    or pop'n 13 was added by this run: its songs are theirs. Its failure is said, never the add's"""
-    added = [g for g in ("eemall", "popn12", "popn13")
-             if os.path.exists(p := os.path.join(ROOT, "dumps", g, "machine.txt")) and os.path.getmtime(p) >= started]
-    if added:
-        done = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "eemall_catalogue.py"), "--quiet"])
-        print(f"eemall   the ee'MALL shop {'brought up to date' if done.returncode == 0 else 'NOT made (tools/eemall_catalogue.py said why)'}"
-              f" ({', '.join(added)} added)")
+    """The ee'MALL station's shop (tools/eemall_catalogue.py) made again when it isn't what the
+    installed games make: the station, pop'n 12 or pop'n 13 added by this run (their machine.txt is
+    newer than the shop), or a shop missing since an older HIRAKU (0.16.0's packages had no tool).
+    What the tool did is said in its own words; its failure is said, never the add's"""
+    if not os.path.exists(os.path.join(ROOT, "dumps", "eemall", "machine.txt")) and \
+            not any(os.path.exists(os.path.join(ROOT, "dumps", g, "machine.txt")) and
+                    os.path.getmtime(os.path.join(ROOT, "dumps", g, "machine.txt")) >= started for g in ("popn12", "popn13")):
+        return rc
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "eemall_catalogue.py"), "--if-stale", "--quiet"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
+    said = [l.removeprefix("eemall_catalogue: ") for l in (done.stdout + done.stderr).splitlines() if l.strip()]
+    if done.returncode != 0:
+        print(f"eemall   the ee'MALL shop NOT made: {said[-1] if said else 'tools/eemall_catalogue.py failed'}")
+    for line in said if done.returncode == 0 else []:
+        print(f"eemall   the ee'MALL shop: {line}")
     return rc
 
 

@@ -163,6 +163,9 @@ private:
     // what a pop'n game's eemall.get answers in station mode: the card's songs bought for that
     // game family (model's three letters), its points and the points its plays earned since
     std::string eemall_get_bought(const std::string &model, const std::string &card);
+    // ... and with the station's songs_open on (pop'n 12 and 13): every one of their ee'MALL songs,
+    // and the points as eemall_get_bought gives them (none without station mode)
+    std::string eemall_get_all(const std::string &card);
     // a credit played with a card on a pop'n game: its ee'MALL points (credit_points), kept for the
     // station's next personaldata.playnum (station mode only)
     void eemall_played(const std::string &card);

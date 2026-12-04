@@ -368,6 +368,8 @@ if(Python3_Interpreter_FOUND AND NOT WIN32)
   add_test(NAME eamuse_iidx_records COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_iidxrecords.py $<TARGET_FILE:hiraku-eamuse>)
   # ... the ee'MALL station's shop: tools/eemall_catalogue.py on a made-up table, the folder served, a purchase
   add_test(NAME eamuse_eemall_shop COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_eemall_shop.py $<TARGET_FILE:hiraku-eamuse>)
+  # ... and its state for the launcher (hiraku-eamuse --eemall-status): made-up folders, read only
+  add_test(NAME eamuse_eemall_status COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_eemall_status.py $<TARGET_FILE:hiraku-eamuse>)
   # ... every game family's calls against the answers recorded for them (eamuse/transcripts/), and the
   # data folder's files as they leave it: what work on the server must not change
   add_test(NAME eamuse_transcripts COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_transcripts.py $<TARGET_FILE:hiraku-eamuse>)
@@ -645,6 +647,12 @@ if(Qt6_FOUND)
     target_include_directories(test_theme PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
     target_link_libraries(test_theme PRIVATE Qt6::Widgets)
     add_test(NAME launcher_theme COMMAND test_theme)
+    # the ee'MALL station as the launcher reads it (launcher/eemallstatus.h): hiraku-eamuse's status and
+    # settings, and card 0 by the station's own rule (runtime/shell/popn9card.h)
+    add_executable(test_eemall launcher/test_eemall.cpp ${CMAKE_SOURCE_DIR}/launcher/eemallstatus.cpp)
+    target_include_directories(test_eemall PRIVATE ${CMAKE_SOURCE_DIR}/launcher ${CMAKE_SOURCE_DIR}/runtime)
+    target_link_libraries(test_eemall PRIVATE Qt6::Core)
+    add_test(NAME launcher_eemall COMMAND test_eemall ${CMAKE_CURRENT_BINARY_DIR}/eemall)
     # the controls sets: the beatmania cabinets' one file, or one each (launcher/config.h)
     add_executable(test_controls_sets launcher/test_controls_sets.cpp ${CMAKE_SOURCE_DIR}/launcher/config.cpp)
     target_include_directories(test_controls_sets PRIVATE ${CMAKE_SOURCE_DIR}/launcher)

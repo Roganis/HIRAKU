@@ -20,6 +20,7 @@
 #include <csignal>
 #include <cstdio>
 #include <functional>
+#include <memory>
 
 #include <QCloseEvent>
 #include <QDragEnterEvent>
@@ -75,6 +76,7 @@
 #include "config.h"
 #include "controlsdialog.h"
 #include "dipsdialog.h"
+#include "eemall.h"
 #include "gamecards.h"
 #include "language.h"
 #include "lightsdialog.h"
@@ -237,7 +239,7 @@ static QString mainTitle() {
     return upd::currentVersion().isEmpty() ? QString("HIRAKU") : "HIRAKU " + upd::currentVersion();
 }
 
-MainWindow::MainWindow() {
+MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     setWindowTitle(mainTitle());
     resize(900, 600);
 
@@ -286,7 +288,7 @@ MainWindow::MainWindow() {
     m_showAll->setChecked(cfg::settings().value("ui/showAll", false).toBool());
 
     connect(m_play, &QAction::triggered, this, [this] {
-        if (auto *g = selected()) play(g->id);
+        if (auto *g = selected()) playChosen(g->id);
     });
     connect(m_stop, &QAction::triggered, this, &MainWindow::stop);
     connect(m_controls, &QAction::triggered, this, [this] {
@@ -298,6 +300,7 @@ MainWindow::MainWindow() {
         LightsDialog d(g ? g->family : "popn", this);
         d.exec();
     });
+    m_settingsAct = settings;
     connect(settings, &QAction::triggered, this, [this] {
         SettingsDialog d(this);
         if (d.exec() == QDialog::Accepted) {
@@ -415,10 +418,11 @@ MainWindow::MainWindow() {
     m_list->header()->setSectionResizeMode(Year, QHeaderView::ResizeToContents);
     m_list->header()->setSectionResizeMode(Status, QHeaderView::ResizeToContents);
     connect(m_list, &QTreeWidget::itemDoubleClicked, this, [this] {
-        if (auto *g = selected()) play(g->id);
+        if (auto *g = selected()) playChosen(g->id);
     });
     connect(m_list, &QTreeWidget::itemSelectionChanged, this, [this] {
         updateActions();
+        if (const Game *g = selected(); g && eemall::concerns(g->id)) m_eemall->refresh();   // (the panel's ee'MALL part)
         showDetails();
         m_cards->select(selected() ? selected()->id : QString());
     });
@@ -441,6 +445,14 @@ MainWindow::MainWindow() {
     m_details->setOpenExternalLinks(false);
     connect(m_details, &QLabel::linkActivated, this, [this](const QString &link) {
         if (const Game *g = selected(); g && link == "hash-big") checkFiles(g->id, true);   // filesHtml's link
+        // the ee'MALL station's (eemall.h): its shop made again, card 0's page, its settings, Settings' card 0
+        if (link == "eemall-shop") makeShop(true);
+        if (link == "eemall-card") webpages::open(this, "admin/cards?card=" + eemall::cardNumber(EemallWatch::card0()));
+        if (link == "eemall-settings") stationSettings();
+        if (link == "eemall-card0") {
+            cfg::settings().setValue("ui/settingsTab", 2);   // (SettingsDialog opens at its e-AMUSEMENT page)
+            m_settingsAct->trigger();
+        }
     });
     m_details->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     m_details->setMargin(8);
@@ -448,7 +460,7 @@ MainWindow::MainWindow() {
     m_head = new GameHead;
     m_head->hide();
     connect(m_head, &GameHead::play, this, [this] {
-        if (const Game *g = selected()) play(g->id);
+        if (const Game *g = selected()) playChosen(g->id);
     });
     connect(m_head, &GameHead::controls, this, [this] {
         if (const Game *g = selected()) controls(g->family);
@@ -457,6 +469,7 @@ MainWindow::MainWindow() {
         if (const Game *g = selected()) {
             UnlocksDialog d(g->id, g->title, m_running == g->id, this);
             d.exec();
+            if (eemall::concerns(g->id)) m_eemall->refresh();   // (pop'n 12's and 13's ee'MALL songs switch)
         }
     });
     connect(m_head, &GameHead::mods, this, [this] {
@@ -538,7 +551,7 @@ MainWindow::MainWindow() {
         if (QTreeWidgetItem *it = itemFor(id)) m_list->setCurrentItem(it);
     });
     connect(m_cards, &GameCards::activated, this, [this](const QString &id) {
-        if (const Game *g = find(id); g && g->status == Game::Ready) play(id);
+        if (const Game *g = find(id); g && g->status == Game::Ready) playChosen(id);
     });
     connect(m_cards, &GameCards::menuAsked, this, [this](const QString &id, const QPoint &at) {
         const Game *g = find(id);
@@ -714,6 +727,22 @@ MainWindow::MainWindow() {
         if (const Game *g = selected(); g && g->id == id) showDetails();
     });
 
+    // ---- the ee'MALL station's shop (tools/eemall_catalogue.py, docs/EAMUSE3.md): made again in the
+    // background as the launcher starts when it isn't what the installed games make (missing since an
+    // older HIRAKU whose package had no tool, a game added by hand); tools/ingest.py does it after an add
+    m_shop.setProcessChannelMode(QProcess::MergedChannels);
+    connect(&m_shop, &QProcess::finished, this, [this] {
+        const QString said = QString::fromUtf8(m_shop.readAll()).replace("eemall_catalogue: ", "").trimmed();
+        if (!said.isEmpty()) log("ee'MALL shop: " + said + "\n");
+        m_eemall->refresh();   // (the station's panel: the shop as it is now)
+        showDetails();
+    });
+    QTimer::singleShot(3000, this, [this] { makeShop(false); });
+    // ... and what the station's panel and the pop'n games' say of it (eemall.h), asked in the background
+    connect(m_eemall, &EemallWatch::changed, this, [this] {
+        if (const Game *g = selected(); g && eemall::concerns(g->id)) showDetails();
+    });
+
     // ---- the game process ----
     m_ingest.setProcessChannelMode(QProcess::MergedChannels);
     connect(&m_ingest, &QProcess::readyRead, this, [this] {
@@ -747,6 +776,15 @@ MainWindow::MainWindow() {
         log("\n--- " + (ok ? QString("added ") + added.join(", ") : QString("ingest failed")) + " ---\n");
         if (ok) QMessageBox::information(this, "HIRAKU", msg);
         else QMessageBox::warning(this, "HIRAKU", msg);
+        // the ee'MALL station added, or pop'n 12 or 13 with it there: what it has now (the shop the
+        // add made, card 0, what is closed by design)
+        if (ok && (added.contains("eemall") || ((added.contains("popn12") || added.contains("popn13")) && EemallWatch::stationInstalled()))) {
+            if (const eemall::Status st = EemallWatch::readNow(); st.ok) {
+                std::unique_ptr<QMessageBox> box(Eemall::addedBox(this, st, EemallWatch::card0State(), EemallWatch::card0()));
+                box->exec();
+            }
+            m_eemall->refresh();
+        }
         startIngest();   // the next batch, if any
     });
     connect(&m_ingest, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
@@ -806,6 +844,7 @@ MainWindow::MainWindow() {
                 cfg::settings().setValue("npu/" + id, "on");
         }
         gameChanged();   // its saves now exist: no longer a first boot
+        if (eemall::concerns(left)) m_eemall->refresh();   // (points, songs bought, a card now played)
         // (an error's report is a dialog: not over a cabinet's menu, which says so itself; the log
         // pane is open in the launcher's window when it is next seen)
         if (!ok && !toMenu) exitReport(title, code, st);
@@ -865,7 +904,8 @@ MainWindow::MainWindow() {
 // moment after a game was picked) is ended by its QProcess's own end, which says "finished" to a
 // handler whose window's members are already gone (a crash on quitting)
 MainWindow::~MainWindow() {
-    for (QProcess *p : {&m_files, &m_ingest, &m_proc, &m_menu}) p->disconnect(this);
+    for (QProcess *p : {&m_files, &m_ingest, &m_proc, &m_menu, &m_shop}) p->disconnect(this);
+    if (m_eemall) m_eemall->disconnect(this);
     if (!m_boxFont.isEmpty()) QFile::remove(m_boxFont), QFile::remove(m_boxLogo);
 }
 
@@ -1079,6 +1119,7 @@ void MainWindow::refresh() {
     statusBar()->showMessage(language::trn("MainWindow", "%1 of %n game ready to play", "%1 of %n games ready to play", m_games.size()).arg(ready));
     updateActions();
     showDetails();
+    if (const Game *g = selected(); g && eemall::concerns(g->id)) m_eemall->refresh();   // (games added, Settings' card 0 changed)
 }
 
 void MainWindow::applyFilter() {
@@ -1363,6 +1404,7 @@ void MainWindow::showDetails() {
                 h += tr("<p><b>e-AMUSEMENT:</b> needs the cabinet's network unit, whose hard disk installs once from its CD: "
                         "Game &gt; Install the e-AMUSEMENT network unit.</p>");
         }
+        h += eemallHtml(*g);   // the ee'MALL station's state, or what this pop'n music has to do with it
         // TR: %1 is the game's save folder
         h += (fresh ? tr("<p>Saves: <tt>%1</tt> (none yet)</p>") : tr("<p>Saves: <tt>%1</tt></p>")).arg(cfg::saveDir(g->id).toHtmlEscaped());
         if (const QString mods = ModsDialog::summary(g->id); !mods.isEmpty())
@@ -1692,6 +1734,65 @@ static bool goneBox(MainWindow *w, const Game &g, const std::vector<hk::GonePath
     box.addButton(QMessageBox::Close);
     box.exec();
     return box.clickedButton() == again;
+}
+
+// The ee'MALL station's shop (tools/eemall_catalogue.py, docs/EAMUSE3.md): made again in the background
+// when it isn't what the installed games make (as the launcher starts), or whether or not (again: the
+// panel's link, a new price); its outcome in the log, the panel then as it is
+void MainWindow::makeShop(bool again) {
+    if (m_shop.state() != QProcess::NotRunning) return;
+    const QStringList py = cfg::python();
+    const QString script = cfg::rootDir() + "/tools/eemall_catalogue.py";
+    if (py.isEmpty() || !QFileInfo::exists(script) || !EemallWatch::stationInstalled()) return;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("PYTHONUTF8", "1");   // (its lines name the data folder's path)
+    m_shop.setProcessEnvironment(env);
+    m_shop.setWorkingDirectory(cfg::rootDir());
+    m_shop.start(py[0], py.mid(1) + QStringList{script} + (again ? QStringList{"--quiet"} : QStringList{"--if-stale", "--quiet"}));
+    if (again) {
+        log("ee'MALL shop: being made again\n");
+        showDetails();   // ("being made")
+    }
+}
+
+// The chosen game's ee'MALL part: the station's state on its own panel; for pop'n music 9 to 14, once a
+// station is installed (or its mode on), what the game has to do with it. Nothing without an answer
+// from hiraku-eamuse
+QString MainWindow::eemallHtml(const Game &g) const {
+    const eemall::Status &st = m_eemall->status();
+    if (!st.ok || !eemall::concerns(g.id)) return {};
+    if (g.id == "eemall") {
+        const bool canMake = !cfg::python().isEmpty() && QFileInfo::exists(cfg::rootDir() + "/tools/eemall_catalogue.py");
+        return Eemall::stationHtml(st, EemallWatch::card0State(), EemallWatch::card0(), m_shop.state() != QProcess::NotRunning, canMake);
+    }
+    if (!EemallWatch::stationInstalled() && !st.stationMode) return {};
+    return Eemall::gameHtml(g.id, st, EemallWatch::card0State(), EemallWatch::card0());
+}
+
+// The station's settings (its panel's link, the Game menu); a new price: the shop made again
+void MainWindow::stationSettings() {
+    StationSettingsDialog d(this);
+    if (d.exec() != QDialog::Accepted) return;
+    if (d.priceChanged()) makeShop(true);
+    m_eemall->refresh();
+}
+
+// A game started from the launcher's window (Play, a double-click, its card): the ee'MALL station
+// first says what it will close or refuse (no shop, a card it turns away), unless told not to.
+// Never from the game menu (a cabinet, no keyboard) or a command line: those call play() itself
+void MainWindow::playChosen(const QString &id) {
+    if (const Game *g = find(id); g && id == "eemall" && g->status == Game::Ready && m_running.isEmpty() &&
+                                  cfg::settings().value("notices/eemallStart", true).toBool()) {
+        const eemall::Status st = EemallWatch::readNow(3000);
+        const eemall::Card card = EemallWatch::card0State();
+        if (st.ok && Eemall::startNoticeWanted(st, card)) {
+            std::unique_ptr<QMessageBox> box(Eemall::startBox(this, st, card, EemallWatch::card0()));
+            box->exec();
+            if (box->checkBox()->isChecked()) cfg::settings().setValue("notices/eemallStart", false);
+            if (box->buttonRole(box->clickedButton()) != QMessageBox::AcceptRole) return;
+        }
+    }
+    play(id);
 }
 
 void MainWindow::play(const QString &id) {
@@ -2106,7 +2207,11 @@ void MainWindow::fillGameMenu(QMenu *menu, const Game &g) {
         menu->addAction(theme::icon(mdi::lock_open_variant), tr("Unlocks…"), this, [this, id, title] {
             UnlocksDialog d(id, title, m_running == id, this);
             d.exec();
+            if (eemall::concerns(id)) m_eemall->refresh();   // (pop'n 12's and 13's ee'MALL songs switch)
         });
+    if (id == "eemall")   // (also from its panel)
+        menu->addAction(tr("Station settings…"), this, [this] { stationSettings(); })
+            ->setToolTip(tr("Song price, points a pop'n credit earns, the RESTAURANT, songs open without buying, station mode"));
     if (g.family == "bm3") {   // beatmania III's floppy drive (runtime/dev/fdc.h): where a player's disk goes
         auto *floppy = menu->addMenu(theme::icon(mdi::floppy), tr("Floppy disk"));
         floppy->setToolTipsVisible(true);

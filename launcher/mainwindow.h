@@ -28,6 +28,7 @@ class GameCards;
 class GameHead;
 struct Card;
 class MusicPlayer;
+class EemallWatch;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -118,6 +119,15 @@ private:
     QString m_filesGame;              // the game it runs for
     bool m_filesBig = false;          // ... hashing the big files too
     QHash<QString, QJsonObject> m_fileLists;
+    QProcess m_shop;                  // tools/eemall_catalogue.py --if-stale: the ee'MALL station's shop, as the launcher starts
+    void makeShop(bool again);        // ... run (again: made whether stale or not), its outcome in the log
+    // The ee'MALL station (eemall.h): its state, asked in the background, for the station's panel and
+    // pop'n music 9 to 14's line; its settings; the notice before it starts from the window
+    EemallWatch *m_eemall;
+    QString eemallHtml(const Game &g) const;
+    void stationSettings();
+    void playChosen(const QString &id);   // play(), started from the launcher's window: a notice first where one is due
+    QAction *m_settingsAct = nullptr;     // File > Settings (the station's panel opens it at card 0)
     void checkFiles(const QString &id, bool big);
     QString filesHtml(const Game &g);
     QString m_running;          // game id, while one runs

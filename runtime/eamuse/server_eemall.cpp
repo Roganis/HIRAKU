@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Konami's ee'MALL station on the server (C33: 1st Avenue, runtime/pc/ezusb_c33.c) (server.h).
+#include "eamuse/eemall.h"
+#include "eamuse/readers.h"
 #include "eamuse/server_parts.h"
 #include "shell/sys.h"
 
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <map>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <iterator>
@@ -170,16 +176,27 @@ bool eemall_song(long station, std::string &family, long &item) {
 
 }  // namespace
 
-bool Server::eemall_station() const {
+namespace {
+// The station's setting `name` as a number (the owner's file: "1\n"; anything else: `otherwise`)
+long eemall_setting(const Store &st, const char *name, long otherwise) {
     const Game *g = game_by_id("eemall");
-    const std::string v = g ? setting(*store_, *g, "station") : "";
+    const std::string v = g ? setting(st, *g, name) : "";
     char *end = nullptr;
-    long on = std::strtol(v.c_str(), &end, 10);   // (the owner's file: "1\n"; anything else: -1)
-    if (end == v.c_str()) on = -1;
+    const long n = std::strtol(v.c_str(), &end, 10);
+    return end == v.c_str() ? otherwise : n;
+}
+}  // namespace
+
+bool eemall_station_mode(const Store &st, const std::string &shop) {
+    const long on = eemall_setting(st, "station", -1);
     if (on == 1) return true;
     if (on == 0) return false;
-    return !store_->get(tables::eemall_station, {}).empty() || (!eemall_shop.empty() && sys::exists(eemall_shop + "/sum/file.xml"));
+    return !st.get(tables::eemall_station, {}).empty() || (!shop.empty() && sys::exists(shop + "/sum/file.xml"));
 }
+
+bool eemall_songs_open(const Store &st) { return eemall_setting(st, "songs_open", 0) == 1; }
+
+bool Server::eemall_station() const { return eemall_station_mode(*store_, eemall_shop); }
 
 std::string Server::eemall_get_bought(const std::string &model, const std::string &card) {
     const std::string family = eemall_family(model);
@@ -191,6 +208,16 @@ std::string Server::eemall_get_bought(const std::string &model, const std::strin
     // the card's points: as the station last wrote them, and what its plays earned since (the
     // station collects those at its next visit: personaldata.playnum)
     const std::vector<Record> p = safe_name(card) ? from_lines(store_->get(tables::player, {"C33", card})) : std::vector<Record>{};
+    const long point = p.empty() ? 0 : num(p[0], "point"), pending = p.empty() ? 0 : num(p[0], "pending");
+    return "<eemall status=\"0\" now_point=\"" + std::to_string(point) + "\" add_point=\"" + std::to_string(pending) + "\">" + items + "</eemall>";
+}
+
+std::string Server::eemall_get_all(const std::string &card) {
+    // songs_open: every one of pop'n 12's and 13's ee'MALL songs (pop'n 11's numbering, items 1-87),
+    // and the card's points as in station mode (none without a station)
+    std::string items;
+    for (long n = 1; n <= EEMALL_OPEN_ITEMS; n++) items += "<item num=\"" + std::to_string(n) + "\"/>";
+    const std::vector<Record> p = eemall_station() && safe_name(card) ? from_lines(store_->get(tables::player, {"C33", card})) : std::vector<Record>{};
     const long point = p.empty() ? 0 : num(p[0], "point"), pending = p.empty() ? 0 : num(p[0], "pending");
     return "<eemall status=\"0\" now_point=\"" + std::to_string(point) + "\" add_point=\"" + std::to_string(pending) + "\">" + items + "</eemall>";
 }
@@ -398,6 +425,234 @@ std::string Server::eemall_visit(const Game &, const Call &, const Request &r) {
         return std::string("<restrant status=\"0\" sub_code=\"") + menu[specials & 3] + "\"/>";
     }
     return "";
+}
+
+// ---- the station's state, read without serving (eemall.h): hiraku-eamuse --eemall-status, the pages
+namespace {
+
+std::string json_text(const std::string &s) {
+    std::string o = "\"";
+    for (unsigned char ch : s) {
+        if (ch == '"' || ch == '\\') o += '\\', o += (char)ch;
+        else if (ch < 0x20) {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\u%04x", ch);
+            o += b;
+        } else o += (char)ch;
+    }
+    return o + "\"";
+}
+
+std::string file_text(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    return in ? std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()) : std::string();
+}
+
+std::vector<std::string> split(const std::string &s, char by) {
+    std::vector<std::string> v;
+    size_t at = 0;
+    for (size_t e; (e = s.find(by, at)) != std::string::npos; at = e + 1) v.push_back(s.substr(at, e - at));
+    v.push_back(s.substr(at));
+    return v;
+}
+
+std::string trim(std::string s) {
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.pop_back();
+    size_t b = 0;
+    while (b < s.size() && (s[b] == ' ' || s[b] == '\t')) b++;
+    return s.substr(b);
+}
+
+// a file's time, as "YYYY-MM-DDTHH:MM:SSZ" ("" if none)
+std::string file_time(const std::string &path) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto t = fs::last_write_time(path, ec);
+    if (ec) return "";
+    const auto sys_t = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(t - fs::file_time_type::clock::now());
+    const std::tm u = sys::utc(std::chrono::system_clock::to_time_t(sys_t));
+    char b[80];
+    std::snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02dZ", u.tm_year + 1900, u.tm_mon + 1, u.tm_mday, u.tm_hour, u.tm_min, u.tm_sec);
+    return b;
+}
+
+// A game installed in HIRAKU's folder (dumps/<id>/machine.txt, as the launcher and tools/eemall_catalogue.py
+// see it); hdd: one that names its disk (the catalogue reads pop'n 12's and 13's songs from it)
+bool installed(const std::string &root, const char *id, bool hdd) {
+    const std::string m = file_text(root + "/dumps/" + id + "/machine.txt");
+    if (m.empty()) return sys::exists(root + "/dumps/" + id + "/machine.txt") && !hdd;
+    if (!hdd) return true;
+    for (const std::string &line : split(m, '\n'))
+        if (const size_t eq = line.find('='); eq != std::string::npos && trim(line.substr(0, eq)) == "hdd" && !trim(line.substr(eq + 1)).empty()) return true;
+    return false;
+}
+
+std::string day_text(long day) {
+    const std::tm u = sys::utc((std::time_t)day * 86400 + 43200);
+    char b[48];
+    std::snprintf(b, sizeof b, "%04d-%02d-%02d", u.tm_year + 1900, u.tm_mon + 1, u.tm_mday);
+    return b;
+}
+
+}  // namespace
+
+std::string eemall_card(const std::string &c) {
+    std::string o;
+    for (char ch : c) {
+        if (ch == ' ' || ch == '-') continue;
+        if (!std::isalnum((unsigned char)ch)) return "";
+        o += (char)std::toupper((unsigned char)ch);
+    }
+    return o.size() >= 8 && o.size() <= 32 && safe_name(o) ? o : "";
+}
+
+std::string eemall_status_json(const Store &st, const EemallAsk &ask) {
+    const bool mode = eemall_station_mode(st, ask.shop), open = eemall_songs_open(st);
+    const bool booted = !st.get(tables::eemall_station, {}).empty();
+    const long station_setting = eemall_setting(st, "station", -1);
+    const bool shop_made = !ask.shop.empty() && sys::exists(ask.shop + "/sum/file.xml");
+    std::string o = "{\n";
+    // station mode and why
+    const char *why = station_setting == 1 ? "setting" : station_setting == 0 ? "off_by_setting" : booted ? "station_booted" : shop_made ? "shop" : "none";
+    o += "  \"station_mode\": " + std::string(mode ? "true" : "false") + ",\n";
+    o += "  \"station_mode_why\": " + json_text(why) + ",\n";
+    o += "  \"station_booted\": " + std::string(booted ? "true" : "false") + ",\n";
+    o += "  \"songs_open\": " + std::string(open ? "true" : "false") + ",\n";
+    // the games installed (with --root)
+    const bool has_root = !ask.root.empty();
+    const bool i_station = has_root && installed(ask.root, "eemall", false), i12 = has_root && installed(ask.root, "popn12", true),
+               i13 = has_root && installed(ask.root, "popn13", true);
+    if (has_root)
+        o += "  \"installed\": {\"eemall\": " + std::string(i_station ? "true" : "false") + ", \"popn12\": " + (i12 ? "true" : "false") +
+             ", \"popn13\": " + (i13 ? "true" : "false") + "},\n";
+    else o += "  \"installed\": null,\n";
+    // the shop: its own summary (shop.txt), else counted from its catalogue.txt (a shop made before it)
+    std::map<std::string, std::string> titles;   // "family/item": title
+    {
+        long songs = -1, price = -1;
+        std::vector<std::string> games;
+        std::string made, from;
+        if (shop_made) {
+            const std::string catalogue = file_text(ask.shop + "/catalogue.txt");
+            long counted = 0;
+            for (const std::string &line : split(catalogue, '\n')) {
+                if (line.empty() || line[0] == '#') continue;
+                const std::vector<std::string> f = split(trim(line), '\t');
+                if (f.size() < 6) continue;
+                counted++;
+                titles[f[1] + "/" + f[2]] = f[4];
+                if (price < 0) price = std::strtol(f[3].c_str(), nullptr, 10);
+                for (const std::string &g : split(f[5], ','))
+                    if (!g.empty() && std::find(games.begin(), games.end(), g) == games.end()) games.push_back(g);
+            }
+            const std::string summary = file_text(ask.shop + "/shop.txt");
+            if (!summary.empty()) {
+                from = "shop.txt";
+                for (const std::string &line : split(summary, '\n')) {
+                    const size_t eq = line.find('=');
+                    if (eq == std::string::npos) continue;
+                    const std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
+                    if (k == "songs") songs = std::strtol(v.c_str(), nullptr, 10);
+                    else if (k == "price") price = std::strtol(v.c_str(), nullptr, 10);
+                    else if (k == "made") made = v;
+                    else if (k == "games") {
+                        games.clear();
+                        for (const std::string &g : split(v, ','))
+                            if (!g.empty()) games.push_back(g);
+                    }
+                }
+            } else if (!catalogue.empty()) {
+                from = "catalogue.txt";
+                songs = counted;
+                made = file_time(ask.shop + "/catalogue.txt");
+            }
+        }
+        std::string none, detail;
+        if (!shop_made) {
+            const std::string tried = trim(file_text(ask.shop.empty() ? "" : ask.shop + ".tried"));
+            if (has_root && !i_station) none = "no_station";
+            else if (has_root && !i12 && !i13) none = "no_popn12_13";
+            else if (!tried.empty()) none = tried == "no songs read" ? "no_songs_read" : "failed", detail = tried.substr(0, 300);
+            else none = "not_made";
+        }
+        std::string gl;
+        for (const std::string &g : games) gl += (gl.empty() ? "" : ", ") + json_text(g);
+        o += "  \"shop\": {\n";
+        o += "    \"made\": " + std::string(shop_made ? "true" : "false") + ",\n";
+        o += "    \"served\": " + std::string(shop_made && mode ? "true" : "false") + ",\n";
+        o += "    \"songs\": " + (songs >= 0 ? std::to_string(songs) : std::string("null")) + ",\n";
+        o += "    \"games\": [" + gl + "],\n";
+        o += "    \"price\": " + (price >= 0 ? std::to_string(price) : std::string("null")) + ",\n";
+        o += "    \"made_at\": " + (made.empty() ? std::string("null") : json_text(made)) + ",\n";
+        o += "    \"summary\": " + (from.empty() ? std::string("null") : json_text(from)) + ",\n";
+        o += "    \"why_none\": " + (none.empty() ? std::string("null") : json_text(none)) + ",\n";
+        o += "    \"detail\": " + (detail.empty() ? std::string("null") : json_text(detail)) + "\n";
+        o += "  },\n";
+    }
+    // the settings, as the answers read them
+    {
+        const Game *g = game_by_id("eemall");
+        std::string s;
+        if (g)
+            for (const Setting &x : g->settings) {
+                const std::string v = trim(setting(st, *g, x.name));
+                char *end = nullptr;
+                const long n = std::strtol(v.c_str(), &end, 10);
+                s += (s.empty() ? "" : ", ") + json_text(x.name) + ": " + (x.kind == Setting::number && end != v.c_str() && !*end ? std::to_string(n) : json_text(v));
+            }
+        o += "  \"settings\": {" + s + "}";
+    }
+    if (ask.card) {
+        const std::string card = eemall_card(*ask.card);
+        o += ",\n  \"card\": ";
+        if (card.empty()) o += "{\"valid\": false}";
+        else {
+            bool known = false;
+            for (const Identity &id : players(st))
+                if (eemall_card(id.card) == card) { known = true; break; }
+            const std::vector<Record> pv = from_lines(st.get(tables::player, {"C33", card}));
+            const Record p = pv.empty() ? Record{} : pv[0];
+            bool kid = false;
+            for (const Record &u : from_lines(st.get(tables::users, {})))
+                if (("," + attr(u, "cards") + ",").find("," + card + ",") != std::string::npos && !attr(u, "user").empty()) kid = true;
+            known = known || !pv.empty() || kid;
+            // the songs bought (by family), and the owner's hand list (station mode off)
+            long d11 = 0, c20 = 0;
+            std::string owned;
+            for (const Record &s : from_lines(st.get(tables::eemall_owned, {card}))) {
+                const std::string fam = attr(s, "family");
+                const long item = num(s, "num");
+                if (item <= 0) continue;
+                if (fam == "D11") d11++;
+                else if (fam == "C20") c20++;
+                const auto t = titles.find(fam + "/" + std::to_string(item));
+                owned += std::string(owned.empty() ? "" : ",\n") + "      {\"family\": " + json_text(fam) + ", \"item\": " + std::to_string(item) +
+                         ", \"station\": " + std::to_string(num(s, "station")) + ", \"title\": " + (t == titles.end() ? std::string("null") : json_text(t->second)) + "}";
+            }
+            long listed = 0;
+            for (const std::string &line : split(st.get(tables::eemall, {card}), '\n'))
+                if (std::strtol(line.c_str(), nullptr, 10) > 0) listed++;
+            // what each game is given now (eemall.get: songs_open, station mode, else the hand list)
+            const long g12 = open ? EEMALL_OPEN_ITEMS : mode ? d11 : listed, g10 = mode ? c20 : listed;
+            const long last = eemall_day(attr(p, "date"));
+            o += "{\n";
+            o += "    \"valid\": true,\n";
+            o += "    \"known\": " + std::string(known ? "true" : "false") + ",\n";
+            o += "    \"konami_id\": " + std::string(kid ? "true" : "false") + ",\n";
+            o += "    \"visited\": " + std::string(!attr(p, "seq").empty() ? "true" : "false") + ",\n";
+            o += "    \"points\": " + std::to_string(num(p, "point")) + ",\n";
+            o += "    \"points_waiting\": " + std::to_string(num(p, "pending")) + ",\n";
+            o += "    \"tickets\": " + std::to_string(num(p, "ticket")) + ",\n";
+            o += "    \"last_visit\": " + (last >= 0 ? json_text(attr(p, "date")) : std::string("null")) + ",\n";
+            o += "    \"kept_until\": " + (last >= 0 ? json_text(day_text(last + EEMALL_KEEP_DAYS)) : std::string("null")) + ",\n";
+            o += "    \"bought\": {\"D11\": " + std::to_string(d11) + ", \"C20\": " + std::to_string(c20) + "},\n";
+            o += "    \"owner_list\": " + std::to_string(listed) + ",\n";
+            o += "    \"songs\": {\"popn10\": " + std::to_string(g10) + ", \"popn12\": " + std::to_string(g12) + ", \"popn13\": " + std::to_string(g12) + "},\n";
+            o += "    \"owned\": [" + (owned.empty() ? std::string("]") : "\n" + owned + "\n    ]") + "\n";
+            o += "  }";
+        }
+    }
+    return o + "\n}\n";
 }
 
 }  // namespace hk::ea

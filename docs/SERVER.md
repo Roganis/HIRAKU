@@ -121,7 +121,8 @@ launcher's: asked again, it gives another address; it stops when the launcher qu
 - **What the pages show.** The cards the folder knows (each one is the PC owner's: nothing to
   link, no PIN asked), each game's player and scores, the games' best scores, the server's own
   settings and each game's (the main point: the same files the Unlocks dialog and `tools/unlock.py`
-  write), a card's new PIN, and the log of changes made there. Not: sign-up, log-in, passwords,
+  write), a card's new PIN, the card's ee'MALL station points and songs (on its PIN page, when
+  the folder has a station or the card has been to one), and the log of changes made there. Not: sign-up, log-in, passwords,
   tokens, users, arcades, machines and their keys, invitations, a card's link or lock: those answer
   404 (`GET /me` and `GET /server` say `local: true`, and the pages leave them out). PINs are never
   shown.
@@ -277,6 +278,7 @@ minute a session or token (or an address, for calls with no log-in).
 | GET, PUT | /config | admin | `{name, signup: "open"\|"invite"\|"closed", list_all_games}` |
 | POST | /config/invites | admin | `{uses, days}`: an invitation code (once) |
 | GET | /cards/{card} | admin | `{card, known, user, linked, locked, wrong_pins, tries_left, games: [{id, title, player}]}`: whether a game has a player on it, its account (`null`: none), its lock, its players; never its PIN |
+| GET | /cards/{card}/eemall | admin | the ee'MALL station's state (station mode, the shop, its settings) and the card's points, points waiting and songs there: `hiraku-eamuse --eemall-status CARD`'s object (docs/EAMUSE3.md, "ee'MALL"); never the card's number |
 | POST | /cards/{card}/unlock | admin | a card locked by wrong PINs |
 | DELETE | /cards/{card} | admin | unlink it from its account |
 | PUT | /cards/{card}/pin | admin | `{pin}` in every place the games keep it |

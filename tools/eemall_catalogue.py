@@ -10,10 +10,14 @@ numbering, which both read: family D11); a song bought opens in those games' ee'
 card that bought it. pop'n 10's and 11's own ee'MALL songs were downloads, lost: not sold. pop'n 14
 opens its ee'MALL songs by its event phase only: not sold either.
 
-    tools/eemall_catalogue.py [--data DIR] [--price N] [--quiet]
+    tools/eemall_catalogue.py [--data DIR] [--price N] [--if-stale] [--quiet]
         writes DIR/eemall-shop (default DIR: the saves' e-AMUSEMENT folder, <saves>/eamuse, as the
         games' built-in server keeps it; hiraku-eamuse: its --data). Without the station installed
         (dumps/eemall/machine.txt) a shop this tool made is removed and nothing is written.
+        --if-stale: only when the shop isn't what the installed games make: missing while the station
+        and pop'n 12 or 13 are installed, older than their machine.txt or the price setting, or there
+        without them (tools/ingest.py after each add, the launcher as it starts). --quiet: the
+        outcome's line only (none when --if-stale finds it up to date).
     tools/eemall_catalogue.py --items GAME IMAGE [--comments] [--all]
         what each ee'MALL item number opens in a pop'n music game (popn9..popn14), read from its disk
 
@@ -41,6 +45,10 @@ out of the repo's notes: the station's program was read for them):
     C33/mychara/mychara.xml                GOODS' catalogue: empty (Konami's goods, characters and
                                            clothes are lost)
     catalogue.txt                          the same songs for a person to read
+    shop.txt                               the shop in a few lines, for HIRAKU's server and launcher
+                                           (hiraku-eamuse --eemall-status): songs=N, games=ID,ID,
+                                           price=N, made=YYYY-MM-DDTHH:MM:SSZ (a shop made before it
+                                           has none: counted from catalogue.txt)
 Every file but the lists is in the station's cipher (SSRNet.dll's decode_file: a two-round
 block cipher in CBC mode, "%eNc" + the length); its constant key is read from the player's own
 SSRNet.dll at run time, never kept here.
@@ -57,6 +65,7 @@ import os
 import shutil
 import struct
 import sys
+import time
 import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -547,12 +556,49 @@ def write_shop(data: str, files: list[tuple[str, bytes]], songs: list[dict], pri
         for s in songs:
             f.write(f"{FAMILY_BASE[s['family']] + s['item']}\t{s['family']}\t{s['item']}\t{price}\t{s['title']}\t{','.join(s['games'])}"
                     f"\t{'yes' if s.get('preview') else 'none'}\n")
+    games = [g for g in SOLD_BY if any(g in s["games"] for s in songs)] + sorted({g for s in songs for g in s["games"]} - set(SOLD_BY))
+    with open(os.path.join(new, "shop.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"songs={len(songs)}\ngames={','.join(games)}\nprice={price}\nmade={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n")
     old = shop + ".old"
     shutil.rmtree(old, ignore_errors=True)
     if os.path.exists(shop):
         os.replace(shop, old)
     os.replace(new, shop)
     shutil.rmtree(old, ignore_errors=True)
+
+
+TRIED = "eemall-shop.tried"   # in the data folder: why the last run made no shop although pop'n 12 or 13 is installed
+
+
+def tried(data: str, why: str):
+    if machine("popn12") or machine("popn13"):
+        try:
+            os.makedirs(data, exist_ok=True)
+            with open(os.path.join(data, TRIED), "w", encoding="utf-8") as f:
+                f.write(why + "\n")
+        except OSError:
+            pass
+
+
+def stale(data: str) -> str:
+    """why <data>/eemall-shop isn't what the installed games make now ("": it is). Compared by the
+    files' times: the station's and pop'n 12's and 13's machine.txt (written when each is added), the
+    price setting; a shop made from them is newer than all of them"""
+    shop = os.path.join(data, "eemall-shop", "catalogue.txt")
+    made = os.path.getmtime(shop) if os.path.exists(shop) else None
+    tried = os.path.join(data, TRIED)   # (a run that made none from these games: not tried again till one changes)
+    since = max(made or 0, os.path.getmtime(tried) if os.path.exists(tried) else 0) or None
+    station = os.path.join(ROOT, "dumps", "eemall", "machine.txt")
+    sellers = [g for g in SOLD_BY if (m := machine(g)) and m.get("hdd")]
+    if not os.path.exists(station):
+        return "no ee'MALL station installed, but a shop" if made is not None else ""
+    if not sellers:
+        return "no pop'n music 12 or 13 installed, but a shop" if made is not None else ""
+    if since is None:
+        return "no shop yet"
+    inputs = [station, os.path.join(data, "song_price-C33")] + [os.path.join(ROOT, "dumps", g, "machine.txt") for g in sellers]
+    newer = [p for p in inputs if os.path.exists(p) and os.path.getmtime(p) > since]
+    return f"{os.path.relpath(newer[0], ROOT) if newer[0].startswith(ROOT) else os.path.basename(newer[0])} is newer than the shop" if newer else ""
 
 
 def owner_price(data: str) -> int:
@@ -570,7 +616,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", help="the e-AMUSEMENT server's data folder (default: the saves' eamuse)")
     ap.add_argument("--price", type=int, help="a song's price in points (default: the server's song_price, else 300)")
-    ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--quiet", action="store_true", help="the outcome's line only")
+    ap.add_argument("--if-stale", action="store_true", help="only when the shop isn't what the installed games make")
     ap.add_argument("--items", nargs=2, metavar=("GAME", "IMAGE"), help="print what each ee'MALL item opens in GAME's disk")
     ap.add_argument("--comments", action="store_true", help="--items: with each song's comment")
     ap.add_argument("--all", action="store_true", help="--items: every item number the game takes")
@@ -589,6 +636,12 @@ def main() -> int:
             return 0
         data = a.data or default_data()
         shop = os.path.join(data, "eemall-shop")
+        if a.if_stale and not a.table and not (why := stale(data)):
+            if not a.quiet:
+                print("eemall_catalogue: the shop is up to date")
+            return 0
+        if a.if_stale and not a.table and not a.quiet:
+            print(f"eemall_catalogue: {why}: made again")
         if a.test_key:
             k = bytes.fromhex(a.test_key)
             if len(k) != 32:
@@ -599,9 +652,8 @@ def main() -> int:
             if not m:   # no station among the player's games: no shop (one made before is removed)
                 if os.path.exists(os.path.join(shop, "catalogue.txt")):
                     shutil.rmtree(shop)
-                    if not a.quiet:
-                        print(f"eemall_catalogue: no ee'MALL station installed: {shop} removed")
-                elif not a.quiet:
+                    print(f"eemall_catalogue: no ee'MALL station installed: {shop} removed")
+                else:
                     print("eemall_catalogue: no ee'MALL station installed (dumps/eemall): no shop made")
                 return 0
             cipher = station_cipher(os.path.join(dump_path("eemall", m.get("program", "")), "SSRNet.dll"))
@@ -612,16 +664,20 @@ def main() -> int:
             # at SYSTEM ERROR (NO FILE) (seen 2026-11-24); with no shop it keeps RECORDS closed
             if os.path.exists(os.path.join(shop, "catalogue.txt")):
                 shutil.rmtree(shop)
-            if not a.quiet:
-                print("eemall_catalogue: no ee'MALL songs (no pop'n music 12 or 13 installed): no shop")
+            print("eemall_catalogue: no ee'MALL songs (no pop'n music 12 or 13 installed, or their songs not read): no shop")
+            if not a.table:
+                tried(data, "no songs read")
             return 0
         os.makedirs(data, exist_ok=True)
         write_shop(data, shop_files(songs, price, cipher, a.target), songs, price)
-        if not a.quiet:
-            print(f"eemall_catalogue: {len(songs)} songs at {price} points ({sum(1 for s in songs if s.get('preview'))} with a preview) in {shop}")
+        if os.path.exists(os.path.join(data, TRIED)):
+            os.remove(os.path.join(data, TRIED))
+        print(f"eemall_catalogue: {len(songs)} songs at {price} points ({sum(1 for s in songs if s.get('preview'))} with a preview) in {shop}")
         return 0
-    except Error as e:
+    except (Error, OSError) as e:   # (the station's SSRNet.dll gone, a disk unreadable, the data folder read-only)
         print(f"eemall_catalogue: {e}", file=sys.stderr)
+        if not a.items and not a.table:
+            tried(a.data or default_data(), str(e))
         return 1
 
 

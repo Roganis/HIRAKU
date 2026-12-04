@@ -1740,6 +1740,37 @@ catalogue is in the data folder (`eemall-shop`, below). On:
 Off: as before, the owner's `eemall-CARD` lists (pop'n 9's items the station keeps are added to them).
 `userid.ctou` also finds a card named by its player's ref id (pop'n 13 sends that).
 
+**Songs open without buying** (the station's setting `songs_open`, file `songs_open-C33`): 1 gives
+pop'n 12's and 13's `eemall.get` items 1-87, every ee'MALL song their disks hold, with station mode
+or without; `now_point` and `add_point` as station mode gives them (0 and 0 without it). Nothing
+else changes: the station's points, purchases and shop, pop'n 10's answer, `userid.ctou` (the
+games still ask only for a card with a KONAMI ID). 0 (the default): as above.
+`tests/eamuse/transcripts/eemall-songs-open.txt` holds both values, with a station and without.
+
+**The station's status** (`hiraku-eamuse --data DIR --eemall-status [CARD] [--root HIRAKU]`, and
+hiraku-server's `GET /api/v1/cards/CARD/eemall`, `runtime/eamuse/eemall.h`): one JSON object read
+from the data folder, with no server running and nothing written; the card's number is never in it.
+- `station_mode` (bool) and `station_mode_why`: `setting` (station 1), `off_by_setting` (station 0),
+  `station_booted` (`eemall-station`), `shop` (the shop's folder alone), `none`; `station_booted`;
+  `songs_open` (bool).
+- `installed`: with `--root`, `{eemall, popn12, popn13}` from that folder's `dumps/ID/machine.txt`
+  (pop'n 12 and 13 only when it names their disk, `hdd=`, as the catalogue needs); else null.
+- `shop`: `made` (`eemall-shop/sum/file.xml` there), `served` (made and station mode on), `songs`,
+  `games` (the games its songs come from), `price`, `made_at` (UTC, `YYYY-MM-DDTHH:MM:SSZ`) and
+  `summary`: `shop.txt` (the tool's own summary) or `catalogue.txt` (a shop made before it: counted,
+  its file's time); `why_none` when not made: `no_station` or `no_popn12_13` (with `--root`),
+  `no_songs_read` or `failed` (the tool's last run, `eemall-shop.tried`, its words in `detail`),
+  `not_made`.
+- `settings`: the station's settings as the answers read them (`station`, `songs_open`,
+  `credit_points`, `song_price`, `restaurant_gift`, `restaurant_specials`).
+- `card` (with CARD; `{valid: false}` for a word that isn't a card number, which the command
+  refuses): `known` (a game or the station has it), `konami_id`, `visited` (the station has read
+  it), `points` (as the station last wrote them), `points_waiting` (from pop'n credits, handed over
+  at the next visit), `tickets`, `last_visit` and `kept_until` (60 days after it), `bought` (by
+  family: `D11` read by pop'n 11-13, `C20` by pop'n 10), `owner_list` (the owner's `eemall-CARD`
+  list), `songs` (what `eemall.get` gives `popn10`, `popn12`, `popn13` now: 87 with songs_open),
+  `owned` (`family`, `item`, `station`, `title` from the shop's `catalogue.txt`, null without).
+
 **The shop.** The station downloads its catalogue from a shop server in the arcade
 (`shopinf.getsservip`, then plain `GET`s). HIRAKU's server is that shop server: it serves the data
 folder's `eemall-shop/`, which `tools/eemall_catalogue.py` writes from the player's own games (the

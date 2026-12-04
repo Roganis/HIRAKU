@@ -83,6 +83,16 @@ int main() {
     check(cardmedia::folder(root, "bm3final", saves + "/bm3final+turntable") == saves + "/card-media", "a game with mods: the same folder");
     check(cardmedia::folder(root, "bm3final", "/elsewhere/nv") == "/elsewhere/nv/cards", "--nvram elsewhere: its own cards/");
     check(cardmedia::folder(root, "bm3final", "").empty(), "no save folder: none");
+    check(cardmedia::folder(root, "bm3final", saves + "/bm3final/") == saves + "/card-media", "the default save folder with a slash after it: the same");
+    check(!default_saves(root, "bm3final", saves + "/bm3finalx") && !default_saves(root, "bm3", saves + "/bm3final"),
+          "another game's save folder isn't this one's");
+#ifdef _WIN32
+    {   // the launcher's Qt spells it with '/', a command line or %LOCALAPPDATA% with '\', in any case
+        std::string back = saves + "\\BM3FINAL+turntable";
+        for (char &c : back) c = c == '/' ? '\\' : c;
+        check(default_saves(root, "bm3final", back), "Windows: the default save folder spelled with '\\' and in capitals");
+    }
+#endif
     check(cardmedia::shown(A) == "\xE2\x80\xA6" "0001", "a card is named by its last four digits");
 
     // ---- one slot: in, out, swap; a blank disk for a new card ----

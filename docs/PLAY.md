@@ -923,19 +923,50 @@ drives E: and F: are made in its save folder.
   and its 4-digit password at the station, or type the password. Coins become tickets. AMUSEMENT
   has four mini-games; points are kept on HIRAKU's server. EXIT on the map ends the visit.
 - **The shop:** Konami's shop server and its catalogue are lost; HIRAKU makes its own from your
-  games when the station, pop'n music 12 or 13 is added (`tools/eemall_catalogue.py`; run it again
-  by hand after changing a price). RECORDS sells the ee'MALL songs of your pop'n 12 and 13 (their
+  games when the station, pop'n music 12 or 13 is added (`tools/eemall_catalogue.py`; the
+  launcher makes it again after a new price, and the station's panel has "Make it again").
+  RECORDS sells the ee'MALL songs of your pop'n 12 and 13 (their
   titles, the game's name as the artist, and each song's own 10-second preview from your pop'n
   disk while the cursor rests on it); a song bought opens in their ee'MALL folder (CHALLENGE
   mode) for that card, which needs a KONAMI ID. With a station among your games these songs are
   locked until bought, as in the arcade. Points come from the mini-games and from pop'n credits
   played with the card (100 a credit, collected at your next visit); a song costs 300. Both are
-  HIRAKU's guesses: `hiraku-eamuse --set eemall song_price N` / `credit_points N` on the server's
-  folder. RECORDS' SELL buys a song back for half its price; it then leaves the games again.
+  HIRAKU's guesses: change them in the station's settings (below), or with `hiraku-eamuse --set
+  eemall song_price N` / `credit_points N` on the server's folder (then run the tool by hand). RECORDS' SELL buys a song back for half its price; it then leaves the games again.
   POLICE BOX (lost and found) opens with the shop (nothing is ever handed in: it gives the ticket back). Konami's goods and the DJ mini-game's
   songs are lost: GOODS stays closed on the map and AMUSEMENT doesn't offer the DJ game, as on a
   station without shop data. Without your pop'n 12 or 13 there is no shop (the station
-  then keeps RECORDS and POLICE BOX closed too).
+  then keeps RECORDS and POLICE BOX closed too). With no shop, the station's own test page SHOP
+  SERVER CHECK says FAILED (SHOP SERVER ERROR): that is the no-shop state, not a fault.
+- **ee'MALL songs open without buying:** a setting of the station for players who want pop'n 12's
+  and 13's ee'MALL songs without the shop: pop'n 12's or 13's Unlocks page (Game > Unlocks...,
+  "ee'MALL songs": All open), the station's settings, `hiraku-eamuse --set eemall songs_open 1` on
+  the server's folder, or Server settings in the e-AMUSEMENT pages. The two games then have all 87
+  of them, bought or not, for a card with a KONAMI ID; the station keeps working as before
+  (points, RECORDS, songs bought). `songs_open 0` (the default) puts the lock back.
+- **Your points and songs:** the e-AMUSEMENT pages show a card's points, the points waiting from
+  pop'n credits and the songs it bought (Settings > A card's PIN, the card's ee'MALL part).
+- **In the launcher:** with the station chosen, its panel says whether card 0 is ready (pop'n 9 has
+  played it), the KONAMI ID, the points, points waiting and tickets, the shop (how many songs, or
+  why there is none and what to add) and what is closed by design; its links open the card's page
+  and the station's settings (also Game > Station settings...: song price, points a credit earns,
+  the RESTAURANT's free dish and specials, songs open without buying, station mode). pop'n music 9
+  to 14 have a line on what they have to do with the station (pop'n 12 and 13: the songs bought
+  with card 0). After an add that brings the station, or pop'n 12 or 13 with it, a box says what
+  the station has; starting it from the launcher's window with no shop or a card it would turn
+  away says so first (with "Don't show this again"). The game menu and a command line start it
+  without asking. With no shop, the run's log says so in its first lines.
 - Under Wine only so far: never run on real Windows or the cabinet's hardware.
+
+What each game has to do with the station (credits earn points only once a station is among your
+games, `credit_points` a credit):
+
+| Game | With the station |
+|---|---|
+| pop'n music 9 | Its magnetic card is the station's card: a card never played on pop'n 9 is turned away. Its credits played with the card earn points. |
+| pop'n music 10, 11 | Credits played with the card earn points. Their own ee'MALL songs came over the network onto the disk, lost: none to buy. |
+| pop'n music 12, 13 | Credits earn points. Their 87 ee'MALL songs are sold in RECORDS; with a station among your games they are locked until bought (or all open with `songs_open 1`). A song opens only for a card with a KONAMI ID. |
+| pop'n music 14 | Credits earn points. Its ee'MALL songs open by its Unlocks level, not by the station. |
+| The station itself | GOODS and the DJ mini-game stay closed (their contents are lost), POST OFFICE has no mail. RECORDS and POLICE BOX need the shop, so your pop'n 12 or 13. |
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#bemani-pc-popn-music-1518-beatmania-iidx-9th-style-to-empress)

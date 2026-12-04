@@ -41,6 +41,9 @@ struct ApiOptions {
     // users, arcades or machines; every card of the folder the owner's (Accounts::adopt_cards)
     bool local = false;
     std::function<bool()> game_running;   // local: a game runs on this PC now (the launcher says): no PIN changed then
+    // The ee'MALL station's shop folder (local: the data folder's eemall-shop), read by GET
+    // /cards/CARD/eemall; "": none (a database's server has no shop)
+    std::string eemall_shop;
 
     // argv[i] taken if it is one of the API's options, i moved past its value: 1 taken, 0 not one of
     // them, 2 wrong (said)

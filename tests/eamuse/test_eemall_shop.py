@@ -145,6 +145,34 @@ try:
     os.makedirs(os.path.join(root, 'dumps'))
     done = tool('--data', data, '--root', root, '--quiet')
     check(done.returncode == 0 and not os.path.exists(shop), 'no station installed: the shop removed')
+
+    # 6. --if-stale (tools/ingest.py after an add, the launcher as it starts): the shop made again only
+    # when it isn't what the installed games make; what happened said even with --quiet
+    def put(game, text, when):
+        os.makedirs(os.path.join(root, 'dumps', game), exist_ok=True)
+        p = os.path.join(root, 'dumps', game, 'machine.txt')
+        with open(p, 'w') as f:
+            f.write(text)
+        os.utime(p, (when, when))
+    cat.ROOT = root
+    now = time.time()
+    check(cat.stale(data) == '', 'no station, no shop: nothing to do')
+    put('eemall', 'core=pc\nprogram=' + os.path.join(T, 'nowhere') + '\n', now - 100)
+    check(cat.stale(data) == '', 'a station without pop\'n 12 or 13, no shop: nothing to do')
+    put('popn13', 'core=python\nhdd=nowhere.chd\n', now - 100)
+    check(cat.stale(data) == 'no shop yet', 'the station and pop\'n 13 but no shop (an older HIRAKU added them): made')
+    tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--quiet')
+    check(cat.stale(data) == '', 'the shop newer than the games: up to date')
+    done = tool('--data', data, '--root', root, '--if-stale', '--quiet')
+    check(done.returncode == 0 and done.stdout == '' and os.path.exists(shop), '--if-stale --quiet up to date: says nothing, keeps it')
+    os.utime(os.path.join(shop, 'catalogue.txt'), (now - 200, now - 200))
+    put('popn13', 'core=python\nhdd=other.chd\n', now - 50)
+    check('newer than the shop' in cat.stale(data), 'pop\'n 13 added again after the shop: made again')
+    done = tool('--data', data, '--root', root, '--if-stale', '--quiet')
+    check(done.returncode == 1 and 'SSRNet.dll' in done.stderr, f'made again, the station\'s program gone: NOT made, and why ({done.stderr.strip()})')
+    check(cat.stale(data) == '', 'a run that made none: not tried again until a game changes')
+    os.remove(os.path.join(root, 'dumps', 'popn13', 'machine.txt'))
+    check(cat.stale(data) != '', 'pop\'n 12 and 13 gone, a shop left: made again (removed)')
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

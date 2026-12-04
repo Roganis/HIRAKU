@@ -228,6 +228,7 @@ needs: `label`, `help`, `kind` (`number` or `text`), `min` and `max`, `default`.
 **Admins**: `GET /users`, `GET/PUT/DELETE /users/{name}`, `GET /users/{name}/cards`,
 `POST /users/{name}/reset`, `GET/PUT /config` (name, sign-up mode, whether unlisted games show),
 `POST /config/invites`, `GET /cards/{card}` (whether known, its account, its lock, its players),
+`GET /cards/{card}/eemall` (the ee'MALL station's state, the card's points and songs there),
 `POST /cards/{card}/unlock`, `DELETE /cards/{card}`, `PUT /cards/{card}/pin`,
 `GET/PUT /settings`, `GET /names`, `GET /audit?limit=`.
 

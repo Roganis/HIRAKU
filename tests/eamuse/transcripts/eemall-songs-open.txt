@@ -1,0 +1,68 @@
+# ee'MALL songs open without buying (the station's setting songs_open, docs/EAMUSE3.md "ee'MALL"):
+# pop'n 12 and 13 are given all 87 of their ee'MALL songs (pop'n 11's numbering, items 1-87), with a
+# station among the games or without; pop'n 10 and a pop'n 13 card's KONAMI ID (userid.ctou) as
+# before. Made-up card 2003010000000020 with the KONAMI ID hiraku34.
+file users user=hiraku34\tpass=1234\tcards=2003010000000020\tactive=1
+file eemall-2003010000000020 4
+# without a station (station 0), songs_open 0: the owner's hand list, as before
+file station-C33 0
+model E12:J:A:A:2004111700
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="0" add_point="0"><item num="4"/></eemall></response>
+# ... songs_open 1: every song, no points (no station)
+file songs_open-C33 1
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="0" add_point="0"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+model E13:J:A:A:2005090500
+> <cardmng method="inquire" cardtype="1" cardid="2003010000000020" update="1"/>
+< 200 <response><cardmng status="0" refid="48524B0000000001" binded="0" expired="0" newflag="1"></cardmng></response>
+>e <userid method="ctou" card="48524B0000000001"/>
+< 200 info=1-484b0001-0001 <response><userid status="0" user="hiraku34" active="1"></userid></response>
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="0" add_point="0"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+# pop'n 10 (its own family, its songs lost): as before
+model C20:J:A:A
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="0" add_point="0"><item num="4"/></eemall></response>
+# a station among the games (station 1), a song bought and points: songs_open 0 gives the song
+# bought and the points; songs_open 1 every song and the same points
+file station-C33 1
+file songs_open-C33 0
+file eemall-owned-2003010000000020 family=D11\tnum=3\tstation=11003
+file player-C33-2003010000000020 point=500\tpending=100\tdate=2003-06-01\tseq=1
+model E12:J:A:A:2004111700
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"><item num="3"/></eemall></response>
+model E13:J:A:A:2005090500
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"><item num="3"/></eemall></response>
+file songs_open-C33 1
+model E12:J:A:A:2004111700
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+> <eemall method="get" card_id="2003010000000020" model="D11:J:A:A"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+model E13:J:A:A:2005090500
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+model C20:J:A:A
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="100"></eemall></response>
+# a credit still earns points with songs_open on (pop'n 12's playerdata set)
+model E12:J:A:A:2004111700
+> <E12 type="playerdata" method="set" card_id="2003010000000020" option="5"><music num="5" sheet="0" data="1" score="80000"/></E12>
+< 200 <response><E12 status="0"></E12></response>
+> <eemall method="get" card_id="2003010000000020"/>
+< 200 <response><eemall status="0" now_point="500" add_point="200"><item num="1"/><item num="2"/><item num="3"/><item num="4"/><item num="5"/><item num="6"/><item num="7"/><item num="8"/><item num="9"/><item num="10"/><item num="11"/><item num="12"/><item num="13"/><item num="14"/><item num="15"/><item num="16"/><item num="17"/><item num="18"/><item num="19"/><item num="20"/><item num="21"/><item num="22"/><item num="23"/><item num="24"/><item num="25"/><item num="26"/><item num="27"/><item num="28"/><item num="29"/><item num="30"/><item num="31"/><item num="32"/><item num="33"/><item num="34"/><item num="35"/><item num="36"/><item num="37"/><item num="38"/><item num="39"/><item num="40"/><item num="41"/><item num="42"/><item num="43"/><item num="44"/><item num="45"/><item num="46"/><item num="47"/><item num="48"/><item num="49"/><item num="50"/><item num="51"/><item num="52"/><item num="53"/><item num="54"/><item num="55"/><item num="56"/><item num="57"/><item num="58"/><item num="59"/><item num="60"/><item num="61"/><item num="62"/><item num="63"/><item num="64"/><item num="65"/><item num="66"/><item num="67"/><item num="68"/><item num="69"/><item num="70"/><item num="71"/><item num="72"/><item num="73"/><item num="74"/><item num="75"/><item num="76"/><item num="77"/><item num="78"/><item num="79"/><item num="80"/><item num="81"/><item num="82"/><item num="83"/><item num="84"/><item num="85"/><item num="86"/><item num="87"/></eemall></response>
+= d77028a6e0922df04a27b09c5a1192640f79fc3080064a89affbdc29d22180ef 58 cards
+= 7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d 2 eemall-2003010000000020
+= f5dea8d3f0bb442bc9511d9a3e880d963b0140292f4ba90dd020d8c7f3296cdc 31 eemall-owned-2003010000000020
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
+= f37cc231f79f5a34132d67860b6b2b71cf2553e7691c80fa2f6e8ba3a6970630 1800 pdata-E12-2003010000000020
+= 009f7bf6653916238a4ce225ffa9544eaf3ea3e697f7742110f1ff36fb78503f 44 player-C33-2003010000000020
+= 21c6183d65d93f9f2f2fe163c62f5bc396eea4446608d2e32649ea9f3cd532c4 14 pplays-E12-2003010000000020
+= cfac9b7c1c560b0604c3318979475271e27e6b2bb797eb96372b9a1d9fbd970e 26 pscore-E12-2003010000000020
+= 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3 2 refid
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 songs_open-C33
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 station-C33
+= cee0e734e523ea6903b012bc017cf3e855fc5d1f4c825f2b122aa65ea621afe4 56 users

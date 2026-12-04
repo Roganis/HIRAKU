@@ -851,6 +851,540 @@ msgctxt "DipsDialog"
 msgid "Defaults"
 msgstr ""
 
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n song"
+msgid_plural "%n songs"
+msgstr[0] ""
+msgstr[1] ""
+
+#. a song's price in RECORDS, after the songs' count
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n point each"
+msgid_plural "%n points each"
+msgstr[0] ""
+msgstr[1] ""
+
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n ticket."
+msgid_plural "%n tickets."
+msgstr[0] ""
+msgstr[1] ""
+
+#. songs the card bought at RECORDS
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n song bought."
+msgid_plural "%n songs bought."
+msgstr[0] ""
+msgstr[1] ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "A song's price"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "In points, at the station's RECORDS. HIRAKU's guess: Konami's prices are lost. A change makes the shop again."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid " points"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Points a pop'n credit earns"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "For a credit of pop'n music 9 to 14 played with a card, handed to the station at the card's next visit. HIRAKU's guess."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The RESTAURANT's free dish"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "A dish worth 500 points, given for nothing."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Never"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Once a day per card"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On every visit"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The RESTAURANT's specials"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The menu's two specials on a visit without the free dish; one left out shows as sold out."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Neither"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The 1,000,000-point dish (the dish-washing job)"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The 5-point dish (the eating contest)"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Both"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "ee'MALL songs open without buying"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "pop'n music 12 and 13 get all 87 of their ee'MALL songs, bought or not; a song still shows only for a card with a KONAMI ID."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Locked until bought at the station"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "All open"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Station mode"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On: pop'n music 12 and 13 keep their ee'MALL songs locked until bought, and pop'n credits earn points. Off: the pop'n games as before the station."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On once the station has started (automatic)"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Off"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On"
+msgstr ""
+
+#. %1 is the card's last four digits ("…4E5F"); card 0 is Settings > e-AMUSEMENT's first card
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Card:</b> card 0 (%1) is ready: pop'n music 9 has played it."
+msgstr ""
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Card:</b> play a credit of pop'n music 9 with card 0 (%1) first: the station turns away a card pop'n music 9 has never played."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Card:</b> card 0 in Settings &gt; e-AMUSEMENT isn't a card number (16 letters and digits, E004…): the station turns it away. <a href=\"eemall-card0\">Settings…</a>"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Card:</b> no card number set. Give card 0 in Settings &gt; e-AMUSEMENT the number of your pop'n music 9 card: the station takes that card. <a href=\"eemall-card0\">Settings…</a>"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> being made…"
+msgstr ""
+
+#. where the shop's songs come from, after "N songs"
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 12 and 13"
+msgstr ""
+
+#. where the shop's songs come from, after "N songs"
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 13"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 12"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Shop:"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> none. It sells the ee'MALL songs of pop'n music 12 and 13, and neither is added: add pop'n music 12 or 13 to open RECORDS and POLICE BOX."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> none. The ee'MALL songs of your pop'n music 12 or 13 couldn't be read: make it again, and the log says why."
+msgstr ""
+
+#. %1 is what the shop's tool said, in English
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Shop:</b> making it failed: %1"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> not made yet."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Closed by design:</b> GOODS, the DJ mini-game and the POST OFFICE's mail (Konami's goods, songs and mail are lost). Not a fault."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Closed by design:</b> GOODS, the DJ mini-game and the POST OFFICE's mail (Konami's goods, songs and mail are lost), and RECORDS and POLICE BOX until there is a shop. Not a fault."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "No ee'MALL points from pop'n credits: the station's setting \"Station mode\" is off."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "pop'n credits earn ee'MALL points once the station has started once."
+msgstr ""
+
+#. %1 is a number of points
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "A pop'n credit played with a card earns %1 ee'MALL points."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>KONAMI ID:</b> registered."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>KONAMI ID:</b> none yet. Register one at the station: it asks at the first visit. The pop'n games open ee'MALL songs only for a card with one."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Points:</b> none yet: the mini-games and pop'n credits played with the card earn them."
+msgstr ""
+
+#. the card's points at the station
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Points:"
+msgstr ""
+
+#. after the points: those not handed to the station yet
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "and %1 waiting from pop'n credits (handed over at the next visit)"
+msgstr ""
+
+#. %1 is a date (2027-01-27): the points and tickets go 60 days after the last visit
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Kept until %1."
+msgstr ""
+
+#. a link: tools/eemall_catalogue.py run again
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Make it again"
+msgstr ""
+
+#. a link: tools/eemall_catalogue.py run again
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Make it now"
+msgstr ""
+
+#. a link: the e-AMUSEMENT pages at card 0's page, whose ee'MALL part shows its points and songs
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The card's page"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Station settings…"
+msgstr ""
+
+#. %1 is a number of points; card 0 is Settings > e-AMUSEMENT's first card
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 has %1 points waiting for its next visit."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its card is the station's card: a card never played on pop'n music 9 is turned away there."
+msgstr ""
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 (%1) is ready for the station."
+msgstr ""
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Play a credit with card 0 (%1) before visiting the station."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "This game's own ee'MALL songs came over the network and are lost: none to buy."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "all 87 of its ee'MALL songs are open (the setting \"ee'MALL songs open without buying\"), for a card with a KONAMI ID."
+msgstr ""
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "%1 of its 87 ee'MALL songs bought with card 0 at the station's RECORDS; the others stay locked until bought."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its 87 ee'MALL songs are sold at the station's RECORDS and stay locked until bought."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "A song shows only for a card with a KONAMI ID."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its 87 ee'MALL songs are sold at the station's RECORDS once it has started once."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Game &gt; Unlocks… can open them all."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Its own ee'MALL songs open by its Unlocks level (Game &gt; Unlocks…), not at the station."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Card 0 has no card number (Settings > e-AMUSEMENT): the station is given a card never played, and turns it away. Give card 0 the number of your pop'n music 9 card."
+msgstr ""
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "pop'n music 9 has never played card 0 (%1): the station turns it away. Play a credit of pop'n music 9 with it first."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "There is no shop: it sells the ee'MALL songs of pop'n music 12 and 13, and neither is added. RECORDS and POLICE BOX stay closed, and test mode's SHOP SERVER CHECK says FAILED."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "There is no shop yet (the station's panel says why). RECORDS and POLICE BOX stay closed, and test mode's SHOP SERVER CHECK says FAILED."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "GOODS, the DJ mini-game and the POST OFFICE's mail are closed in every case: Konami's goods, songs and mail are lost."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "ee'MALL 1st Avenue"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Before the station starts"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Start anyway"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Don't show this again"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The ee'MALL station now"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The station's panel in the list says the same, with its settings."
+msgstr ""
+
+#. a group on pop'n music 12's and 13's Unlocks page
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "ee'MALL songs"
+msgstr ""
+
+#. the two values of the station's setting songs_open
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Locked until bought at the station"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "All open"
+msgstr ""
+
+#. %1 is how many of the 87 songs card 0 bought at the station
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 bought %1 of them."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>all 87 open</b>, bought or not."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>locked until bought</b> at the station's RECORDS."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>closed</b>. These songs come with the ee'MALL station (ee'MALL 1st Avenue): add it to buy them with points, or open them all here."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "All 87 of pop'n music 12's and 13's ee'MALL songs, bought or not."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Only the songs bought at the station, as in the arcade."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "None until the station is added and they are bought there."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "A song shows only for a card with a KONAMI ID (registered at the station, which asks at the first visit). Apply writes it to the server inside HIRAKU, for pop'n music 12 and 13 both: it counts from the next card read."
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Apply"
+msgstr ""
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "The setting couldn't be written: %1"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "ee'MALL station settings"
+msgstr ""
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "StationSettingsDialog"
+msgid "The settings couldn't be read: %1"
+msgstr ""
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Kept by the server inside HIRAKU, for the station and the pop'n games. They count from the next card read."
+msgstr ""
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "StationSettingsDialog"
+msgid ""
+"Not written:\n"
+"%1"
+msgstr ""
+
 #: launcher/gamecards.cpp
 #, qt-plural-format
 msgctxt "GameCards"
@@ -1414,6 +1948,14 @@ msgid_plural "%n mods"
 msgstr[0] ""
 msgstr[1] ""
 
+#: launcher/mainwindow.cpp
+#, qt-plural-format
+msgctxt "MainWindow"
+msgid "Hosting a NET TAISEN room: %n cabinet"
+msgid_plural "Hosting a NET TAISEN room: %n cabinets"
+msgstr[0] ""
+msgstr[1] ""
+
 #. the counts of a game's files, joined by ", ": "12 files, 10 the dumps MAME knows, 2 missing"
 #: launcher/mainwindow.cpp
 #, qt-plural-format
@@ -1973,6 +2515,16 @@ msgstr ""
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
+msgid "NET TAISEN room…"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Host a room or join one: pop'n music's NET TAISEN with friends on other PCs"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
 msgid "Open the HIRAKU folder"
 msgstr ""
 
@@ -2264,6 +2816,35 @@ msgid "Trying the controls: once the game is running, press Test (%1) for its te
 msgstr ""
 
 #: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Hosting a NET TAISEN room"
+msgstr ""
+
+#. %1 is the room's address (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "In the NET TAISEN room at %1"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps Settings' e-AMUSEMENT server.</p>"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><b>In the NET TAISEN room</b> you host: started now, this game uses the room's server, and meets your friends' cabinets in NET TAISEN.</p>"
+msgstr ""
+
+#. %1 is the room's address (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "<p><b>In the NET TAISEN room at %1:</b> started now, this game uses the room's server, and meets the others' cabinets in NET TAISEN.</p>"
+msgstr ""
+
+#: launcher/mainwindow.cpp
 #, qt-format
 msgctxt "MainWindow"
 msgid "%1 needs Wine, which isn't installed."
@@ -2304,6 +2885,20 @@ msgid ""
 "%3\n"
 "\n"
 "Is the disk full?"
+msgstr ""
+
+#. %1 is the game's title
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "Running %1 in the NET TAISEN room"
+msgstr ""
+
+#. %1 is the room's server as the game reaches it (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "NET TAISEN room: the game uses the room's server, %1"
 msgstr ""
 
 #: launcher/mainwindow.cpp
@@ -2440,6 +3035,16 @@ msgstr ""
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
 msgid "Unlocks…"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Station settings…"
+msgstr ""
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Song price, points a pop'n credit earns, the RESTAURANT, songs open without buying, station mode"
 msgstr ""
 
 #: launcher/mainwindow.cpp
@@ -2985,6 +3590,32 @@ msgctxt "ModsDialog"
 msgid "%1  (comes with HIRAKU)"
 msgstr ""
 
+#. a mod for every game that comes with HIRAKU, in the list: %1 its name and version
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "%1  (comes with HIRAKU, every game)"
+msgstr ""
+
+#. a mod for every game of the player's, in the list: %1 its name and version, %2 its folder
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "%1  (%2, every game)"
+msgstr ""
+
+#. after a mod's name in the list: it shows Twitch chat
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "[reads Twitch chat]"
+msgstr ""
+
+#. after a mod's name in the list: it takes messages from other programs on this PC
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "[listens on this PC]"
+msgstr ""
+
 #. %1 is the mods folder's path
 #: launcher/modsdialog.cpp
 #, qt-format
@@ -3009,6 +3640,38 @@ msgstr ""
 #, qt-format
 msgctxt "ModsDialog"
 msgid "Settings: %1"
+msgstr ""
+
+#. a mod that takes messages from other programs on this PC: %1 the port
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "Takes messages from other programs on this PC: they send them to 127.0.0.1, port %1 (nothing from other computers or from web pages)."
+msgstr ""
+
+#. a mod that shows Twitch chat, no channel set yet
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "Reads Twitch chat: no channel set yet (Settings…)."
+msgstr ""
+
+#. a mod that shows Twitch chat: %1 the channel's name
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "Reads Twitch chat: the channel %1. While the game runs with it on, HIRAKU connects to Twitch's chat server as an anonymous reader (no account, nothing sent but the channel's name)."
+msgstr ""
+
+#. a mod for every game: it doesn't change the game, so the game's saves are its own
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "A mod for every game: it changes nothing of the game's, which keeps its own saves."
+msgstr ""
+
+#. a text setting left empty
+#: launcher/modsettings.h
+msgctxt "ModSettings"
+msgid "(none)"
 msgstr ""
 
 #. a tick box setting's value
@@ -3093,6 +3756,20 @@ msgid ""
 "%1"
 msgstr ""
 
+#. a text setting's note: %1 its most characters
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid "Up to %1 characters"
+msgstr ""
+
+#. a text setting's note: %1 its most characters, %2 the characters it takes ("a-z0-9_")
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid "Up to %1 characters of %2"
+msgstr ""
+
 #. %1 is the default value ("on", "off", a number or a named value)
 #: launcher/modsettingsdialog.cpp
 #, qt-format
@@ -3139,6 +3816,15 @@ msgstr ""
 #: launcher/modsettingsdialog.cpp
 msgctxt "ModSettingsDialog"
 msgid "Defaults"
+msgstr ""
+
+#. %1 is the setting's name, %2 why (the mod file reader's message, in English)
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid ""
+"%1 isn't taken:\n"
+"%2"
 msgstr ""
 
 #. %1 is the file and the system's reason
@@ -3581,6 +4267,448 @@ msgstr ""
 #, qt-format
 msgctxt "ReportDialog"
 msgid "Could not write %1: %2"
+msgstr ""
+
+#: launcher/room.cpp
+msgctxt "Room"
+msgid "hiraku-eamuse didn't say it was listening in time"
+msgstr ""
+
+#. %1 is a TCP port number (5740), %2 what the program said (in English), or nothing
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The NET TAISEN relay couldn't listen on TCP port %1: another program may use it. %2"
+msgstr ""
+
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "hiraku-eamuse could not be started: %1"
+msgstr ""
+
+#. %1 is what the program said last (in English), or nothing
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "hiraku-eamuse stopped before the room opened. %1"
+msgstr ""
+
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The room's server stopped. %1"
+msgstr ""
+
+#. %1 is a file's path
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The room's key couldn't be written to %1"
+msgstr ""
+
+#: launcher/room.cpp
+msgctxt "Room"
+msgid "The room was closed before it opened"
+msgstr ""
+
+#. %1 is host:port, %2 why (Qt's words, or "no answer in N seconds")
+#: launcher/room.cpp
+#, qt-format
+msgctxt "RoomReach"
+msgid "%1 doesn't answer: %2"
+msgstr ""
+
+#. %1 is a number of seconds (5)
+#: launcher/room.cpp
+#, qt-format
+msgctxt "RoomReach"
+msgid "no answer in %1 seconds"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+#, qt-plural-format
+msgctxt "RoomDialog"
+msgid "%n cabinet in the room."
+msgid_plural "%n cabinets in the room."
+msgstr[0] ""
+msgstr[1] ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "NET TAISEN room"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Paste the room's code first."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That isn't a room code: a room code has only the letters A to Z (no I or O) and the digits 2 to 9."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code is too short: some of it is missing."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "A letter of that code is wrong or missing. Copy it again from the host."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code was made by a newer HIRAKU. Update HIRAKU to join this room."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code holds no room. Copy it again from the host."
+msgstr ""
+
+#. %1 is a list of games' titles
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Your games that battle in a room: %1. Start one as usual: it goes to the room. Your other games keep Settings' server."
+msgstr ""
+
+#. %1 is a list of games' titles; 店内対戦 is the games' own name for the mode (keep it)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "In %1 the room is one shop, too: NET TAISEN offers the in-shop battle (店内対戦) between the room's cabinets."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "None of your games can battle in a room yet: NET TAISEN is in pop'n music 12 to 18 (pop'n 12 from its event phase 2: right-click it, then Unlocks)."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Battle friends on other PCs</b>"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Two or three players on different PCs meet in pop'n music's NET TAISEN. One PC hosts the room and gives the others its code; they join with it. In a room the games that battle use the room's server; nothing changes in Settings, and leaving the room puts them back."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "In each game, turn e-AMUSEMENT on in its test mode once (docs/EAMUSE.md, \"Turning it on\"), then choose NET TAISEN with a card in."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Host a room…"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Join a room…"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Host a room</b>"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "This PC runs the room's server while the room is open; your friends' games connect to it. Choose the address that goes in the code."
+msgstr ""
+
+#. %1 is an IPv4 address (192.168.1.20)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "%1 (this PC on its network)"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Another address or host name (play over the internet)"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Address for the code:"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "your public address, or a host name that leads to it"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Public address:"
+msgstr ""
+
+#. before a TCP port number's box: the games' e-AMUSEMENT calls
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "games"
+msgstr ""
+
+#. before a TCP port number's box: NET TAISEN's relay
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "relay"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "TCP ports:"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>On one network</b> (a home, a party): nothing to set up. <b>Over the internet:</b> on your router, forward the two TCP ports above to this PC, and give your public address or a host name that leads to it (your router's page shows the address). On Windows, the first time, Windows asks whether hiraku-eamuse may use the network: allow it."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Your cards, players and scores stay as they are: the room's server keeps its data where the server inside HIRAKU does. Your friends' players are kept on this PC too."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "With a save folder of your own (Settings, General), each game keeps its own e-AMUSEMENT data in its save folder: in the room your games use the shared folder's instead."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Back"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Open the room"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>The room is open.</b> Give your friends its code; they choose Join a room and paste it."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Copy the code"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "New code"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close the room and open it again with a new code: the old code no longer gets in"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Open the room again with a new code? Whoever is in the room now loses it, and the old code no longer gets in."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close the room"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Hide"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The room stays open; File, NET TAISEN room… or the status bar brings this back"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Join a room</b>"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Paste the code the host gave you."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Or type the room's address and key, as the host's window shows them under the code (also any hiraku-eamuse server: its address and key):"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "address:port, as 192.168.1.20:5739"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "the key (none for a server without one)"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Address:"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Key:"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Relay's TCP port:"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "In the room your games' players are kept on the host's PC: a card new there starts a new player. Your own players stay on this PC as they are."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Join"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The host's window shows who is in the room. If a game says it can't reach its server, the host's room may have closed: leave the room, and ask the host."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Leave the room"
+msgstr ""
+
+#. %1 is the room's address (host:port)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "<b>You are in the room at %1.</b>"
+msgstr ""
+
+#. %1 is the room's address (host:port), %2 its key (room-...)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Typed by hand instead: address <tt>%1</tt>, key <tt>%2</tt>"
+msgstr ""
+
+#. %1 is the room's address (host:port), %2 the relay's TCP port, %3 the room's key (room-...)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Typed by hand instead: address <tt>%1</tt>, relay's TCP port %2, key <tt>%3</tt>"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Cabinets in the room: not known yet"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "No cabinet in the room yet. A game connects when it starts."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "A match is forming: %1 waiting for opponents in NET TAISEN."
+msgstr ""
+
+#. %1 is what the room's server said last, in English ("a connection from 1.2.3.4 (the relay) without the key")
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Last refused: %1"
+msgstr ""
+
+#. %1 and %2 are TCP port numbers
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Over the internet, your router forwards TCP ports %1 and %2 to this PC. Closing the launcher closes the room."
+msgstr ""
+
+#. %1 is the program's path
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "A room needs hiraku-eamuse beside the launcher, and this copy of HIRAKU doesn't have it: %1 not found."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Give the address or host name your friends reach this PC at."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "IPv6 addresses don't work for rooms yet: the games and the relay connect over IPv4. Give an IPv4 address or a host name."
+msgstr ""
+
+#. %1 is what was typed
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "\"%1\" isn't an address or a host name."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The two ports must differ."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Opening the room…"
+msgstr ""
+
+#. %1 is what was typed
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "\"%1\" isn't an address: type it as 192.168.1.20:5739, or a host name and its port."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That key is too short: a server's key has 12 characters at least."
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "This room's address is an IPv6 address, which rooms don't use yet: the games connect over IPv4. Ask the host for a code with an IPv4 address or a host name."
+msgstr ""
+
+#. %1 is the room's address (host:port)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Checking that the room at %1 answers…"
+msgstr ""
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Is the room open, and the address right? Over the internet, the host's router must forward the room's two TCP ports."
 msgstr ""
 
 #. sound frames (one a sample for each speaker), and the time they take at 48 kHz

@@ -859,6 +859,538 @@ msgctxt "DipsDialog"
 msgid "Defaults"
 msgstr "既定値"
 
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n song"
+msgid_plural "%n songs"
+msgstr[0] "%n 曲"
+
+#. a song's price in RECORDS, after the songs' count
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n point each"
+msgid_plural "%n points each"
+msgstr[0] "各 %n ポイント"
+
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n ticket."
+msgid_plural "%n tickets."
+msgstr[0] "チケット %n 枚。"
+
+#. songs the card bought at RECORDS
+#: launcher/eemall.cpp
+#, qt-plural-format
+msgctxt "Eemall"
+msgid "%n song bought."
+msgid_plural "%n songs bought."
+msgstr[0] "購入済み %n 曲。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "A song's price"
+msgstr "1 曲の価格"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "In points, at the station's RECORDS. HIRAKU's guess: Konami's prices are lost. A change makes the shop again."
+msgstr "ステーションの RECORDS での価格（ポイント）。HIRAKU による推定値です（Konami の価格は失われています）。変更するとショップを作り直します。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid " points"
+msgstr " ポイント"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Points a pop'n credit earns"
+msgstr "pop'n 1 クレジットで得るポイント"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "For a credit of pop'n music 9 to 14 played with a card, handed to the station at the card's next visit. HIRAKU's guess."
+msgstr "カードで遊んだ pop'n music 9～14 の 1 クレジットごとに、次にそのカードでステーションを訪れたときに渡されます。HIRAKU による推定値です。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The RESTAURANT's free dish"
+msgstr "RESTAURANT の無料料理"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "A dish worth 500 points, given for nothing."
+msgstr "500 ポイントの料理を無料で提供します。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Never"
+msgstr "なし"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Once a day per card"
+msgstr "カードごとに 1 日 1 回"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On every visit"
+msgstr "訪問ごと"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The RESTAURANT's specials"
+msgstr "RESTAURANT のスペシャルメニュー"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The menu's two specials on a visit without the free dish; one left out shows as sold out."
+msgstr "無料料理のない訪問でのメニューの 2 つのスペシャル。外したものは売り切れと表示されます。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Neither"
+msgstr "なし"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The 1,000,000-point dish (the dish-washing job)"
+msgstr "1,000,000 ポイントの料理（皿洗いのアルバイト）"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "The 5-point dish (the eating contest)"
+msgstr "5 ポイントの料理（大食い大会）"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Both"
+msgstr "両方"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "ee'MALL songs open without buying"
+msgstr "ee'MALL の曲を購入なしで解禁"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "pop'n music 12 and 13 get all 87 of their ee'MALL songs, bought or not; a song still shows only for a card with a KONAMI ID."
+msgstr "pop'n music 12 と 13 に、購入の有無にかかわらず ee'MALL の全 87 曲を解禁します。曲が表示されるのは KONAMI ID のあるカードだけです。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Locked until bought at the station"
+msgstr "ステーションで購入するまでロック"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "All open"
+msgstr "すべて解禁"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Station mode"
+msgstr "ステーションモード"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On: pop'n music 12 and 13 keep their ee'MALL songs locked until bought, and pop'n credits earn points. Off: the pop'n games as before the station."
+msgstr "オン：pop'n music 12 と 13 の ee'MALL の曲は購入するまでロックされ、pop'n のクレジットでポイントが貯まります。オフ：ステーション導入前の pop'n と同じです。"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On once the station has started (automatic)"
+msgstr "ステーションの初回起動後にオン（自動）"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Off"
+msgstr "オフ"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "On"
+msgstr "オン"
+
+#. %1 is the card's last four digits ("…4E5F"); card 0 is Settings > e-AMUSEMENT's first card
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Card:</b> card 0 (%1) is ready: pop'n music 9 has played it."
+msgstr "<b>カード：</b>カード 0（%1）は使えます。pop'n music 9 で遊んだカードです。"
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Card:</b> play a credit of pop'n music 9 with card 0 (%1) first: the station turns away a card pop'n music 9 has never played."
+msgstr "<b>カード：</b>先にカード 0（%1）で pop'n music 9 を 1 クレジット遊んでください。pop'n music 9 で遊んだことのないカードはステーションに受け付けられません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Card:</b> card 0 in Settings &gt; e-AMUSEMENT isn't a card number (16 letters and digits, E004…): the station turns it away. <a href=\"eemall-card0\">Settings…</a>"
+msgstr "<b>カード：</b>設定 &gt; e-AMUSEMENT のカード 0 がカード番号ではありません（英数字 16 桁、E004…）。ステーションに受け付けられません。<a href=\"eemall-card0\">設定…</a>"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Card:</b> no card number set. Give card 0 in Settings &gt; e-AMUSEMENT the number of your pop'n music 9 card: the station takes that card. <a href=\"eemall-card0\">Settings…</a>"
+msgstr "<b>カード：</b>カード番号が設定されていません。設定 &gt; e-AMUSEMENT のカード 0 に pop'n music 9 のカードの番号を入れてください。ステーションはそのカードを使います。<a href=\"eemall-card0\">設定…</a>"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> being made…"
+msgstr "<b>ショップ：</b>作成中…"
+
+#. where the shop's songs come from, after "N songs"
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 12 and 13"
+msgstr "（pop'n music 12 と 13 から）"
+
+#. where the shop's songs come from, after "N songs"
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 13"
+msgstr "（pop'n music 13 から）"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "from pop'n music 12"
+msgstr "（pop'n music 12 から）"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Shop:"
+msgstr "ショップ："
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> none. It sells the ee'MALL songs of pop'n music 12 and 13, and neither is added: add pop'n music 12 or 13 to open RECORDS and POLICE BOX."
+msgstr "<b>ショップ：</b>ありません。ショップは pop'n music 12 と 13 の ee'MALL の曲を売りますが、どちらも追加されていません。RECORDS と POLICE BOX を開くには pop'n music 12 か 13 を追加してください。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> none. The ee'MALL songs of your pop'n music 12 or 13 couldn't be read: make it again, and the log says why."
+msgstr "<b>ショップ：</b>ありません。pop'n music 12 または 13 の ee'MALL の曲を読み込めませんでした。作り直すと、理由がログに表示されます。"
+
+#. %1 is what the shop's tool said, in English
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "<b>Shop:</b> making it failed: %1"
+msgstr "<b>ショップ：</b>作成に失敗しました：%1"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Shop:</b> not made yet."
+msgstr "<b>ショップ：</b>まだ作成されていません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Closed by design:</b> GOODS, the DJ mini-game and the POST OFFICE's mail (Konami's goods, songs and mail are lost). Not a fault."
+msgstr "<b>仕様で閉鎖：</b>GOODS、DJ ミニゲーム、POST OFFICE のメール（Konami の商品・曲・メールは失われています）。故障ではありません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Closed by design:</b> GOODS, the DJ mini-game and the POST OFFICE's mail (Konami's goods, songs and mail are lost), and RECORDS and POLICE BOX until there is a shop. Not a fault."
+msgstr "<b>仕様で閉鎖：</b>GOODS、DJ ミニゲーム、POST OFFICE のメール（Konami の商品・曲・メールは失われています）。ショップができるまでは RECORDS と POLICE BOX も閉鎖です。故障ではありません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "No ee'MALL points from pop'n credits: the station's setting \"Station mode\" is off."
+msgstr "pop'n のクレジットで ee'MALL ポイントは貯まりません。ステーションの設定「ステーションモード」がオフです。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "pop'n credits earn ee'MALL points once the station has started once."
+msgstr "ステーションを一度起動すると、pop'n のクレジットで ee'MALL ポイントが貯まります。"
+
+#. %1 is a number of points
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "A pop'n credit played with a card earns %1 ee'MALL points."
+msgstr "カードで遊んだ pop'n 1 クレジットごとに ee'MALL ポイントが %1 貯まります。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>KONAMI ID:</b> registered."
+msgstr "<b>KONAMI ID：</b>登録済み。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>KONAMI ID:</b> none yet. Register one at the station: it asks at the first visit. The pop'n games open ee'MALL songs only for a card with one."
+msgstr "<b>KONAMI ID：</b>まだありません。ステーションで登録してください（初回訪問時に聞かれます）。pop'n では、KONAMI ID のあるカードにだけ ee'MALL の曲が解禁されます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "<b>Points:</b> none yet: the mini-games and pop'n credits played with the card earn them."
+msgstr "<b>ポイント：</b>まだありません。ミニゲームと、カードで遊んだ pop'n のクレジットで貯まります。"
+
+#. the card's points at the station
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Points:"
+msgstr "ポイント："
+
+#. after the points: those not handed to the station yet
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "and %1 waiting from pop'n credits (handed over at the next visit)"
+msgstr "pop'n のクレジットからの %1 が受け取り待ち（次回訪問時に加算）"
+
+#. %1 is a date (2027-01-27): the points and tickets go 60 days after the last visit
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Kept until %1."
+msgstr "%1 まで保持されます。"
+
+#. a link: tools/eemall_catalogue.py run again
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Make it again"
+msgstr "作り直す"
+
+#. a link: tools/eemall_catalogue.py run again
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Make it now"
+msgstr "今すぐ作成"
+
+#. a link: the e-AMUSEMENT pages at card 0's page, whose ee'MALL part shows its points and songs
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The card's page"
+msgstr "カードのページ"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Station settings…"
+msgstr "ステーションの設定…"
+
+#. %1 is a number of points; card 0 is Settings > e-AMUSEMENT's first card
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 has %1 points waiting for its next visit."
+msgstr "カード 0 には次回訪問を待つポイントが %1 あります。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its card is the station's card: a card never played on pop'n music 9 is turned away there."
+msgstr "このゲームのカードがステーションのカードです。pop'n music 9 で遊んだことのないカードはステーションで受け付けられません。"
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 (%1) is ready for the station."
+msgstr "カード 0（%1）はステーションで使えます。"
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Play a credit with card 0 (%1) before visiting the station."
+msgstr "ステーションを訪れる前に、カード 0（%1）で 1 クレジット遊んでください。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "This game's own ee'MALL songs came over the network and are lost: none to buy."
+msgstr "このゲーム自身の ee'MALL の曲はネットワーク配信で、失われています。購入できる曲はありません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "all 87 of its ee'MALL songs are open (the setting \"ee'MALL songs open without buying\"), for a card with a KONAMI ID."
+msgstr "ee'MALL の全 87 曲が解禁されています（設定「ee'MALL の曲を購入なしで解禁」）。KONAMI ID のあるカードが対象です。"
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "%1 of its 87 ee'MALL songs bought with card 0 at the station's RECORDS; the others stay locked until bought."
+msgstr "ee'MALL の 87 曲のうち %1 曲をカード 0 でステーションの RECORDS で購入済み。残りは購入するまでロックされます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its 87 ee'MALL songs are sold at the station's RECORDS and stay locked until bought."
+msgstr "ee'MALL の 87 曲はステーションの RECORDS で販売され、購入するまでロックされます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "A song shows only for a card with a KONAMI ID."
+msgstr "曲が表示されるのは KONAMI ID のあるカードだけです。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "its 87 ee'MALL songs are sold at the station's RECORDS once it has started once."
+msgstr "ee'MALL の 87 曲は、ステーションを一度起動するとその RECORDS で販売されます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Game &gt; Unlocks… can open them all."
+msgstr "ゲーム &gt; 解禁… ですべて解禁することもできます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Its own ee'MALL songs open by its Unlocks level (Game &gt; Unlocks…), not at the station."
+msgstr "このゲーム自身の ee'MALL の曲は、ステーションではなく解禁レベル（ゲーム &gt; 解禁…）で解禁されます。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Card 0 has no card number (Settings > e-AMUSEMENT): the station is given a card never played, and turns it away. Give card 0 the number of your pop'n music 9 card."
+msgstr "カード 0 に番号がありません（設定 > e-AMUSEMENT）。ステーションには遊んだことのないカードが渡され、受け付けられません。カード 0 に pop'n music 9 のカードの番号を入れてください。"
+
+#. %1 is the card's last four digits ("…4E5F")
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "pop'n music 9 has never played card 0 (%1): the station turns it away. Play a credit of pop'n music 9 with it first."
+msgstr "カード 0（%1）は pop'n music 9 で遊んだことがないため、ステーションに受け付けられません。先にこのカードで pop'n music 9 を 1 クレジット遊んでください。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "There is no shop: it sells the ee'MALL songs of pop'n music 12 and 13, and neither is added. RECORDS and POLICE BOX stay closed, and test mode's SHOP SERVER CHECK says FAILED."
+msgstr "ショップがありません。ショップは pop'n music 12 と 13 の ee'MALL の曲を売りますが、どちらも追加されていません。RECORDS と POLICE BOX は閉じたままで、テストモードの SHOP SERVER CHECK は FAILED と表示します。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "There is no shop yet (the station's panel says why). RECORDS and POLICE BOX stay closed, and test mode's SHOP SERVER CHECK says FAILED."
+msgstr "ショップがまだありません（理由はステーションの詳細欄にあります）。RECORDS と POLICE BOX は閉じたままで、テストモードの SHOP SERVER CHECK は FAILED と表示します。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "GOODS, the DJ mini-game and the POST OFFICE's mail are closed in every case: Konami's goods, songs and mail are lost."
+msgstr "GOODS、DJ ミニゲーム、POST OFFICE のメールは常に閉鎖です。Konami の商品・曲・メールは失われています。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "ee'MALL 1st Avenue"
+msgstr "ee'MALL 1st Avenue"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Before the station starts"
+msgstr "ステーションを起動する前に"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Start anyway"
+msgstr "このまま起動"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Don't show this again"
+msgstr "今後表示しない"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The ee'MALL station now"
+msgstr "ee'MALL ステーションの現在の状態"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "The station's panel in the list says the same, with its settings."
+msgstr "リストでステーションを選ぶと、詳細欄に同じ内容と設定が表示されます。"
+
+#. a group on pop'n music 12's and 13's Unlocks page
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "ee'MALL songs"
+msgstr "ee'MALL の曲"
+
+#. the two values of the station's setting songs_open
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Locked until bought at the station"
+msgstr "ステーションで購入するまでロック"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "All open"
+msgstr "すべて解禁"
+
+#. %1 is how many of the 87 songs card 0 bought at the station
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "Card 0 bought %1 of them."
+msgstr "カード 0 で %1 曲購入済みです。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>all 87 open</b>, bought or not."
+msgstr "現在：購入の有無にかかわらず <b>87 曲すべて解禁</b>。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>locked until bought</b> at the station's RECORDS."
+msgstr "現在：ステーションの RECORDS で<b>購入するまでロック</b>。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Now: <b>closed</b>. These songs come with the ee'MALL station (ee'MALL 1st Avenue): add it to buy them with points, or open them all here."
+msgstr "現在：<b>未解禁</b>。これらの曲は ee'MALL ステーション（ee'MALL 1st Avenue）とセットです。ステーションを追加してポイントで購入するか、ここですべて解禁してください。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "All 87 of pop'n music 12's and 13's ee'MALL songs, bought or not."
+msgstr "pop'n music 12 と 13 の ee'MALL の全 87 曲（購入の有無にかかわらず）。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Only the songs bought at the station, as in the arcade."
+msgstr "ステーションで購入した曲だけ（アーケードと同じ）。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "None until the station is added and they are bought there."
+msgstr "ステーションを追加してそこで購入するまでは、どの曲もありません。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "A song shows only for a card with a KONAMI ID (registered at the station, which asks at the first visit). Apply writes it to the server inside HIRAKU, for pop'n music 12 and 13 both: it counts from the next card read."
+msgstr "曲が表示されるのは KONAMI ID（ステーションで登録。初回訪問時に聞かれます）のあるカードだけです。「適用」で HIRAKU 内蔵のサーバーに書き込みます。pop'n music 12 と 13 の両方に、次に読み込むカードから有効です。"
+
+#: launcher/eemall.cpp
+msgctxt "Eemall"
+msgid "Apply"
+msgstr "適用"
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "The setting couldn't be written: %1"
+msgstr "設定を書き込めませんでした：%1"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "ee'MALL station settings"
+msgstr "ee'MALL ステーションの設定"
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "StationSettingsDialog"
+msgid "The settings couldn't be read: %1"
+msgstr "設定を読み込めませんでした：%1"
+
+#: launcher/eemall.cpp
+msgctxt "StationSettingsDialog"
+msgid "Kept by the server inside HIRAKU, for the station and the pop'n games. They count from the next card read."
+msgstr "HIRAKU 内蔵のサーバーが、ステーションと pop'n のために保存します。次に読み込むカードから有効です。"
+
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "StationSettingsDialog"
+msgid ""
+"Not written:\n"
+"%1"
+msgstr ""
+"書き込めなかった設定：\n"
+"%1"
+
 #: launcher/gamecards.cpp
 #, qt-plural-format
 msgctxt "GameCards"
@@ -1452,6 +1984,13 @@ msgid "%n mod"
 msgid_plural "%n mods"
 msgstr[0] "MOD %n 個"
 
+#: launcher/mainwindow.cpp
+#, qt-plural-format
+msgctxt "MainWindow"
+msgid "Hosting a NET TAISEN room: %n cabinet"
+msgid_plural "Hosting a NET TAISEN room: %n cabinets"
+msgstr[0] "NET対戦ルームを開いています：筐体 %n 台"
+
 #. the counts of a game's files, joined by ", ": "12 files, 10 the dumps MAME knows, 2 missing"
 #: launcher/mainwindow.cpp
 #, qt-plural-format
@@ -2014,6 +2553,16 @@ msgstr "HIRAKU 内蔵のサーバーの設定、カードとその PIN、プレ�
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
+msgid "NET TAISEN room…"
+msgstr "NET対戦ルーム…"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Host a room or join one: pop'n music's NET TAISEN with friends on other PCs"
+msgstr "ルームを開く、またはルームに参加する：ほかの PC の友だちと pop'n music の NET対戦"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
 msgid "Open the HIRAKU folder"
 msgstr "HIRAKU フォルダーを開く"
 
@@ -2312,6 +2861,35 @@ msgid "Trying the controls: once the game is running, press Test (%1) for its te
 msgstr "操作の確認：ゲームが起動したら Test（%1）を押してテストメニューを開いてください。I/O チェックで入力が押されるたびに表示されます。"
 
 #: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Hosting a NET TAISEN room"
+msgstr "NET対戦ルームを開いています"
+
+#. %1 is the room's address (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "In the NET TAISEN room at %1"
+msgstr "%1 の NET対戦ルームに参加中"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps Settings' e-AMUSEMENT server.</p>"
+msgstr "<p><b>NET対戦ルーム：</b>このゲームはルームでは対戦しません。設定の e-AMUSEMENT サーバーを使います。</p>"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><b>In the NET TAISEN room</b> you host: started now, this game uses the room's server, and meets your friends' cabinets in NET TAISEN.</p>"
+msgstr "<p><b>あなたが開いている NET対戦ルーム：</b>いま起動すると、このゲームはルームのサーバーを使い、NET対戦で友だちの筐体と出会います。</p>"
+
+#. %1 is the room's address (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "<p><b>In the NET TAISEN room at %1:</b> started now, this game uses the room's server, and meets the others' cabinets in NET TAISEN.</p>"
+msgstr "<p><b>%1 の NET対戦ルーム：</b>いま起動すると、このゲームはルームのサーバーを使い、NET対戦でほかの人の筐体と出会います。</p>"
+
+#: launcher/mainwindow.cpp
 #, qt-format
 msgctxt "MainWindow"
 msgid "%1 needs Wine, which isn't installed."
@@ -2365,6 +2943,20 @@ msgstr ""
 "コピー先：%3\n"
 "\n"
 "ディスクがいっぱいではありませんか？"
+
+#. %1 is the game's title
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "Running %1 in the NET TAISEN room"
+msgstr "%1 を NET対戦ルームで実行中"
+
+#. %1 is the room's server as the game reaches it (host:port)
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "NET TAISEN room: the game uses the room's server, %1"
+msgstr "NET対戦ルーム：ゲームはルームのサーバー %1 を使います"
 
 #: launcher/mainwindow.cpp
 #, qt-format
@@ -2501,6 +3093,16 @@ msgstr "基板のスイッチ：コイン設定（フリープレイ）、難易
 msgctxt "MainWindow"
 msgid "Unlocks…"
 msgstr "解禁…"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Station settings…"
+msgstr "ステーションの設定…"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "Song price, points a pop'n credit earns, the RESTAURANT, songs open without buying, station mode"
+msgstr "曲の価格、pop'n 1 クレジットのポイント、RESTAURANT、購入なしの解禁、ステーションモード"
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
@@ -3066,6 +3668,32 @@ msgctxt "ModsDialog"
 msgid "%1  (comes with HIRAKU)"
 msgstr "%1  （HIRAKU 同梱）"
 
+#. a mod for every game that comes with HIRAKU, in the list: %1 its name and version
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "%1  (comes with HIRAKU, every game)"
+msgstr "%1  (HIRAKU 付属・全ゲーム共通)"
+
+#. a mod for every game of the player's, in the list: %1 its name and version, %2 its folder
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "%1  (%2, every game)"
+msgstr "%1  (%2・全ゲーム共通)"
+
+#. after a mod's name in the list: it shows Twitch chat
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "[reads Twitch chat]"
+msgstr "[Twitch チャットを表示]"
+
+#. after a mod's name in the list: it takes messages from other programs on this PC
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "[listens on this PC]"
+msgstr "[この PC で受信]"
+
 #. %1 is the mods folder's path
 #: launcher/modsdialog.cpp
 #, qt-format
@@ -3091,6 +3719,38 @@ msgstr "mod.toml を読み込めません：%1"
 msgctxt "ModsDialog"
 msgid "Settings: %1"
 msgstr "設定：%1"
+
+#. a mod that takes messages from other programs on this PC: %1 the port
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "Takes messages from other programs on this PC: they send them to 127.0.0.1, port %1 (nothing from other computers or from web pages)."
+msgstr "この PC の他のプログラムからメッセージを受け取ります：送り先は 127.0.0.1、ポート %1 です（他のコンピューターや Web ページからは受け取りません）。"
+
+#. a mod that shows Twitch chat, no channel set yet
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "Reads Twitch chat: no channel set yet (Settings…)."
+msgstr "Twitch チャットを表示：チャンネルが未設定です（設定…）。"
+
+#. a mod that shows Twitch chat: %1 the channel's name
+#: launcher/modsdialog.cpp
+#, qt-format
+msgctxt "ModsDialog"
+msgid "Reads Twitch chat: the channel %1. While the game runs with it on, HIRAKU connects to Twitch's chat server as an anonymous reader (no account, nothing sent but the channel's name)."
+msgstr "Twitch チャットを表示：チャンネル %1。この MOD を有効にしてゲームを動かしている間、HIRAKU は匿名の読み取り専用で Twitch のチャットサーバーに接続します（アカウント不要、送るのはチャンネル名だけです）。"
+
+#. a mod for every game: it doesn't change the game, so the game's saves are its own
+#: launcher/modsdialog.cpp
+msgctxt "ModsDialog"
+msgid "A mod for every game: it changes nothing of the game's, which keeps its own saves."
+msgstr "全ゲーム共通の MOD：ゲームの中身は何も変えないので、セーブデータはそのゲーム自身のものを使います。"
+
+#. a text setting left empty
+#: launcher/modsettings.h
+msgctxt "ModSettings"
+msgid "(none)"
+msgstr "（なし）"
 
 #. a tick box setting's value
 #: launcher/modsettings.h
@@ -3176,6 +3836,20 @@ msgstr ""
 "この MOD の mod.toml を読み込めないため、この MOD ではゲームが起動しません：\n"
 "%1"
 
+#. a text setting's note: %1 its most characters
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid "Up to %1 characters"
+msgstr "%1 文字まで"
+
+#. a text setting's note: %1 its most characters, %2 the characters it takes ("a-z0-9_")
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid "Up to %1 characters of %2"
+msgstr "%2 の文字で %1 文字まで"
+
 #. %1 is the default value ("on", "off", a number or a named value)
 #: launcher/modsettingsdialog.cpp
 #, qt-format
@@ -3223,6 +3897,17 @@ msgstr "この MOD には設定がありません。"
 msgctxt "ModSettingsDialog"
 msgid "Defaults"
 msgstr "既定値"
+
+#. %1 is the setting's name, %2 why (the mod file reader's message, in English)
+#: launcher/modsettingsdialog.cpp
+#, qt-format
+msgctxt "ModSettingsDialog"
+msgid ""
+"%1 isn't taken:\n"
+"%2"
+msgstr ""
+"%1 は受け付けられません：\n"
+"%2"
 
 #. %1 is the file and the system's reason
 #: launcher/modsettingsdialog.cpp
@@ -3680,6 +4365,447 @@ msgstr "テキスト (*.txt)"
 msgctxt "ReportDialog"
 msgid "Could not write %1: %2"
 msgstr "%1 を書き込めませんでした：%2"
+
+#: launcher/room.cpp
+msgctxt "Room"
+msgid "hiraku-eamuse didn't say it was listening in time"
+msgstr "hiraku-eamuse が時間内に待ち受け開始を知らせませんでした"
+
+#. %1 is a TCP port number (5740), %2 what the program said (in English), or nothing
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The NET TAISEN relay couldn't listen on TCP port %1: another program may use it. %2"
+msgstr "NET対戦のリレーが TCP ポート %1 で待ち受けできませんでした。ほかのプログラムが使っている可能性があります。%2"
+
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "hiraku-eamuse could not be started: %1"
+msgstr "hiraku-eamuse を起動できませんでした：%1"
+
+#. %1 is what the program said last (in English), or nothing
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "hiraku-eamuse stopped before the room opened. %1"
+msgstr "ルームが開く前に hiraku-eamuse が終了しました。%1"
+
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The room's server stopped. %1"
+msgstr "ルームのサーバーが終了しました。%1"
+
+#. %1 is a file's path
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The room's key couldn't be written to %1"
+msgstr "ルームのキーを %1 に書き込めませんでした"
+
+#: launcher/room.cpp
+msgctxt "Room"
+msgid "The room was closed before it opened"
+msgstr "ルームは開く前に閉じられました"
+
+#. %1 is host:port, %2 why (Qt's words, or "no answer in N seconds")
+#: launcher/room.cpp
+#, qt-format
+msgctxt "RoomReach"
+msgid "%1 doesn't answer: %2"
+msgstr "%1 が応答しません：%2"
+
+#. %1 is a number of seconds (5)
+#: launcher/room.cpp
+#, qt-format
+msgctxt "RoomReach"
+msgid "no answer in %1 seconds"
+msgstr "%1 秒以内に応答がありません"
+
+#: launcher/roomdialog.cpp
+#, qt-plural-format
+msgctxt "RoomDialog"
+msgid "%n cabinet in the room."
+msgid_plural "%n cabinets in the room."
+msgstr[0] "ルームに筐体が %n 台あります。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "NET TAISEN room"
+msgstr "NET対戦ルーム"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Paste the room's code first."
+msgstr "まずルームのコードを貼り付けてください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That isn't a room code: a room code has only the letters A to Z (no I or O) and the digits 2 to 9."
+msgstr "ルームのコードではありません。ルームのコードは A〜Z の文字（I と O を除く）と 2〜9 の数字だけです。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code is too short: some of it is missing."
+msgstr "コードが短すぎます。一部が欠けています。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "A letter of that code is wrong or missing. Copy it again from the host."
+msgstr "コードの文字が違うか欠けています。ホストからもう一度コピーしてください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code was made by a newer HIRAKU. Update HIRAKU to join this room."
+msgstr "このコードは新しい HIRAKU で作られました。このルームに参加するには HIRAKU を更新してください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That code holds no room. Copy it again from the host."
+msgstr "このコードにはルームが入っていません。ホストからもう一度コピーしてください。"
+
+#. %1 is a list of games' titles
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Your games that battle in a room: %1. Start one as usual: it goes to the room. Your other games keep Settings' server."
+msgstr "ルームで対戦できるゲーム：%1。いつもどおり起動すればルームに入ります。ほかのゲームは設定のサーバーを使います。"
+
+#. %1 is a list of games' titles; 店内対戦 is the games' own name for the mode (keep it)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "In %1 the room is one shop, too: NET TAISEN offers the in-shop battle (店内対戦) between the room's cabinets."
+msgstr "%1 ではルームはひとつの店舗にもなります。NET対戦でルームの筐体どうしの店内対戦を選べます。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "None of your games can battle in a room yet: NET TAISEN is in pop'n music 12 to 18 (pop'n 12 from its event phase 2: right-click it, then Unlocks)."
+msgstr "ルームで対戦できるゲームがまだありません。NET対戦は pop'n music 12〜18 にあります（pop'n 12 はイベントフェーズ 2 から：右クリックして「解禁」）。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Battle friends on other PCs</b>"
+msgstr "<b>ほかの PC の友だちと対戦</b>"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Two or three players on different PCs meet in pop'n music's NET TAISEN. One PC hosts the room and gives the others its code; they join with it. In a room the games that battle use the room's server; nothing changes in Settings, and leaving the room puts them back."
+msgstr "別々の PC の 2〜3 人が pop'n music の NET対戦で出会います。1 台の PC がルームを開いてコードをほかの人に渡し、ほかの人はそのコードで参加します。ルームでは対戦するゲームがルームのサーバーを使います。設定は何も変わらず、ルームを出ると元に戻ります。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "In each game, turn e-AMUSEMENT on in its test mode once (docs/EAMUSE.md, \"Turning it on\"), then choose NET TAISEN with a card in."
+msgstr "各ゲームのテストモードで一度 e-AMUSEMENT をオンにし（docs/EAMUSE.md の「Turning it on」）、カードを入れて NET対戦を選んでください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Host a room…"
+msgstr "ルームを開く…"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Join a room…"
+msgstr "ルームに参加…"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close"
+msgstr "閉じる"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Host a room</b>"
+msgstr "<b>ルームを開く</b>"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "This PC runs the room's server while the room is open; your friends' games connect to it. Choose the address that goes in the code."
+msgstr "ルームが開いている間、この PC がルームのサーバーを動かし、友だちのゲームがそこに接続します。コードに入れるアドレスを選んでください。"
+
+#. %1 is an IPv4 address (192.168.1.20)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "%1 (this PC on its network)"
+msgstr "%1（この PC のネットワーク上のアドレス）"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Another address or host name (play over the internet)"
+msgstr "ほかのアドレスまたはホスト名（インターネット経由のプレイ）"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Address for the code:"
+msgstr "コードに入れるアドレス："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "your public address, or a host name that leads to it"
+msgstr "グローバルアドレス、またはそこに向かうホスト名"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Public address:"
+msgstr "グローバルアドレス："
+
+#. before a TCP port number's box: the games' e-AMUSEMENT calls
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "games"
+msgstr "ゲーム"
+
+#. before a TCP port number's box: NET TAISEN's relay
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "relay"
+msgstr "リレー"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "TCP ports:"
+msgstr "TCP ポート："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>On one network</b> (a home, a party): nothing to set up. <b>Over the internet:</b> on your router, forward the two TCP ports above to this PC, and give your public address or a host name that leads to it (your router's page shows the address). On Windows, the first time, Windows asks whether hiraku-eamuse may use the network: allow it."
+msgstr "<b>同じネットワーク内</b>（家、パーティー）：設定は不要です。<b>インターネット経由：</b>ルーターで上の 2 つの TCP ポートをこの PC に転送し、グローバルアドレスまたはそこに向かうホスト名を指定してください（アドレスはルーターの設定ページに表示されます）。Windows では初回に hiraku-eamuse のネットワーク使用を許可するか尋ねられます。許可してください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Your cards, players and scores stay as they are: the room's server keeps its data where the server inside HIRAKU does. Your friends' players are kept on this PC too."
+msgstr "あなたのカード、プレーヤー、スコアはそのままです。ルームのサーバーは HIRAKU 内蔵のサーバーと同じ場所にデータを保存します。友だちのプレーヤーもこの PC に保存されます。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "With a save folder of your own (Settings, General), each game keeps its own e-AMUSEMENT data in its save folder: in the room your games use the shared folder's instead."
+msgstr "独自のセーブフォルダー（設定 > 一般）では、各ゲームが自分の e-AMUSEMENT データをセーブフォルダーに保存します。ルームでは代わりに共有フォルダーのデータを使います。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Back"
+msgstr "戻る"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Open the room"
+msgstr "ルームを開く"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>The room is open.</b> Give your friends its code; they choose Join a room and paste it."
+msgstr "<b>ルームが開きました。</b>友だちにコードを渡してください。友だちは「ルームに参加」を選んで貼り付けます。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Copy the code"
+msgstr "コードをコピー"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "New code"
+msgstr "新しいコード"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close the room and open it again with a new code: the old code no longer gets in"
+msgstr "ルームを閉じて新しいコードで開き直します。古いコードでは入れなくなります"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Open the room again with a new code? Whoever is in the room now loses it, and the old code no longer gets in."
+msgstr "新しいコードでルームを開き直しますか？いまルームにいる人は切断され、古いコードでは入れなくなります。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Close the room"
+msgstr "ルームを閉じる"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Hide"
+msgstr "隠す"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The room stays open; File, NET TAISEN room… or the status bar brings this back"
+msgstr "ルームは開いたままです。「ファイル > NET対戦ルーム…」またはステータスバーからこの画面に戻れます"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "<b>Join a room</b>"
+msgstr "<b>ルームに参加</b>"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Paste the code the host gave you."
+msgstr "ホストからもらったコードを貼り付けてください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Or type the room's address and key, as the host's window shows them under the code (also any hiraku-eamuse server: its address and key):"
+msgstr "または、ホストの画面でコードの下に表示されているルームのアドレスとキーを入力してください（どの hiraku-eamuse サーバーでも、そのアドレスとキーで参加できます）："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "address:port, as 192.168.1.20:5739"
+msgstr "アドレス:ポート（例 192.168.1.20:5739）"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "the key (none for a server without one)"
+msgstr "キー（キーのないサーバーなら空欄）"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Address:"
+msgstr "アドレス："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Key:"
+msgstr "キー："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Relay's TCP port:"
+msgstr "リレーの TCP ポート："
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "In the room your games' players are kept on the host's PC: a card new there starts a new player. Your own players stay on this PC as they are."
+msgstr "ルームではゲームのプレーヤーはホストの PC に保存されます。そこで初めてのカードは新しいプレーヤーになります。あなた自身のプレーヤーはこの PC にそのまま残ります。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Join"
+msgstr "参加"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The host's window shows who is in the room. If a game says it can't reach its server, the host's room may have closed: leave the room, and ask the host."
+msgstr "ルームにいる人はホストの画面に表示されます。ゲームがサーバーに接続できないと表示したら、ホストのルームが閉じられた可能性があります。ルームを出て、ホストに確認してください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Leave the room"
+msgstr "ルームを出る"
+
+#. %1 is the room's address (host:port)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "<b>You are in the room at %1.</b>"
+msgstr "<b>%1 のルームに参加しています。</b>"
+
+#. %1 is the room's address (host:port), %2 its key (room-...)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Typed by hand instead: address <tt>%1</tt>, key <tt>%2</tt>"
+msgstr "手入力する場合：アドレス <tt>%1</tt>、キー <tt>%2</tt>"
+
+#. %1 is the room's address (host:port), %2 the relay's TCP port, %3 the room's key (room-...)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Typed by hand instead: address <tt>%1</tt>, relay's TCP port %2, key <tt>%3</tt>"
+msgstr "手入力する場合：アドレス <tt>%1</tt>、リレーの TCP ポート %2、キー <tt>%3</tt>"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Cabinets in the room: not known yet"
+msgstr "ルームの筐体：まだ不明"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "No cabinet in the room yet. A game connects when it starts."
+msgstr "ルームにはまだ筐体がありません。ゲームは起動時に接続します。"
+
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "A match is forming: %1 waiting for opponents in NET TAISEN."
+msgstr "対戦が組まれています：NET対戦で %1 台が相手を待っています。"
+
+#. %1 is what the room's server said last, in English ("a connection from 1.2.3.4 (the relay) without the key")
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Last refused: %1"
+msgstr "最後に拒否した接続：%1"
+
+#. %1 and %2 are TCP port numbers
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Over the internet, your router forwards TCP ports %1 and %2 to this PC. Closing the launcher closes the room."
+msgstr "インターネット経由では、ルーターが TCP ポート %1 と %2 をこの PC に転送します。ランチャーを閉じるとルームも閉じます。"
+
+#. %1 is the program's path
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "A room needs hiraku-eamuse beside the launcher, and this copy of HIRAKU doesn't have it: %1 not found."
+msgstr "ルームにはランチャーと同じ場所に hiraku-eamuse が必要ですが、この HIRAKU にはありません：%1 が見つかりません。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Give the address or host name your friends reach this PC at."
+msgstr "友だちがこの PC に接続するアドレスまたはホスト名を入力してください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "IPv6 addresses don't work for rooms yet: the games and the relay connect over IPv4. Give an IPv4 address or a host name."
+msgstr "IPv6 アドレスはまだルームで使えません。ゲームとリレーは IPv4 で接続します。IPv4 アドレスまたはホスト名を入力してください。"
+
+#. %1 is what was typed
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "\"%1\" isn't an address or a host name."
+msgstr "「%1」はアドレスでもホスト名でもありません。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "The two ports must differ."
+msgstr "2 つのポートは別の番号にしてください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Opening the room…"
+msgstr "ルームを開いています…"
+
+#. %1 is what was typed
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "\"%1\" isn't an address: type it as 192.168.1.20:5739, or a host name and its port."
+msgstr "「%1」はアドレスではありません。192.168.1.20:5739 のように、またはホスト名とポートで入力してください。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "That key is too short: a server's key has 12 characters at least."
+msgstr "キーが短すぎます。サーバーのキーは 12 文字以上です。"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "This room's address is an IPv6 address, which rooms don't use yet: the games connect over IPv4. Ask the host for a code with an IPv4 address or a host name."
+msgstr "このルームのアドレスは IPv6 で、ルームではまだ使えません。ゲームは IPv4 で接続します。IPv4 アドレスかホスト名のコードをホストに頼んでください。"
+
+#. %1 is the room's address (host:port)
+#: launcher/roomdialog.cpp
+#, qt-format
+msgctxt "RoomDialog"
+msgid "Checking that the room at %1 answers…"
+msgstr "%1 のルームが応答するか確認しています…"
+
+#: launcher/roomdialog.cpp
+msgctxt "RoomDialog"
+msgid "Is the room open, and the address right? Over the internet, the host's router must forward the room's two TCP ports."
+msgstr "ルームは開いていますか？アドレスは正しいですか？インターネット経由では、ホストのルーターがルームの 2 つの TCP ポートを転送している必要があります。"
 
 #. sound frames (one a sample for each speaker), and the time they take at 48 kHz
 #: launcher/settingsdialog.cpp

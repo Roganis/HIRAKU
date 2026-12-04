@@ -554,8 +554,10 @@ bool start(void *hwnd, int w, int h, std::string &why) {
     if (SUCCEEDED(hr)) factory->MakeWindowAssociation(g_hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
     release(factory);
     if (FAILED(hr)) {
-        char b[96];
-        snprintf(b, sizeof b, "no flip-model swap chain on the window (0x%08lx)", (unsigned long)hr);
+        char b[192];
+        // (E_ACCESSDENIED: something else presents to the window already; nothing of HIRAKU's has by now)
+        snprintf(b, sizeof b, "no flip-model swap chain on the window (0x%08lx%s)", (unsigned long)hr,
+                 hr == E_ACCESSDENIED ? ": the window is presented to some other way already" : "");
         stop();
         why = b;
         return false;

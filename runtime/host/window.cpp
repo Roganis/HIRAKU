@@ -75,6 +75,7 @@ namespace hk::host {
 
 static void watch_audio();   // below: the sound's way out, opened again if it stopped taking the sound
 static void stats_window(statsview::Window &w);   // below: the window's numbers for the performance overlay
+static void log_display(const char *when);         // below: the window's display and size, in the run log
 
 namespace {
 // (read by the sound device's own thread too, in the callback below: atomic)
@@ -424,6 +425,13 @@ void poll() {
                                                     : picture::Mode::off;
         if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED)
             pacing::display_changed();
+        if (const char *what = e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED       ? "on another display"
+                               : e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED ? "a display's mode changed"
+                               : e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN      ? "full screen"
+                               : e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN      ? "out of full screen"
+                                                                                  : nullptr;
+            what && (e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED || SDL_GetWindowFromEvent(&e) == g_win))
+            log_display(what);
         // the window out of sight and back (Alt+Tab, minimized, covered), in the run log with the game's
         // frame: what a picture that stopped or stuttered went with (the first 16 times a run)
         if (const char *what = e.type == SDL_EVENT_WINDOW_FOCUS_LOST     ? "another window took the keyboard"
@@ -839,6 +847,48 @@ std::string raise_priority() {
 #endif
 }
 
+// The window's display and its mode, and the window's size and place, in the run log: when it opens
+// and when its display, the display's mode or full screen changes (the first 12 times). What tells a
+// display's own trouble (another mode or rate, HDR, a scaled or turned desktop, the window on another
+// display than the one looked at) apart from the program's
+static void log_display(const char *when) {
+    static int said = 0;
+    if (!g_win || said >= 12) return;
+    said++;
+    int n = 0;
+    SDL_free(SDL_GetDisplays(&n));
+    const SDL_DisplayID d = SDL_GetDisplayForWindow(g_win);
+    const char *name = SDL_GetDisplayName(d);
+    SDL_Rect b{};
+    SDL_GetDisplayBounds(d, &b);
+    auto mode = [](const SDL_DisplayMode *m) {
+        if (!m) return std::string("unknown");
+        char s[128];
+        snprintf(s, sizeof s, "%dx%d %.2f Hz %s%s", m->w, m->h, m->refresh_rate, SDL_GetPixelFormatName(m->format),
+                 m->pixel_density != 1.0f ? (" density " + std::to_string(m->pixel_density)).c_str() : "");
+        return std::string(s);
+    };
+    const SDL_DisplayOrientation o = SDL_GetCurrentDisplayOrientation(d);
+    const bool hdr = SDL_GetBooleanProperty(SDL_GetDisplayProperties(d), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
+    int x = 0, y = 0, w = 0, h = 0, pw = 0, ph = 0;
+    SDL_GetWindowPosition(g_win, &x, &y);
+    SDL_GetWindowSize(g_win, &w, &h);
+    SDL_GetWindowSizeInPixels(g_win, &pw, &ph);
+    const bool fs = SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN;
+    const SDL_DisplayMode *fsm = SDL_GetWindowFullscreenMode(g_win);
+    fprintf(stderr,
+            "window: %s at frame %llu: display %u of %d (\"%s\"%s) at %d,%d %dx%d, mode %s (desktop's %s), scale %.2f, "
+            "HDR %s%s; the window %s at %d,%d, %dx%d (%dx%d pixels)\n",
+            when, (unsigned long long)core().frame_count(), (unsigned)d, n, name ? name : "?",
+            d == SDL_GetPrimaryDisplay() ? ", the primary" : "", b.x, b.y, b.w, b.h, mode(SDL_GetCurrentDisplayMode(d)).c_str(),
+            mode(SDL_GetDesktopDisplayMode(d)).c_str(), SDL_GetDisplayContentScale(d), hdr ? "on" : "off",
+            o == SDL_ORIENTATION_PORTRAIT || o == SDL_ORIENTATION_PORTRAIT_FLIPPED ? ", turned (portrait)"
+            : o == SDL_ORIENTATION_LANDSCAPE_FLIPPED                                 ? ", turned upside down"
+                                                                                     : "",
+            !fs ? "in a window" : fsm ? "full screen in a mode of its own" : "full screen on the desktop's mode", x, y, w, h,
+            pw, ph);
+}
+
 #ifdef _WIN32
 // The window's pictures through a DXGI flip-model swap chain (swapchain.h), where the driver lets
 // OpenGL draw into it; else OpenGL's own swap, as before
@@ -1051,11 +1101,16 @@ static bool open_window(const char *title, int scale, const std::string &binding
             fprintf(stderr, "window: no second window (%s): one window\n", SDL_GetError());
             g_split = false;
         }
-        if (fullscreen) SDL_SetWindowFullscreen(g_win, true);
         g_glFlush = (void (*)())SDL_GL_GetProcAddress("glFlush");
 #ifdef _WIN32
+        // the swap chain made on the window before it goes full screen (its buffers then follow the
+        // window's size, show_frame's dxgi::resize): before any full-screen handling of the graphics
+        // driver's own has had the window (an AMD card's refused it, 0x80070005, made after it went
+        // full screen on one TV: whether that order was why isn't known)
         start_dxgi();
 #endif
+        if (fullscreen) SDL_SetWindowFullscreen(g_win, true);
+        log_display("opened");
         pacing::init(g_win, g_display_sync);
         return true;
     }
@@ -1067,6 +1122,7 @@ static bool open_window(const char *title, int scale, const std::string &binding
         g_split = false;
     }
     if (fullscreen) SDL_SetWindowFullscreen(g_win, true);
+    log_display("opened");
     pacing::init(g_win, g_display_sync);
     return true;
 }
@@ -1767,6 +1823,12 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
         prof::Scope ps(prof::PRESENT);
         int ww = 0, wh = 0;
         SDL_GetWindowSizeInPixels(g_win, &ww, &wh);
+        static int drawn_w = -1, drawn_h = -1, drawn_said = 0;   // the size drawn at, in the run log when it changes (8 times)
+        if ((ww != drawn_w || wh != drawn_h) && drawn_said < 8) {
+            drawn_said++, drawn_w = ww, drawn_h = wh;
+            fprintf(stderr, "video: pictures drawn at %dx%d from frame %llu%s\n", ww, wh, (unsigned long long)core().frame_count(),
+                    ww <= 0 || wh <= 0 ? ": the window has no size" : "");
+        }
 #ifdef _WIN32
         dxgi::resize(ww, wh);   // the swap chain's buffers at the window's size (fullscreen, a resize)
         picture::set_window_fbo(dxgi::fbo());
@@ -2688,6 +2750,17 @@ void window_close() {
     if (g_gamemode_end) g_gamemode_end(), g_gamemode_end = nullptr;   // (GameMode also notices a game that's gone)
     pacing::shutdown();
     close_audio();
+#ifdef _WIN32
+    // Windows: out of full screen and hidden first, while the OpenGL context is still there and
+    // current. SDL_DestroyWindow leaves full screen itself (SetWindowPos) and a graphics driver that
+    // watches the window from a hook of its own answers those messages: after the context was deleted,
+    // AMD's (atio6axx.dll) read through a record that was gone and the program crashed on its way out
+    for (SDL_Window *w : {g_win2, g_win})
+        if (w) {
+            if (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) SDL_SetWindowFullscreen(w, false);
+            SDL_HideWindow(w);
+        }
+#endif
     if (g_tex) SDL_DestroyTexture(g_tex);
     if (g_ren) SDL_DestroyRenderer(g_ren);
     if (g_tex2) SDL_DestroyTexture(g_tex2);

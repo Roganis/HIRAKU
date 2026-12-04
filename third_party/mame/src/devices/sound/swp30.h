@@ -406,6 +406,8 @@ private:
 	u32 m_sample_counter;
 	u32 m_wave_adr, m_wave_size, m_wave_val, m_revram_adr, m_revram_data;
 	u16 m_wave_access, m_revram_enable;
+	std::array<u16, 3> m_hk_sy5x{};   // HIRAKU: control registers 50-52, and the MEG's memory writes held
+	bool m_hk_upload_hold = false;    // while they say the firmware is rewriting the effects (hk_sy5x_w)
 
 	u64 m_keyon_mask;
 	u16 m_internal_adr;
@@ -503,6 +505,7 @@ private:
 	u16 revram_status_r();
 	template<int Sel> void revram_adr_w(u16 data);
 	template<int Sel> void revram_data_w(u16 data);
+	template<int Sel> void hk_sy5x_w(u16 data);   // HIRAKU
 	template<int Sel> u16 revram_data_r();
 
 	// MEG registers

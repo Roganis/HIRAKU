@@ -2020,6 +2020,9 @@ void swp30_device::map(address_map &map)
 	rctrl(map, 0x4b).w (FUNC(swp30_device::revram_adr_w<0>));
 	rctrl(map, 0x4c).rw(FUNC(swp30_device::revram_data_r<1>), FUNC(swp30_device::revram_data_w<1>));
 	rctrl(map, 0x4d).rw(FUNC(swp30_device::revram_data_r<0>), FUNC(swp30_device::revram_data_w<0>));
+	rctrl(map, 0x50).w (FUNC(swp30_device::hk_sy5x_w<0>));   // HIRAKU
+	rctrl(map, 0x51).w (FUNC(swp30_device::hk_sy5x_w<1>));
+	rctrl(map, 0x52).w (FUNC(swp30_device::hk_sy5x_w<2>));
 
 	// MEG registers
 	rchan(map, 0x21).rw(FUNC(swp30_device::meg_const_r<0>), FUNC(swp30_device::meg_const_w<0>));
@@ -2279,6 +2282,20 @@ void swp30_device::revram_enable_w(u16 data)
 void swp30_device::revram_clear_w(u16 data)
 {
 	logerror("revram clear = %04x\n", data);
+}
+
+// HIRAKU: control registers 50-52 (the "sy5x" ones MAME doesn't understand). The MU100's
+// firmware sets them to 40 40 7f before it rewrites the MEG's offsets, constants and program (a
+// GM/GS/XG reset, an effect type change) and back to 56 6c 5a when it is done. Meanwhile MAME runs
+// the half-written program, which can write full-scale values into the delay memory; the new
+// effect then plays them back as a string of clicks for a second or more (a delay's taps and
+// feedback). Taken here as the chip holding the MEG's memory writes in that state: the clicks go,
+// nothing else changes. HK_SWP30_UPLOAD_HOLD=0: MAME's way.
+template<int Sel> void swp30_device::hk_sy5x_w(u16 data)
+{
+	static const bool mame = [] { const char *e = getenv("HK_SWP30_UPLOAD_HOLD"); return e && e[0] == '0'; }();
+	m_hk_sy5x[Sel] = data;
+	m_hk_upload_hold = !mame && m_hk_sy5x[0] == 0x40 && m_hk_sy5x[1] == 0x40 && m_hk_sy5x[2] == 0x7f;
 }
 
 u16 swp30_device::revram_status_r()
@@ -3599,7 +3616,7 @@ void swp30_device::meg_state::step()
 	// go through the map
 	switch(BIT(opcode, 0x24, 2)) {
 	case 1:
-		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc))) {
+		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc)) && !m_swp->m_hk_upload_hold) {   // HIRAKU: hk_sy5x_w
 			u32 address = resolve_address(m_pc, m_offset[m_pc/3] + (BIT(opcode, 0x21) ? m_ram_index : 0) - m_sample_counter);
 			if(address != 0xffffffff)
 				m_swp->m_reverb_cache.write_word(address, revram_encode(m_ram_write));
@@ -3841,7 +3858,7 @@ template<int D3, int D2> inline __attribute__((always_inline)) void swp30_device
 	case 0:
 		break;
 	case 1:
-		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc))) {
+		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc)) && !m_swp->m_hk_upload_hold) {
 			u32 address = resolve_address(m_pc, m_offset[m_pc/3] + (d.use_index ? m_ram_index : 0) - m_sample_counter);
 			if(address != 0xffffffff)
 				m_swp->m_reverb_cache.write_word(address, revram_encode(m_ram_write));
@@ -4109,10 +4126,11 @@ void swp30_device::execute_run()
 		else {
 			const int n = std::min<int>(m_meg->m_icount, 0x180 - m_meg->m_pc);
 			// the program as the host's own code where it has been made (runtime/dev/xt446_meg.cpp),
-			// else as compiled with HIRAKU (a development build's), else interpreted
-			if(m_meg->run_jit(n))
+			// else as compiled with HIRAKU (a development build's), else interpreted (always while
+			// the memory writes are held: hk_sy5x_w)
+			if(!m_hk_upload_hold && m_meg->run_jit(n))
 				meg_state::s_steps[0] += n;
-			else if(m_meg->run_compiled(n))
+			else if(!m_hk_upload_hold && m_meg->run_compiled(n))
 				meg_state::s_steps[1] += n;
 			else {
 				m_meg->run_decoded(n);

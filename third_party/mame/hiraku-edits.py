@@ -219,7 +219,7 @@ template<int D3, int D2> inline __attribute__((always_inline)) void swp30_device
 	case 0:
 		break;
 	case 1:
-		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc))) {
+		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc)) && !m_swp->m_hk_upload_hold) {
 			u32 address = resolve_address(m_pc, m_offset[m_pc/3] + (d.use_index ? m_ram_index : 0) - m_sample_counter);
 			if(address != 0xffffffff)
 				m_swp->m_reverb_cache.write_word(address, revram_encode(m_ram_write));
@@ -523,10 +523,11 @@ def swp30_cpp(s):
 		else {
 			const int n = std::min<int>(m_meg->m_icount, 0x180 - m_meg->m_pc);
 			// the program as the host's own code where it has been made (runtime/dev/xt446_meg.cpp),
-			// else as compiled with HIRAKU (a development build's), else interpreted
-			if(m_meg->run_jit(n))
+			// else as compiled with HIRAKU (a development build's), else interpreted (always while
+			// the memory writes are held: hk_sy5x_w)
+			if(!m_hk_upload_hold && m_meg->run_jit(n))
 				meg_state::s_steps[0] += n;
-			else if(m_meg->run_compiled(n))
+			else if(!m_hk_upload_hold && m_meg->run_compiled(n))
 				meg_state::s_steps[1] += n;
 			else {
 				m_meg->run_decoded(n);
@@ -548,6 +549,36 @@ const swp30_device::meg_state::compiled_prog swp30_device::meg_state::s_programs
 const int swp30_device::meg_state::s_program_count = 0;
 #endif
 '''
+    s = edit(s, '''	case 1:
+		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc))) {
+			u32 address = resolve_address(m_pc, m_offset[m_pc/3] + (BIT(opcode, 0x21) ? m_ram_index : 0) - m_sample_counter);''',
+             '''	case 1:
+		if(!BIT(m_swp->m_revram_enable, map_bank(m_pc)) && !m_swp->m_hk_upload_hold) {   // HIRAKU: hk_sy5x_w
+			u32 address = resolve_address(m_pc, m_offset[m_pc/3] + (BIT(opcode, 0x21) ? m_ram_index : 0) - m_sample_counter);''',
+             'step memory write held')
+    s = edit(s, '''	rctrl(map, 0x4d).rw(FUNC(swp30_device::revram_data_r<0>), FUNC(swp30_device::revram_data_w<0>));
+''', '''	rctrl(map, 0x4d).rw(FUNC(swp30_device::revram_data_r<0>), FUNC(swp30_device::revram_data_w<0>));
+	rctrl(map, 0x50).w (FUNC(swp30_device::hk_sy5x_w<0>));   // HIRAKU
+	rctrl(map, 0x51).w (FUNC(swp30_device::hk_sy5x_w<1>));
+	rctrl(map, 0x52).w (FUNC(swp30_device::hk_sy5x_w<2>));
+''', 'sy5x map')
+    s = edit(s, '''u16 swp30_device::revram_status_r()
+{''', '''// HIRAKU: control registers 50-52 (the "sy5x" ones MAME doesn't understand). The MU100's
+// firmware sets them to 40 40 7f before it rewrites the MEG's offsets, constants and program (a
+// GM/GS/XG reset, an effect type change) and back to 56 6c 5a when it is done. Meanwhile MAME runs
+// the half-written program, which can write full-scale values into the delay memory; the new
+// effect then plays them back as a string of clicks for a second or more (a delay's taps and
+// feedback). Taken here as the chip holding the MEG's memory writes in that state: the clicks go,
+// nothing else changes. HK_SWP30_UPLOAD_HOLD=0: MAME's way.
+template<int Sel> void swp30_device::hk_sy5x_w(u16 data)
+{
+	static const bool mame = [] { const char *e = getenv("HK_SWP30_UPLOAD_HOLD"); return e && e[0] == '0'; }();
+	m_hk_sy5x[Sel] = data;
+	m_hk_upload_hold = !mame && m_hk_sy5x[0] == 0x40 && m_hk_sy5x[1] == 0x40 && m_hk_sy5x[2] == 0x7f;
+}
+
+u16 swp30_device::revram_status_r()
+{''', 'sy5x handler')
     s = edit(s, '''	m_meg->lfo_step();
 	m_meg->m_sample_counter ++;
 }''', '''	m_meg->lfo_step();
@@ -560,6 +591,15 @@ const int swp30_device::meg_state::s_program_count = 0;
 
 def swp30_h(s):
     s = edit(s, '#include "cpu/drcuml.h"\n', '// HIRAKU: no DRC (cpu/drcuml.h)\n#include <functional>\n', 'include')
+    s = edit(s, '''	u16 m_wave_access, m_revram_enable;
+''', '''	u16 m_wave_access, m_revram_enable;
+	std::array<u16, 3> m_hk_sy5x{};   // HIRAKU: control registers 50-52, and the MEG's memory writes held
+	bool m_hk_upload_hold = false;    // while they say the firmware is rewriting the effects (hk_sy5x_w)
+''', 'sy5x members')
+    s = edit(s, '''	template<int Sel> void revram_data_w(u16 data);
+''', '''	template<int Sel> void revram_data_w(u16 data);
+	template<int Sel> void hk_sy5x_w(u16 data);   // HIRAKU
+''', 'sy5x decl')
     s = edit(s, '''	void map(address_map &map) ATTR_COLD;
 
 protected:''', '''	void map(address_map &map) ATTR_COLD;

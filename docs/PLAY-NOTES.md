@@ -958,6 +958,7 @@ The disk each set needs is its `[hdd] chd`; clones may share their parent's disk
   reads them when it starts. On the command line: `--dip DSW1=0x00` (a whole bank as MAME's port
   reads it, active low; 0xff, every switch off, is MAME's default for every DJ Main game). The
   switches come from MAME's `-listxml` (`games/<set>/dips.txt`, written by `tools/mamedips.py`).
+- **pop'n music 3:** the launcher starts it with the fix `song-start-wait` on (Mods… turns it off; docs/MODS.md). Without it, some charts race to their end as the song starts, in MAME too.
 - **Run so far:** bm1stmix, bm2ndmix, bm3rdmix (and EA), 4th–7th MIX, complete MIX (AA), complete MIX 2, CORE REMIX, DCT, THE FINAL, pop'n 1–3. All reach attract mode. 1st–3rd MIX and pop'n 1 match MAME clock for clock; the later ones drift from MAME after about 75 s (PLAN M13).
 
 **Status:** HIRAKU runs both games in step with MAME, clock for clock (`oracle/scripts/*-boot.his`, 155 s):

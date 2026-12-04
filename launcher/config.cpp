@@ -132,27 +132,67 @@ QString cacheDir() {
     return (portable() ? portableRoot() + "/user/data" : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/hiraku") + "/cache";
 }
 
+QStringList defaultMods(const QString &game) {
+    // (the top of games/<game>/game.toml, before its first [table]: default_mods = ["a", "b"])
+    QStringList named;
+    QFile f(rootDir() + "/games/" + game + "/game.toml");
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return named;
+    static const QRegularExpression key(R"(^\s*default_mods\s*=\s*\[([^\]]*)\])"), name(R"re("([^"]*)")re");
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine());
+        if (line.trimmed().startsWith('[')) break;
+        if (auto m = key.match(line); m.hasMatch())
+            for (auto it = name.globalMatch(m.captured(1)); it.hasNext();) named << it.next().captured(1);
+    }
+    QStringList mods;
+    for (const QString &m : named)
+        if (!m.isEmpty() && QFileInfo(bundledModsDir(game) + "/" + m + "/mod.toml").isFile() && !QFileInfo(modsDir(game) + "/" + m).isDir()) mods << m;
+    return mods;
+}
+
 QStringList modsOn(const QString &game) {
     QStringList on;   // the ones still there
     for (const QString &m : settings().value("mods/" + game).toStringList())
         if (QFileInfo(modPath(game, m)).isDir()) on << m;
+    const QStringList off = settings().value("modsOff/" + game).toStringList();
+    for (const QString &m : defaultMods(game))
+        if (!on.contains(m) && !off.contains(m)) on << m;
     return on;
 }
 
 void setModsOn(const QString &game, const QStringList &mods) {
     if (mods.isEmpty()) settings().remove("mods/" + game);
     else settings().setValue("mods/" + game, mods);
+    // the default mods left out: turned off (until ticked again)
+    const QStringList defaults = defaultMods(game);
+    QStringList off;
+    for (const QString &m : settings().value("modsOff/" + game).toStringList())
+        if (!defaults.contains(m)) off << m;
+    for (const QString &m : defaults)
+        if (!mods.contains(m)) off << m;
+    if (off.isEmpty()) settings().remove("modsOff/" + game);
+    else settings().setValue("modsOff/" + game, off);
 }
 
 QString saveDir(const QString &game) {
     const QStringList on = modsOn(game);
     if (on.isEmpty()) return nvramDir(game);
     QString name = game;
-    // (a mod for every game changes nothing of the game's: it keeps the game's own saves)
+    // (a mod for every game changes nothing of the game's: it keeps the game's own saves. So does a
+    // fix the game comes with, its default mods: on or turned off, the same saves)
+    const QStringList defaults = defaultMods(game);
     for (QString m : on)
-        if (!modForAnyGame(game, m)) name += "+" + m.replace(QRegularExpression("[^A-Za-z0-9_.-]"), "_");
+        if (!modForAnyGame(game, m) && !defaults.contains(m)) name += "+" + m.replace(QRegularExpression("[^A-Za-z0-9_.-]"), "_");
     if (name == game) return nvramDir(game);
     return QFileInfo(nvramDir(game)).path() + "/" + name;
+}
+
+QString nvramArgument(const QString &game) {
+    // (the default mods alone pass what the game had without them: nothing, or Settings' folder)
+    const QStringList defaults = defaultMods(game);
+    for (const QString &m : modsOn(game))
+        if (!defaults.contains(m)) return saveDir(game);
+    return nvramBase().isEmpty() ? QString() : nvramDir(game);
 }
 
 QString modSettingsFile(const QString &game, const QString &mod) {

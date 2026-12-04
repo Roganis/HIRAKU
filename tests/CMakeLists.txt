@@ -699,6 +699,13 @@ if(Qt6_FOUND)
     target_include_directories(test_controls_sets PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
     target_link_libraries(test_controls_sets PRIVATE Qt6::Core)
     add_test(NAME launcher_controls_sets COMMAND test_controls_sets ${CMAKE_CURRENT_BINARY_DIR}/controls_sets)
+    # a game's default mods (launcher/config.h): on until unticked, a player's folder of the name not,
+    # and the game's own saves and --nvram kept, in a portable install and in the system's folders
+    add_executable(test_default_mods launcher/test_default_mods.cpp ${CMAKE_SOURCE_DIR}/launcher/config.cpp)
+    target_include_directories(test_default_mods PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
+    target_link_libraries(test_default_mods PRIVATE Qt6::Core)
+    add_test(NAME launcher_default_mods COMMAND test_default_mods ${CMAKE_CURRENT_BINARY_DIR}/default_mods ${CMAKE_SOURCE_DIR} portable)
+    add_test(NAME launcher_default_mods_home COMMAND test_default_mods ${CMAKE_CURRENT_BINARY_DIR}/default_mods_home ${CMAKE_SOURCE_DIR} home)
     # the launcher's language (launcher/language.h): its catalogue through Qt's own hook, Qt's
     # standard buttons, plurals, English for a catalogue missing or broken; the binding dialog marked
     add_executable(test_language launcher/test_language.cpp ${CMAKE_SOURCE_DIR}/launcher/language.cpp

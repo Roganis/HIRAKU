@@ -1,7 +1,7 @@
 # Mods
 
 A mod changes a game without changing its data: HIRAKU lays it over the game as the game runs.
-Mods are off unless chosen, a game with mods keeps its saves apart from the clean game's, and the
+Mods are off unless chosen (but for a fix a game comes with, "Mods on by default" below), a game with mods keeps its saves apart from the clean game's, and the
 regression cases always run without them (PLAN.md section 20).
 
 What a mod can do is the same on every board, because it works on the parts HIRAKU emulates:
@@ -33,6 +33,20 @@ holds for memory patches too: of two `[[patch]]`es that expect the same bytes, t
 in (the log warns of the two); one with no `original` (written every frame) is left out where a
 mod before it patches, and so is one over another mod's patch tied to a `[[rate]]` (put in and
 taken out each picture, the two would undo each other), and the log says so.
+
+### Mods on by default (`default_mods` in game.toml)
+
+A fix a game comes with can be on unless the player turns it off: the game's own
+`games/<id>/game.toml` names it at its top (above the first `[table]`),
+`default_mods = ["song-start-wait"]`. Only mods of the game's own folder (`games/<id>/mods/<mod>/`
+with its `mod.toml`) count, and only while the player has no folder of that name: a folder of the
+player's is theirs, off until ticked, as any mod (a mod can't switch itself on). The launcher ticks
+a default mod in **Mods…** and passes it as any mod on (`--mod FOLDER`: the command line itself
+stays explicit, so a game started on its own, the regression cases and MAME's runs are without it);
+unticked, it stays off (`modsOff/<game>` in the launcher's settings) until ticked again. A default
+mod keeps the game's own saves, on or off, as a mod for every game does: it is not in the
+`<game>+<mod>` folder's name, and on its own it passes no `--nvram`.
+
 ### Mods for every game
 
 A mod that draws over any game and changes nothing of it (a chat box, a clock, a panel of the
@@ -2019,7 +2033,7 @@ lock; once a frame the sound task runs the ring's service, which takes ONE reque
 sounds). The game task runs after it in the frame, and its key handling queues the pressed buttons'
 keysounds: they wait for the next frame's service, and a chord's keysounds come one a frame.
 
-The mod (off by default, as every mod) has the key handling queue a keysound through a routine of
+The mod (off by default) has the key handling queue a keysound through a routine of
 its own, which does the play routine's work as the play routine does it (the same kernel calls, the
 caller's own task block, the game's own queueing) and, before giving the lock back, sends the new
 keysound at once with the game's own service when every request before it in the ring is one of the
@@ -2077,6 +2091,34 @@ machine (pop'n 3, a stage of 539 presses: 30 another voice, and once a playing v
 priority taken where the machine found a free one: 58 such takes against the machine's 57).
 After test mode (a sound played in the sound test, then its EXIT: the game starts again) the mod
 works as before. Not checked on a cabinet; nobody has listened.
+
+## pop'n music 3's song start (`games/popn3/mods/song-start-wait`)
+
+Some pop'n music 3 charts race to their end as the song starts (a failed stage), or the machine
+resets: 21 of the 64 chart entries, among them table entries 11 and 21 on the normal stage 2 list
+and 13, which was on stage 3's in one run (2026-12-03). MAME does the same, frame for frame, and HIRAKU keeps MAME's
+68EC020 timing. The game's song start is a race: the chart task's pre-roll (the notes stepped
+forward until the screen is full) must end before the main flow, released no sooner than 8 frames
+after it asked, sets the frame counter back to 0. On those charts the pre-roll ends sooner at the
+emulated CPU's speed, the chart's tick counter is then 2 to 4 ticks ahead of the frame counter, and
+the chart's catch-up loop runs until the tick counter wraps round. The real board presumably runs
+this code slower and wins the race; at 40 % of the emulated CPU's speed every entry plays. That is measured in
+emulation only, not on a board.
+
+The mod (four `[[patch]]`es, for the program GQ980 JA-A):
+- the start's call to the frame counter's setter goes to a routine in the program ROM's padding,
+  which sets the frames to the ticks when these are 2 or more ahead (the music the chart has already
+  started and its notes stay together), else to 0 as the program does;
+- the catch-up loop's `beq` becomes `ble`: it also stops while the ticks are ahead, and carries on
+  once the frames have caught up;
+- the padding after the routine is lowered so both ROM chips' sums are the program's own (the boot's
+  and test mode's ROM check pass).
+
+Songs whose pre-roll ends in time start as before. It is on by default (pop'n music 3's
+`default_mods`, above): untick it in **Mods…** to play the program as it is. It works beside
+`quick-keysounds` (a different part of the padding). Checked headless: all 64 entries play
+(DIP All Song Mode), and table entry 11 on stage 2 plays to its result screen. Not checked on a
+cabinet.
 
 ## pop'n music 9-14's long songs (`games/<id>/mods/long-songs`)
 

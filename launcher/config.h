@@ -37,9 +37,19 @@ constexpr const char *kAnyGame = "all";
 bool modForAnyGame(const QString &game, const QString &mod);
 // The launcher's files made for the games and kept (the mods' scripts' font): <data>/cache
 QString cacheDir();
+// A game's default mods (its game.toml's top-level default_mods: fixes, docs/MODS.md "Mods on by
+// default"): those of games/<game>/mods it names whose mod.toml is there, while the player has no
+// folder of that name (theirs is then an ordinary mod). On unless the player unticked them (the
+// settings' modsOff/<game>), and they keep the game's own saves (saveDir), as a mod for every game does
+QStringList defaultMods(const QString &game);
+// the mods on: the player's choice in its order, then the default mods neither in it nor turned off.
+// setModsOn keeps the choice, and each default mod left out of it as turned off (ticked: on again)
 QStringList modsOn(const QString &game);
 void setModsOn(const QString &game, const QStringList &mods);
 QString saveDir(const QString &game);
+// the game's --nvram (the launcher's arguments), "" for none: the mods' saves when a mod the player
+// chose is on (saveDir), else the game's own folder when Settings names a saves folder
+QString nvramArgument(const QString &game);
 // A mod's settings (its [[setting]]s' values, its actions' bindings), as the game keeps them:
 // <data>/mod-settings/<game>/<mod folder>.txt, <data> the runtime's own (hk::user_data_dir: the
 // portable package's user/data, else the system's), whatever Settings' save folder is

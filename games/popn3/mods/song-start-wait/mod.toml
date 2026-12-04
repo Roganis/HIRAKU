@@ -1,0 +1,64 @@
+name = "Song start wait"
+version = "0.1"
+game = "popn3"
+description = "Some charts start normally instead of racing to their end (a failed stage) or resetting the machine: 21 of the 64 chart entries, among them several on the stage 2 and 3 lists. With the emulated CPU's speed (MAME's 68EC020 timing, which HIRAKU keeps), the notes' pre-roll of those charts ends before the song's start is released, so the chart's tick counter is a few ticks ahead of the frame counter when the start sets that one back to 0, and the chart's catch-up loop then runs until the counter wraps round. The patch lets the frame counter start where the chart's ticks are when they are ahead (so the music the chart has already started and the notes stay together), and makes the loop wait instead of running away. Not how the machine's program was; songs whose pre-roll ends in time start exactly as before. For the program of pop'n music 3 (GQ980 JA-A)."
+api = 1
+
+# The chart task (pop'n music 3, GQ980 JA-A) counts two things in words: 0x4072d4, the frames (the
+# vblank handler adds 1), and 0x4072d6, the chart ticks it has processed. Once a frame its catch-up
+# loop (0x12648) processes a tick while the two differ:
+#     012648  move.w $4072d4.l,D0
+#     01264e  cmp.w  $4072d6.l,D0
+#     012654  beq    $12796          ; equal: caught up
+# At a song's start the task first runs a pre-roll (0x123cc: the notes stepped forward until the
+# screen is full; CPU work) and clears both counters; from then on it processes the chart's ticks,
+# the music's sounds among them (a chart may start its music on tick 0). The main flow, released by
+# the task's answer no sooner than 8 frames after it asked, then sets the frames back to 0
+# (0x7d3c: clr.l -(A7); jsr $108b8, the frame counter's setter). When the pre-roll took less time
+# than that (some charts, at the emulated CPU's speed), the task has already processed 2 to 4 ticks,
+# so the ticks are ahead of the frames and "equal" comes only after the word wraps round (65536
+# ticks, about 30 a frame: the chart races to its end, or the machine resets).
+#
+# 1. The start's call goes to a routine in the program ROM's padding instead: when the ticks are 2
+#    or more ahead (a tick counter of 2 to 0x7fff), the frames are set to the ticks, so the chart
+#    carries on from where it is and its notes stay with the music it has already started; otherwise
+#    (0 or 1, or 0x8000 while a pre-roll is still running) the frames are set to 0, as the program
+#    does. Its registers are kept (D0 saved).
+#       2f00            move.l D0,-(A7)
+#       3039 004072d6   move.w $4072d6.l,D0
+#       0c40 0002       cmpi.w #2,D0
+#       6c02            bge.s  (signed: 2..0x7fff)
+#       7000            moveq  #0,D0
+#       33c0 004072d4   move.w D0,$4072d4.l
+#       201f            move.l (A7)+,D0
+#       4e75            rts
+# 2. beq -> ble in the catch-up loop: it also stops while the ticks are ahead (frames - ticks <= 0,
+#    signed) and carries on once the frames have caught up. The frames are never behind the ticks
+#    otherwise, so a normal song runs as before; this also covers the game's other places that set
+#    the frames to 0 (0x1c8c8, 0x1e8a2, 0x1ef1e), which the routine doesn't take.
+#
+# The routine and the balance bytes lie in the padding at 0xff010-0xff219 (0xFF bytes after the
+# program; nothing reads or runs them but the ROM check, which sums each ROM chip's bytes, the even
+# addresses' chip and the odd ones', in 16 bits). The balance bytes after the routine keep both
+# sums, so the boot's and test mode's ROM check pass as before. Clear of the padding the
+# quick-keysounds mod uses (0xfe000-0xfe24b): the two can be on together.
+
+[[patch]]                      # the start's call: jsr $108b8.l -> jsr $ff010.l
+address = 0x7d3e
+original = "4eb9000108b8"
+replace = "4eb9000ff010"
+
+[[patch]]                      # the catch-up loop: beq.s -> ble.s
+address = 0x12654
+original = "67"
+replace = "6f"
+
+[[patch]]                      # the routine (0xFF before)
+address = 0xff010
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace = "2f003039004072d60c4000026c02700033c0004072d4201f4e75"
+
+[[patch]]                      # the ROM chips' sums kept: the padding's 0xFF bytes after the routine lowered
+address = 0xff02a
+original = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+replace = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003f9a"

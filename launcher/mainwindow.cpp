@@ -1627,8 +1627,7 @@ QStringList MainWindow::arguments(const Game &g) const {
     // mods (docs/MODS.md): each folder in order, and the saves of their own (cfg::saveDir)
     const QStringList mods = cfg::modsOn(g.id);
     for (const QString &m : mods) a << "--mod" << cfg::modPath(g.id, m);
-    if (!mods.isEmpty()) a << "--nvram" << cfg::saveDir(g.id);
-    else if (!cfg::nvramBase().isEmpty()) a << "--nvram" << cfg::nvramDir(g.id);
+    if (const QString nv = cfg::nvramArgument(g.id); !nv.isEmpty()) a << "--nvram" << nv;
     // beatmania III's floppy disk (Game menu): the game's own in its save folder, or a chosen image
     if (QString f = s.value("floppy/" + g.id).toString(); g.family == "bm3" && !f.isEmpty()) a << "--floppy" << f;
     // the System 573's memory card reader (Game menu): a PlayStation memory card in each slot

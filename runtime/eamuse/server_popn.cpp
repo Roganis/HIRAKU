@@ -11,6 +11,7 @@
 
 #include "shell/sys.h"
 #include <ctime>
+#include "eamuse/eemall.h"
 #include "eamuse/kbin.h"
 #include "eamuse/lobby.h"
 
@@ -305,6 +306,9 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
     }
     if (m == "eemall" && f == "get") {   // (0x19eda8) points, then <item num/> and <kisekae path pri/>
         const std::string card = attr(r.attrs, "card_id");
+        // the owner's songs_open (pop'n 12 and 13, which hold their ee'MALL songs on their disks):
+        // every one, with a station or without (server_eemall.cpp)
+        if ((game == "E12" || game == "E13") && eemall_songs_open(*store_)) return eemall_get_all(card);
         // a station among the player's games: the songs bought there for this game's family (pop'n
         // 12 asks for pop'n 11's, model="D11...", when it carries a card over), and the points
         if (eemall_station()) return eemall_get_bought(attr(r.attrs, "model").empty() ? game : attr(r.attrs, "model"), card);
@@ -452,8 +456,38 @@ std::string Server::answer_playerdata(const std::string &game, const Request &r)
         if (L.password == NONE) return;
         for (size_t i = 0; i < 4; i++) rec[L.password + i] = i < pw.size() && std::isdigit((unsigned char)pw[i]) ? (char)(pw[i] - '0') : 0;
     };
+    // The music select's BEST folder: the 20 most played songs, 16-bit song numbers right after
+    // the song words, 0xffff past the last (pop'n 12 0x4ec, 0x13e5d0; 13 0xa4c, 0x17a0b48;
+    // 14 0xb14, 0x1792298). The game reads the list and never writes it, and set sends no
+    // plays: the server counts them (pplays-GAME-PLAYER, a <music> of a set counts one, as pop'n
+    // 15-18's). A record of zeros showed song 0 alone. HK_POPN_BEST=0: the record sent as before,
+    // the list's bytes as the stored record has them (the plays are still counted)
+    static const bool best_on = [] { const char *e = std::getenv("HK_POPN_BEST"); return !(e && *e == '0'); }();
+    const size_t BEST = p14 ? 0xb14 : p13 ? 0xa4c : 0x4ec, SONGS = (BEST - L.songs) / L.song_bytes;
+    // the player's plays; a player from before they were counted: one for each chart with a
+    // score, in the order the scores were first kept
+    auto plays_of = [&] {
+        std::vector<Record> plays = from_lines(store_->get(tables::pplays, who));
+        if (!plays.empty()) return plays;
+        for (const Record &e : from_lines(store_->get(tables::pscore, who))) {
+            const long n = num(e, "num");
+            if (n < 0 || n >= (long)SONGS) continue;
+            bool found = false;
+            for (Record &p : plays)
+                if (num(p, "num") == n) { p["count"] = std::to_string(num(p, "count") + 1); found = true; }
+            if (!found) plays.push_back({{"num", std::to_string(n)}, {"count", "1"}});
+        }
+        return plays;
+    };
+    auto put_best = [&] {   // the most played first; a tie in the order first played
+        if (!best_on || rec.size() != RECORD) return;
+        std::vector<Record> plays = plays_of();
+        std::stable_sort(plays.begin(), plays.end(), [&](const Record &x, const Record &y) { return num(x, "count") > num(y, "count"); });
+        for (size_t i = 0; i < 20; i++) put16(BEST + 2 * i, i < plays.size() ? num(plays[i], "num") : 0xffff);
+    };
     // pop'n 13 and 14: f_compress (0x17f83c0), the record compressed (lzss)
     auto with_record = [&] {
+        put_best();
         return p13 || p14 ? open + " f_compress=\"1\"><b>" + base64(lzss(rec)) + "</b></" + game + ">"
                    : open + "><b>" + base64(rec) + "</b></" + game + ">";
     };
@@ -541,7 +575,9 @@ std::string Server::answer_playerdata(const std::string &game, const Request &r)
                 at = comma + 1;
             }
         }
-        // the songs played: their clear word into the record, the score kept if better
+        // the songs played: their clear word into the record, the score kept if better, a play
+        // counted (a player's first count starts from the songs scored before: plays_of)
+        std::vector<Record> plays = plays_of();
         std::vector<Record> scores = from_lines(store_->get(tables::pscore, who));
         for (size_t at = r.inner.find("<music"); at != std::string::npos; at = r.inner.find("<music", at + 1)) {
             std::map<std::string, std::string> m;
@@ -562,8 +598,16 @@ std::string Server::answer_playerdata(const std::string &game, const Request &r)
                     if (num(m, "score") > num(e, "score")) e["score"] = attr(m, "score");
                 }
             if (!found) scores.push_back({{"num", attr(m, "num")}, {"sheet", sheet}, {"score", attr(m, "score")}});
+            if (n >= (long)SONGS) continue;
+            found = false;
+            for (Record &e : plays)
+                if (num(e, "num") == n) { e["count"] = std::to_string(num(e, "count") + 1); found = true; }
+            if (!found) plays.push_back({{"num", std::to_string(n)}, {"count", "1"}});
         }
         std::string t;
+        for (const Record &e : plays) t += to_line(e);
+        if (!plays.empty()) store_->put(tables::pplays, who, t);
+        t.clear();
         for (const Record &e : scores) t += to_line(e);
         if (!scores.empty()) store_->put(tables::pscore, who, t);
         // NET TAISEN: the credit's <netvs .../> goes back into the record, each attribute where the
@@ -691,7 +735,7 @@ std::string Server::answer_playerdata(const std::string &game, const Request &r)
         for (size_t n = 0; 0x28 + 4 * n + 4 <= old.size() && L.songs + 4 * n + 4 <= L.songs_end; n++)
             for (size_t b = 0; b < 4; b++) rec[L.songs + 4 * n + b] = old[0x28 + 4 * n + b];
         store_->put(tables::pdata, who, rec);
-        return open + " f_compress=\"1\"><b>" + base64(lzss(rec)) + "</b></" + game + ">";
+        return with_record();   // (pop'n 14's own plays, none yet: an empty BEST folder)
     }
     // tmp, renew: not yet
     return open + "/>";

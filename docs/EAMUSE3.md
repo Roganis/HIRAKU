@@ -634,12 +634,19 @@ The game-named calls as pop'n 11's, but **no `userdata`**: the player lives in `
   0x00 the name (Shift-JIS, 13 bytes), 0x1b the puzzle position, 0x1c-0x33 six puzzle pieces
   (32-bit), 0x34 the password (four digits, a byte each), 0x38 the option and 0x3a the character
   (16-bit), from 0x3c a 16-bit word per song (2-bit clear marks per chart in bits 0-7, flags
-  0x100-0x800; `0x1b3958`), from about 0x5f0 the network battle's (`0x19ef40`).
+  0x100-0x800; `0x1b3958`), 0x4ec the music select's BEST folder: the 20 most played songs, 16-bit
+  song numbers, 0xffff past the last (`0x13e5d0`, read after the song table is built; never
+  written by the game), from about 0x5f0 the network battle's (`0x19ef40`).
 - **`playerdata set`** sends a credit's changes (`0x1919e8`): `card_id name password card_num option
   chara_num mode_num matching room_num puzzle_now puzzle_piece`, then `<music num sheet data score/>`
   per song played (`data` is the song's word in the record), `<expert course_num score_0..3/>`,
   `<netvs .../>`. HIRAKU merges them into the record (`pdata-E12-CARD`) and keeps the best score per
-  chart (`pscore-E12-CARD`).
+  chart (`pscore-E12-CARD`) and the plays per song (`pplays-E12-CARD`, a `<music>` one play), from
+  which every record it answers gets its BEST list, the most played first (pop'n 13 and 14 the
+  same). No set sends plays, so a player kept before HIRAKU counted them starts from one play for
+  each chart with a score (a record of zeros showed song 0 alone in BEST). `HK_POPN_BEST=0` (the
+  server's environment, read once) sends the record as before, the list's bytes as stored; the
+  plays are still counted.
 - **`playerdata score`** (`card_id music_num sheet_num`, asked before a song): `<E12 status="0"
   score="N"/>` (`0x192a00`).
 - **`game active`** (`shop_name pref phase active card_use name`, at a credit's start and end):
@@ -695,7 +702,8 @@ pop'n 12's, keyed by a **ref id** from a new module, `cardmng`.
   `0x17e9dd8`), converted by the game (`conv`).
 - **The record** (0xd6c bytes, at `0x166daa8`): 0x00 the name (Shift-JIS), 0x1c the password (four
   digits, a byte each), 0x20 the option and 0x22 the character (16-bit), from 0x28 a 32-bit word per
-  song (the clear marks; `set`'s `data`, `0x1810e60`). The rest is not known yet.
+  song (the clear marks; `set`'s `data`, `0x1810e60`), 0xa4c the BEST folder's 20 most played
+  songs as pop'n 12's (`0x17a0b48`; `pplays-E13-REFID`). The rest is not known yet.
 - **`playerdata set`** (`ref_id name password card_num option chara_num mode_num music_num sheet_num
   category_num rare_ojama event_chara matching room_num`, then `<music num sheet data score/>` per
   song, `<netvs .../>`) and **`score`** (`ref_id music_num sheet_num s_challenge`) as pop'n 12's.
@@ -753,7 +761,8 @@ reader with its own 10-key; the PIN is checked by the server.
 - **The record:** compressed as pop'n 13's (`f_compress="1"`, the same LZSS, `0x17fd3d8`). `get`
   answers 0xdb8 bytes (at `0x16506b8`); `new` is read as 0xd6c, and a pop'n 13 player's record
   (0xd6c, `conv`) too. 0x00 the name, 0x1c the option and 0x1e the character (16-bit), from 0x24 a
-  32-bit word per song (`0x17fdfa0`); no password.
+  32-bit word per song (`0x17fdfa0`), 0xb14 the BEST folder's 20 most played songs as pop'n
+  12's (`0x1792298`, `pplays-F14-REFID`; a player carried over from pop'n 13 starts with none); no password.
 - **`F14 game get`** also reads `net_event`, `ir_ranking` and `shop_event_ranking` (`0x17e9308`).
   `net_event` 1 means the internet ranking runs (`0x17fdc78`): the attract mode then shows the course
   boards, and courses' results and high scores go online; 2 means NET TAISEN runs instead (below,

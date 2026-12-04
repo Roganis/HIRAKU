@@ -175,7 +175,9 @@ std::string popn_record(const Store &st, const Game &g, const Identity &id) {
     return st.get(tables::pdata, {m, key});
 }
 // pop'n 15-18: the songs played, a count a song (pplays-GAME-REF, server_pc.cpp: a <music> of a
-// set counts one). pop'n 9-14 keep no count of plays: their records and set calls carry none
+// set counts one). pop'n 9-14 keep no count of plays: their records and set calls carry none (the
+// server counts 12-14's for their BEST folders, server_popn.cpp, but only from after 0.16.1, seeded
+// from the songs scored before: not a player's whole plays)
 bool counts_plays(const std::string &m) { return m == "G15" || m == "H16" || m == "I17" || m == "J39"; }
 bool popn_profile(const Store &st, const Game &g, const Identity &id, Profile &p) {
     const std::string rec = popn_record(st, g, id);

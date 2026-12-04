@@ -1,0 +1,158 @@
+name = "Play options"
+version = "0.1"
+game = "popn28"
+description = "Play options for the last 32-bit PC pop'n, each a setting (all off by default): event mode, the menus' timer removed or frozen, full options and Guide SE / NET ojama off by default, the fast/slow count always on the result screen, the attract demo's songs played whole, a shorter start-up. Remade from popnhax's options of the same names (https://github.com/CrazyRedMachine/popnhax, GPL-3.0, by CrazyRedMachine and its contributors): its byte patterns, found in one build and written as patches. Made for one build of the game; another build refuses each patch (its bytes aren't there)."
+api = 1
+requires = ["settings", "choose"]
+
+# Each patch's address is popn22.dll's own, at its preferred base (0x10000000); `original` is what
+# the build this mod was made for has there. popnhax finds the same places by a byte pattern each;
+# the pattern (popnhax's) is in each comment, and every one matches once in that build.
+#
+# The settings (popnhax's option in brackets): event_mode [event_mode]; timer: as the game has it /
+# removed [remove_timer] / frozen at 10 seconds [freeze_timer]; force_full_opt [force_full_opt];
+# guidese_off [guidese_off]; netvs_off [netvs_off]; show_fast_slow [show_fast_slow]: the count is
+# in the result screen's details (the yellow button); attract_full [attract_full]; quick_boot
+# [quick_boot]. They apply from the game's next start.
+#
+# Not here: popnhax's options that need code of their own (a hook, which the PC games don't have
+# yet): show_details, hide_lift, attract_interactive, attract_ex, attract_lights, practice_mode,
+# and pfree (unlimited stages: its plain half alone leaves a credit that can't end).
+# attract_full and the smooth-notes mod change the same instruction (the demo's count).
+
+[[setting]]
+name = "event_mode"
+label = "Event mode"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "timer"
+label = "Menu timer"
+choices = ["As the game has it", "Removed", "Frozen at 10 seconds"]
+default = "As the game has it"
+
+[[setting]]
+name = "force_full_opt"
+label = "Full options by default"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "guidese_off"
+label = "Guide SE off by default"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "netvs_off"
+label = "NET ojama off by default"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "show_fast_slow"
+label = "Fast/slow count always on the result screen"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "attract_full"
+label = "Attract demo: songs played whole"
+min = 0
+max = 1
+default = 0
+
+[[setting]]
+name = "quick_boot"
+label = "Quick start-up (no song check)"
+min = 0
+max = 1
+default = 0
+
+# --- Stage and timer ---
+
+[[patch]]
+# popnhax event_mode (pattern 8B 00 C3 CC..CC C7): the getter whose value 1 is event mode
+# (mov eax,[eax]; ret -> xor eax,eax; inc eax; ret: always 1)
+address = 0x1010a060
+original = "8b00c3cc"
+replace = "31c040c3"
+when = "event_mode=1"
+
+[[patch]]
+# popnhax remove_timer (pattern 8B AC 24 68 01, its first 0F after): the menus' timer step's
+# jne skipped over the countdown made a jmp (0F 85 -> 90 E9): the timer never counts
+address = 0x100e156c
+original = "0f8565050000"
+replace = "90e965050000"
+when = "timer=1"
+
+[[patch]]
+# popnhax freeze_timer (pattern C7 45 38 09 00 00 00): mov dword [ebp+0x38],9 (the timer's next
+# step once it reaches 10 seconds) made nops: it stops at 10
+address = 0x100e16d2
+original = "c7453809000000"
+replace = "90909090909090"
+when = "timer=2"
+
+# --- Defaults of the player's options ---
+
+[[patch]]
+# popnhax force_full_opt (pattern 88 48 1A 88 48 1B 88 48 1C): the options' defaults:
+# mov [eax+0x1a..0x1c],cl -> mov dword [eax+0x1a],0x00010000 (full options' byte +0x1c = 1)
+address = 0x101151b9
+original = "88481a88481b88481c"
+replace = "c7401a000001009090"
+when = "force_full_opt=1"
+
+[[patch]]
+# popnhax guidese_off (pattern C6 40 24 01 C6 40 25 03, byte 3): Guide SE's default,
+# mov byte [eax+0x24],1 -> 0
+address = 0x101151c5
+original = "c6402401c6402503"
+replace = "c6402400c6402503"
+when = "guidese_off=1"
+
+[[patch]]
+# popnhax netvs_off (pattern C6 40 FD 00 C6 00 01, byte 6): each NET ojama's default,
+# mov byte [eax],1 -> 0
+address = 0x10019752
+original = "c640fd00c60001"
+replace = "c640fd00c60000"
+when = "netvs_off=1"
+
+# --- Result screen ---
+
+[[patch]]
+# popnhax show_fast_slow (pattern 6A 00 0F BE CB, its first 0F 85 after): the result screen's
+# jne past the fast/slow count (taken when judge+ isn't on) made nops
+address = 0x1009fed4
+original = "0f85b4050000"
+replace = "909090909090"
+when = "show_fast_slow=1"
+
+# --- Attract ---
+
+[[patch]]
+# popnhax attract_full (pattern 66 83 05 <demo length> FF, the length's address from B8 D0 07 00 00
+# 66 A3): the demo's count (2000 pictures, counted down) taken down by 0: the song plays to its end
+address = 0x100ced8d
+original = "668305f8e69c10ff"
+replace = "668305f8e69c1000"
+when = "attract_full=1"
+
+# --- Start-up ---
+
+[[patch]]
+# popnhax quick_boot (pattern 8B F0 8B 16 8B 42 04 6A 00, 10 bytes before it): the call to the
+# songs' check before the self test made nops
+address = 0x101212b3
+original = "e8b86d0000"
+replace = "9090909090"
+when = "quick_boot=1"

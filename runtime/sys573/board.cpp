@@ -1148,9 +1148,44 @@ const u32 *render_between(double t, int &w, int &h) {
                     if (ml[i] != d.ahead[0][i] || mr[i] != d.ahead[1][i]) d.differed++;
                 d.ahead[0].erase(d.ahead[0].begin(), d.ahead[0].begin() + (ptrdiff_t)k);
                 d.ahead[1].erase(d.ahead[1].begin(), d.ahead[1].begin() + (ptrdiff_t)k);
-                for (size_t i = k; i < real; i++) d.peak = std::max({d.peak, std::fabs(ml[i]), std::fabs(mr[i])});
-                d.in[0].insert(d.in[0].end(), ml.begin() + (ptrdiff_t)k, ml.begin() + (ptrdiff_t)real);
-                d.in[1].insert(d.in[1].end(), mr.begin() + (ptrdiff_t)k, mr.begin() + (ptrdiff_t)real);
+                // its samples to 44.1 kHz from `in`, at `rate` (linear), leaving what the next ones need
+                auto to_queue = [&d](u32 rate) {
+                    const size_t avail = d.in[0].size();
+                    size_t used = avail;
+                    const std::vector<float> &il = d.in[0], &ir = d.in[1];
+                    if (rate == 44100 || !rate) {
+                        d.q[0].append(il.data(), il.data() + avail);
+                        d.q[1].append(ir.data(), ir.data() + avail);
+                    } else {
+                        const double step = rate / 44100.0;
+                        while (d.pos + 1 < (double)avail) {
+                            const size_t i = (size_t)d.pos;
+                            const float f = (float)(d.pos - (double)i);
+                            d.q[0].push_back(il[i] + (il[i + 1] - il[i]) * f);
+                            d.q[1].push_back(ir[i] + (ir[i + 1] - ir[i]) * f);
+                            d.pos += step;
+                        }
+                        used = std::min(avail, (size_t)d.pos);
+                        d.pos -= (double)used;
+                    }
+                    d.in[0].erase(d.in[0].begin(), d.in[0].begin() + (ptrdiff_t)used);
+                    d.in[1].erase(d.in[1].begin(), d.in[1].begin() + (ptrdiff_t)used);
+                };
+                auto take = [&](size_t from, size_t to) {
+                    for (size_t i = from; i < to; i++) d.peak = std::max({d.peak, std::fabs(ml[i]), std::fabs(mr[i])});
+                    d.in[0].insert(d.in[0].end(), ml.begin() + (ptrdiff_t)from, ml.begin() + (ptrdiff_t)to);
+                    d.in[1].insert(d.in[1].end(), mr.begin() + (ptrdiff_t)from, mr.begin() + (ptrdiff_t)to);
+                };
+                // those made before the stream's rate changed (an MP3 at another rate), each at its own
+                size_t at = 0;
+                for (const auto &[count, rate] : d.stream->m_out_rates) {
+                    const size_t end = std::min(real, at + count);
+                    take(std::max(at, k), std::max(end, k));
+                    to_queue(rate);
+                    at = end;
+                }
+                d.stream->m_out_rates.clear();
+                take(std::max(at, k), real);
                 ml.erase(ml.begin(), ml.begin() + (ptrdiff_t)real);
                 mr.erase(mr.begin(), mr.begin() + (ptrdiff_t)real);
                 // ... and the samples from its next update up to now, worked out ahead of it
@@ -1167,28 +1202,8 @@ const u32 *render_between(double t, int &w, int &h) {
                         if (got > from) d.predicted += got - from;
                     }
                 }
-                const size_t avail = d.in[0].size();
-                const u32 rate = d.stream->sample_rate();
-                d.rate = rate;
-                size_t used = avail;
-                const std::vector<float> &il = d.in[0], &ir = d.in[1];
-                if (rate == 44100 || !rate) {
-                    d.q[0].append(il.data(), il.data() + avail);
-                    d.q[1].append(ir.data(), ir.data() + avail);
-                } else {   // linear, from rate to 44.1 kHz
-                    const double step = rate / 44100.0;
-                    while (d.pos + 1 < (double)avail) {
-                        const size_t i = (size_t)d.pos;
-                        const float f = (float)(d.pos - (double)i);
-                        d.q[0].push_back(il[i] + (il[i + 1] - il[i]) * f);
-                        d.q[1].push_back(ir[i] + (ir[i + 1] - ir[i]) * f);
-                        d.pos += step;
-                    }
-                    used = std::min(avail, (size_t)d.pos);
-                    d.pos -= (double)used;
-                }
-                d.in[0].erase(d.in[0].begin(), d.in[0].begin() + (ptrdiff_t)used);
-                d.in[1].erase(d.in[1].begin(), d.in[1].begin() + (ptrdiff_t)used);
+                d.rate = d.stream->sample_rate();
+                to_queue(d.rate);
             }
             if (spu) {
                 // the CD stream to now, so the SPU's samples don't wait for its 50 Hz update (the
@@ -1242,7 +1257,10 @@ const u32 *render_between(double t, int &w, int &h) {
                 }
             }
         } else {
-            for (sound_stream *s : m.m_streams) for (auto &o : s->m_out) o.clear();
+            for (sound_stream *s : m.m_streams) {
+                for (auto &o : s->m_out) o.clear();
+                s->m_out_rates.clear();
+            }
         }
     }
 }

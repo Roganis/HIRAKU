@@ -1766,7 +1766,11 @@ public:
     sound_stream(device_t &dev, int inputs, int outputs, u32 rate, std::function<void(sound_stream &)> cb)
         : m_device(&dev), m_inputs(inputs), m_outputs(outputs), m_sample_rate(rate), m_cb(std::move(cb)), m_buf(outputs), m_out(outputs) {}
     u32 sample_rate() const { return m_sample_rate; }
-    void set_sample_rate(u32 rate) { m_sample_rate = rate; }
+    // MAME's: brought up to date at the old rate, then counted on at the new one from the same
+    // moment (MAME resamples its output buffer). Asked inside an update (an MP3 decoder meeting a
+    // frame at another rate as it decodes: MAME's fatalerror), from that update's end, as MAME
+    // did before its 2025 sound system
+    void set_sample_rate(u32 rate);
     attotime sample_period() const { return attotime::from_hz(m_sample_rate); }
     int input_count() const { return m_inputs; }
     int output_count() const { return m_outputs; }
@@ -1798,6 +1802,12 @@ public:
     bool m_in_update = false;
     std::vector<std::vector<float>> m_buf;   // this update's samples
     std::vector<std::vector<float>> m_out;   // HIRAKU: everything produced so far, until the host takes it
+    // HIRAKU: m_out's samples at earlier rates, in order: (how many, their rate); those after
+    // them are at sample_rate(). The host takes them out with m_out
+    std::vector<std::pair<size_t, u32>> m_out_rates;
+    u32 m_pending_rate = 0;   // set_sample_rate() inside an update: applied at its end
+private:
+    void rate_from_now(u32 rate);
 };
 enum sound_stream_flags : u32 { STREAM_DEFAULT_FLAGS = 0, STREAM_SYNCHRONOUS = 1 };
 class device_sound_interface {

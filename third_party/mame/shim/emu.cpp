@@ -1034,6 +1034,38 @@ void sound_stream::update() {
     m_write_sample += (u64)n;
     m_in_update = false;
     m_samples_to_update = 0;
+    if (m_pending_rate) {
+        const u32 rate = m_pending_rate;
+        m_pending_rate = 0;
+        if (rate != m_sample_rate) rate_from_now(rate);
+    }
+}
+
+void sound_stream::set_sample_rate(u32 rate) {
+    if (m_in_update) {
+        m_pending_rate = rate;
+        return;
+    }
+    if (rate == m_sample_rate) return;
+    running_machine &m = m_device->machine();
+    if (!m.m_exact || !m_sample_rate || !rate || m.time().is_zero()) {   // before the start
+        m_sample_rate = rate;
+        return;
+    }
+    update();
+    rate_from_now(rate);
+}
+
+// Without this, the samples written so far, counted at the old rate, were taken as the new rate's:
+// from a higher rate to a lower one the stream stopped until the time caught up with that count
+// (the whole mix waits for it: the sound stopped), from a lower one it made up the difference in
+// one update
+void sound_stream::rate_from_now(u32 rate) {
+    size_t before = 0;
+    for (const auto &r : m_out_rates) before += r.first;
+    if (!m_out.empty() && m_out[0].size() > before) m_out_rates.push_back({m_out[0].size() - before, m_sample_rate});
+    m_sample_rate = rate;
+    m_write_sample = index_at(m_device->machine().time());   // up to and including now: written
 }
 
 // ---- memory shares -------------------------------------------------------------------------------

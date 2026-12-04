@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,27 @@
 namespace {
 
 using X = hk_psx;
+
+// MAME's psxcpu (and so the shim's) never sets some of the CPU's state: registers 1 to 31, HI
+// and LO, the GTE's registers, COP0's EPC and BadVaddr hold whatever the heap held, and the
+// random programs read them (any_reg() may name a register the set-up never writes). The two
+// machines must start from the same state, so their memory comes zeroed (g_zero_new, while they
+// are built); and the heap is first left dirty, each piece differently, so that a machine built
+// from unzeroed memory differs on every system (fresh pages are zero on Linux, while what Wine's
+// or Windows's heap hands out depends on the program's environment).
+bool g_zero_new = false;
+void dirty_heap() {
+    std::vector<void *> v;
+    for (int i = 0; i < 600; i++) {
+        const size_t n = (size_t)16 << (i % 15);   // 16 bytes to 256 KiB
+        void *p = malloc(n);
+        if (!p) break;
+        memset(p, 0x5a ^ (i * 37), n);
+        v.push_back(p);
+    }
+    for (size_t i = 0; i < v.size(); i += 2) free(v[i]);
+    for (size_t i = 1; i < v.size(); i += 2) free(v[i]);
+}
 
 class bare_ps1 : public device_t {
 public:
@@ -234,6 +256,23 @@ std::string differ(Machine &a, Machine &b, bool memory) {
 
 }  // namespace
 
+// (an address-sanitizer build keeps its own allocator, which fills new memory the same way each time)
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define HK_TEST_ASAN 1
+#endif
+#endif
+#if !defined(HK_TEST_ASAN) && !defined(__SANITIZE_ADDRESS__)
+void *operator new(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) throw std::bad_alloc();
+    if (g_zero_new) memset(p, 0, n);
+    return p;
+}
+void operator delete(void *p) noexcept { free(p); }
+void operator delete(void *p, size_t) noexcept { free(p); }
+#endif
+
 int main(int argc, char **argv) {
     const int programs = argc > 1 ? atoi(argv[1]) : 48;
     const unsigned first = argc > 2 ? (unsigned)strtoul(argv[2], nullptr, 0) : 1;
@@ -248,9 +287,12 @@ int main(int argc, char **argv) {
 #else
     setenv("HK_573_MIPS_STATS", "1", 1);
 #endif
+    dirty_heap();
+    g_zero_new = true;
     auto made = std::make_unique<Machine>(), interpreted = std::make_unique<Machine>();
     made->build();
     interpreted->build();
+    g_zero_new = false;
     hk::k573::mips::init(made->cpu());
     uint64_t step = 0;
     for (int p = 0; p < programs; p++) {

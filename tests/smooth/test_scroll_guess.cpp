@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -52,7 +53,10 @@ Result run(const std::vector<int> &pattern, double fph, bool smooth) {
 
 }  // namespace
 
-int main() {
+// `old`: the switches set as before (HK_SCROLL_FINITE, _STILL, _MOVED, _CAP = 0): the last two cases
+// must then show the faults they were written for (so the test sees them)
+int main(int argc, char **argv) {
+    const bool old = argc > 1 && std::string(argv[1]) == "old";
     int fail = 0;
     const std::vector<std::vector<int>> patterns = {{2, 3, 3}, {1}, {3, 4}, {4, 5, 5, 4, 5}};
     for (const auto &p : patterns)
@@ -254,6 +258,49 @@ int main() {
         printf("a list snapping 29 pixels after going 1 a frame: %.2f pixels off on that frame's pictures, %.2f half a "
                "frame on 9 frames after\n", worst_jump, after);
         if (worst_jump > 0.01 || std::fabs(after + 0.5) > 0.3) fail++;
+    }
+    // Following the line, notes falling 8 a frame, then half of them held still (beatmania III THE FINAL
+    // at 2.5x: a missed note held on the judgement line while the other falls on): the median of the
+    // line's objects' moves was halfway, near neither, and the line's move came out 0/0; every place after
+    // it was NaN, and while two or more objects moved the vote never started it again: no in-between
+    // picture for up to 524 frames. The falling notes go on along the line, and nothing is NaN
+    {
+        hk::ScrollGuess g;
+        g.follow = true;
+        bool nan = false;
+        double worst = 0;
+        for (int f = 1; f < 40; f++) {
+            const int a = f >= 20 && f < 26 ? 0 : 8;   // objects 0 and 1 held still for 6 frames
+            g.frame((uint64_t)f, {{0, a}, {0, a}, {0, 8}, {0, 8}}, {0, 1, 2, 3});
+            for (const double t : {0.0, 0.5}) {
+                double ox, oy;
+                g.offset_exact(0, 8, t, ox, oy, 2);
+                if (!std::isfinite(ox) || !std::isfinite(oy)) nan = true;
+                else if (f >= 10) worst = std::max(worst, std::fabs(oy - 8 * t));
+            }
+        }
+        printf("four notes on the line, two held still: %s, the falling one %.2f pixels off its line at most\n",
+               nan ? "NaN" : "no NaN", worst);
+        if (old ? !nan : nan || worst > 1.0) fail++;
+    }
+    // Following the line, notes going 6 or 7 a frame (6.4) and once 10 then 3 (beatmania III THE FINAL
+    // at 2.0x, the game's own step coming long then short): the 3 was taken for a missed update, the line
+    // went on 6.4, and the notes were drawn up to 8.5 pixels ahead of where the game had them on the
+    // frame's own picture. Now never more than a pixel off it there
+    {
+        hk::ScrollGuess g;
+        g.follow = true;
+        const int steps[] = {6, 7, 6, 6, 7, 6, 7, 6, 6, 7, 6, 7, 6, 6, 7, 6, 7, 6, 6, 7, 6, 6, 10, 3, 7, 6, 6, 7, 6, 7, 6, 6, 7, 6, 7};
+        double worst = 0;
+        for (int f = 1; f < (int)(sizeof steps / sizeof *steps); f++) {
+            const int s = steps[f];
+            g.frame((uint64_t)f, {{0, s}, {0, s}, {0, s}}, {0, 1, 2});
+            double ox, oy;
+            g.offset_exact(0, s, 0.0, ox, oy, 0);
+            if (f >= 10) worst = std::max(worst, std::isfinite(oy) ? std::fabs(oy) : 1e9);
+        }
+        printf("notes 6.4 a frame, once 10 then 3: on the frame's own picture %.2f pixels from the game's place at most\n", worst);
+        if (old ? worst <= 1.0 : worst > 1.0) fail++;
     }
     if (fail) {
         fprintf(stderr, "%d failed\n", fail);

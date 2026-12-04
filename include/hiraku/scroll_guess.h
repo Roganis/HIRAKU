@@ -233,6 +233,29 @@ public:
         std::vector<double> lags(moves.size(), 0.0), offs(moves.size(), 0.0);
         // (HK_SCROLL_HOLD=0: the vote alone, as before)
         static const bool hold = !std::getenv("HK_SCROLL_HOLD") || std::string(std::getenv("HK_SCROLL_HOLD")) != "0";
+        // A line whose place, speed or objects' lags aren't numbers starts again (from the vote below).
+        // beatmania III THE FINAL at 2.5x: the line's move came out 0/0 once (below), and from then on
+        // every place on it was NaN, nothing was moved and no in-between picture was made, for up to 524
+        // frames, until a frame with fewer than two moving objects let the vote start it again; a NaN
+        // never compares greater than anything, so "a new speed: the line starts again" never did it.
+        // (HK_SCROLL_FINITE=0: as before, here and at the line's move)
+        static const bool finite = !std::getenv("HK_SCROLL_FINITE") || std::string(std::getenv("HK_SCROLL_FINITE")) != "0";
+        if (finite && !m_pos.empty()) {
+            bool bad = false;
+            for (const Pos &p : m_pos) bad |= !std::isfinite(p.x) || !std::isfinite(p.y);
+            for (const double l : m_lag) bad |= !std::isfinite(l);
+            for (const double o : m_off) bad |= !std::isfinite(o);
+            if (!bad && m_pos.size() >= 2) {
+                double vx, vy;
+                line_speed(vx, vy);
+                bad = !std::isfinite(vx) || !std::isfinite(vy);
+            }
+            if (bad) {
+                if (std::getenv("HK_SCROLL_DEBUG")) std::fprintf(stderr, "scroll %llu: the line isn't a number, it starts again\n", (unsigned long long)frame);
+                m_pos.clear();
+                m_member.assign(m_member.size(), 0), m_lag.assign(m_lag.size(), 0.0), m_off.assign(m_off.size(), 0.0);
+            }
+        }
         if (follow && hold && m_pos.size() >= 3 && linked && (double)frame - m_pos.back().f <= 3) {
             double vx, vy;
             line_speed(vx, vy);
@@ -257,7 +280,8 @@ public:
             if (!mv.empty()) {
                 std::sort(mv.begin(), mv.end());
                 double a = mv[mv.size() / 2];
-                if (mv.size() % 2 == 0) a = (a + mv[mv.size() / 2 - 1]) / 2;
+                const double mid_hi = a, mid_lo = mv.size() % 2 == 0 ? mv[mv.size() / 2 - 1] : a;
+                if (mv.size() % 2 == 0) a = (a + mid_lo) / 2;
                 // a jump, not the line going on: it starts again, and the jump isn't carried on (it
                 // may well not happen again). beatmania III's song list wobbles a pixel a frame and
                 // then snaps 29 at once: the line taken through it put the rows 15 pixels off where
@@ -270,7 +294,17 @@ public:
                     m_member.assign(moves.size(), 0), m_lag.assign(moves.size(), 0.0), m_off.assign(moves.size(), 0.0);
                     return;
                 }
-                if (std::fabs(a) < std::fabs(v) * g / 2 || a * v <= 0) {   // most stood still: held
+                // Held: most of them stood still (a missed update). Not when they moved less than the line
+                // would: the game's own step came short. beatmania III THE FINAL at 2.0x: its notes went 6,
+                // 6, 10, 3, 7 a frame once; the 3 was taken for a missed update, the line went on 6.4 while
+                // they went 3, and they were drawn 2.5, 5.4 then 8.5 pixels ahead of where the game had them,
+                // and jumped back. (HK_SCROLL_MOVED=0: held when their median moved less than half the
+                // line's move, as before)
+                static const bool moved_rule = !std::getenv("HK_SCROLL_MOVED") || std::string(std::getenv("HK_SCROLL_MOVED")) != "0";
+                size_t stood = 0;
+                for (const double m : mv) stood += std::fabs(m) < 0.5;
+                const bool held = moved_rule ? 2 * stood > mv.size() || a * v <= 0 : std::fabs(a) < std::fabs(v) * g / 2 || a * v <= 0;
+                if (held) {   // most stood still: held
                     m_held = true, a = 0;
                     m_cx = axis ? 0 : v, m_cy = axis ? v : 0;
                 } else {
@@ -285,7 +319,19 @@ public:
                     if (!n)
                         for (const double m : mv)
                             if (std::fabs(m - a) <= tol) sum += m, n++;
-                    a = sum / n;
+                    // None near either: an even count's median halfway between a member that stood still
+                    // and one that moved. beatmania III THE FINAL at 2.5x, two notes on the line: one held
+                    // still on the judgement line (a miss), the other falling 8 a frame; their 4 was neither
+                    // a held frame nor near either, and the line's move came out 0/0 (NaN, above). The line
+                    // goes by the one that moved (HK_SCROLL_STILL=0: as before), and if still none, by its own
+                    // move
+                    static const bool still_mid = !std::getenv("HK_SCROLL_STILL") || std::string(std::getenv("HK_SCROLL_STILL")) != "0";
+                    if (!n && still_mid && (std::fabs(mid_lo) < 0.5) != (std::fabs(mid_hi) < 0.5)) {
+                        const double moved = std::fabs(mid_lo) < 0.5 ? mid_hi : mid_lo, t2 = std::max(1.0, std::fabs(moved) / 4);
+                        for (const double m : mv)
+                            if (std::fabs(m - moved) <= t2) sum += m, n++;
+                    }
+                    a = n || !finite ? sum / n : v * g;
                     m_cx = axis ? 0 : a, m_cy = axis ? a : 0;
                     m_ax = m_cx, m_ay = m_cy;
                     m_pos.push_back({(double)frame, m_pos.back().x + m_cx, m_pos.back().y + m_cy});
@@ -366,7 +412,19 @@ public:
         axis = std::fabs(vy) >= std::fabs(vx) ? 1 : 0;
         // (its steady place on the line: where it is, plus how far it is behind the line now, less how
         // far it is behind it as a rule)
-        (axis ? oy : ox) += m_lag[(size_t)obj] - m_off[(size_t)obj];
+        double d = m_lag[(size_t)obj] - m_off[(size_t)obj];
+        // ... and on the frame's own picture (t = 0) within a pixel of where the game drew it, the rest
+        // of its frame the same. Off the line by more (the game's own step came short or long, or the
+        // line went wrong), it was drawn several pixels from there: beatmania III THE FINAL at 2.0x, 8.5
+        // pixels ahead, then back. (HK_SCROLL_CAP=0: as far as its lag says, as before)
+        static const bool cap = !std::getenv("HK_SCROLL_CAP") || std::string(std::getenv("HK_SCROLL_CAP")) != "0";
+        if (cap) {
+            double zx, zy;
+            line_offset(0.0, zx, zy);
+            const double at0 = (axis ? zy : zx) + d;
+            if (std::fabs(at0) > 1.0) d -= at0 - std::copysign(1.0, at0);
+        }
+        (axis ? oy : ox) += d;
         return true;
     }
 

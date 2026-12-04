@@ -256,13 +256,24 @@ std::string differ(Machine &a, Machine &b, bool memory) {
 
 }  // namespace
 
-// (an address-sanitizer build keeps its own allocator, which fills new memory the same way each time)
+// (a sanitizer build keeps its own allocator, which has its own operator new: the address
+// sanitizer's fills new memory the same way each time; under the thread and memory sanitizers the
+// heap is left as it comes, not dirtied, as before this test zeroed anything)
 #if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+#define HK_TEST_OWN_ALLOCATOR 1
+#endif
 #if __has_feature(address_sanitizer)
-#define HK_TEST_ASAN 1
+#define HK_TEST_FILLS_NEW 1
 #endif
 #endif
-#if !defined(HK_TEST_ASAN) && !defined(__SANITIZE_ADDRESS__)
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define HK_TEST_OWN_ALLOCATOR 1
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define HK_TEST_FILLS_NEW 1
+#endif
+#if !defined(HK_TEST_OWN_ALLOCATOR)
 void *operator new(size_t n) {
     void *p = malloc(n ? n : 1);
     if (!p) throw std::bad_alloc();
@@ -287,7 +298,9 @@ int main(int argc, char **argv) {
 #else
     setenv("HK_573_MIPS_STATS", "1", 1);
 #endif
+#if !defined(HK_TEST_OWN_ALLOCATOR) || defined(HK_TEST_FILLS_NEW)
     dirty_heap();
+#endif
     g_zero_new = true;
     auto made = std::make_unique<Machine>(), interpreted = std::make_unique<Machine>();
     made->build();

@@ -70,7 +70,7 @@ jobs:
           cmake -S . -B build/server -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON
           ninja -C build/server hiraku-server hiraku-eamuse key_client test_kbin test_crypt test_keyed test_lzss \
-            test_store test_access_lists test_merge test_lobby
+            test_store test_access_lists test_merge test_lobby test_relay_shop
       - name: Unit tests
         run: ctest --test-dir build/server -R "eamuse|kbin|keyed|crypt" --output-on-failure
       # hiraku-server[-VERSION]-linux-x86_64-experimental.tar.xz, the only file in dist/

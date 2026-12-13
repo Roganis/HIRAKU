@@ -463,10 +463,40 @@ public:
 
         if (!make_link()) return false;
 
+        // A game that names its whole drive (map_drive=1: the IIDX China games, D:/JDZ-001/contents
+        // in the program, its data only a folder in it): the drive itself, last, so the data, the
+        // program's copy and the backup drives above it still win (cabinet.c takes the first match).
+        // Where the drive is here comes from the data folder and the name the game gives it
+        // (D:\JDZ-001\contents\data under D:\JDZ-001: two folders up). Only when asked for, and
+        // only when that name really is under the drive: the other PC games are as they were, and a
+        // dump whose data is not in the drive's shape gets no guess.
+        std::string drive_root;
+        if (m["map_drive"] == "1") {
+            auto plain = [](std::string p) {
+                for (char &c : p) c = c == '/' ? '\\' : (char)std::tolower((unsigned char)c);
+                while (p.size() > 3 && p.back() == '\\') p.pop_back();
+                return p;
+            };
+            const std::string as = plain(data_as_), drv = plain(drive);
+            if (as.size() > drv.size() && as.compare(0, drv.size(), drv) == 0 && as[drv.size()] == '\\') {
+                int up = 1;
+                for (size_t i = drv.size() + 1; i < as.size(); i++) up += as[i] == '\\';
+                drive_root = data;
+                while (drive_root.size() > 1 && (drive_root.back() == '/' || drive_root.back() == '\\')) drive_root.pop_back();
+                for (int i = 0; i < up && !drive_root.empty(); i++) {
+                    const size_t p = drive_root.find_last_of("/\\");
+                    drive_root = p == std::string::npos || p == 0 ? "" : drive_root.substr(0, p);
+                }
+            }
+            if (drive_root.empty())
+                fprintf(stderr, "hiraku-pc: map_drive=1, but %s is not under %s: the drive itself is not mapped\n", data_as_.c_str(), drive.c_str());
+        }
+
         // What the DLLs are told (runtime/pc/cabinet.h)
         set_env("HK_PC_MAP", data_as_ + "=" + win_path(data) + ";" + drive + "\\prog=" + win_path(save_ + "/prog") + ";" +
                                  save_drive + "=" + win_path(run_e_) + "\\" +
-                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : ""));
+                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : "") +
+                                 (drive_root.empty() ? "" : ";" + drive + "=" + win_path(drive_root)));
         set_env("HK_PC_HZ", "0");   // the shell paces
         set_env("HK_PC_PRESS_TIME", press_time_ ? "1" : "");
         set_env("HK_PC_JUDGE_OFFSET", judge_offset_ ? std::to_string(judge_offset_) : "");
@@ -490,6 +520,7 @@ public:
             if (lower == "rteffect.dll" && c02_driver_) continue;   // HIRAKU's, below
             if ((lower == "ezusb.dll" && !c02_driver_) || lower == "libacio.dll")
                 from = bin_dir() + "/pc/" + (c02_ && lower == "ezusb.dll" ? "c02/" : "") + (c33_ && lower == "ezusb.dll" ? "c33/" : "") + lower;
+            if (lower == "libacio_old.dll" && c02_driver_) from = bin_dir() + "/pc/libacio.dll";   // IIDX 20 China imports it by that name
             if (lower == "ezusb_video.dll" && c33_) from = bin_dir() + "/pc/c33/" + lower;   // the C33 cabinet's video board
             if (!copy_in(from, to_dir + "/" + f)) return false;
         }

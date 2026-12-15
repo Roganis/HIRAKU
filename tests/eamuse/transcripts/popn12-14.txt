@@ -6,12 +6,12 @@ model E12:J:A:A:2004111700
 > <message method="get"/>
 < 200 <response><message status="0" phase="-1" text=""></message></response>
 > <E12 type="game" method="get"/>
-< 200 <response><E12 status="0" phase="-1" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message=""></E12></response>
+< 200 <response><E12 status="0" phase="-1" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message=""></E12></response>
 model E13:J:A:A:2005090500
 > <message method="get"/>
 < 200 <response><message status="0" phase="-1" text=""></message></response>
 > <E13 type="game" method="get"/>
-< 200 <response><E13 status="0" phase="-1" net_event="2" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message=""></E13></response>
+< 200 <response><E13 status="0" phase="-1" net_event="2" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message=""></E13></response>
 model F14:J:A:A:2006071000
 > <message method="get"/>
 < 200 <response><message status="0" phase="-1" text=""></message></response>
@@ -32,11 +32,11 @@ model E12:J:A:A:2004111700
 > <portfw method="get" privateip="192.168.1.20"/>
 < 200 <response><portfw status="0" globalip="192.168.1.20" port="5700"></portfw></response>
 > <E12 type="game" method="get"/>
-< 200 <response><E12 status="0" phase="-1" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message=""></E12></response>
+< 200 <response><E12 status="0" phase="-1" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message=""></E12></response>
 file phase-E12 2
 file message HELLO
 > <E12 type="game" method="get"/>
-< 200 <response><E12 status="0" phase="2" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message="HELLO"></E12></response>
+< 200 <response><E12 status="0" phase="2" play_enable="1" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message="HELLO"></E12></response>
 # a new card: no player, a new one, the same asked again (kept), its record
 > <E12 type="playerdata" method="get" card_id="2004010000000017"/>
 < 200 <response><E12 status="109"></E12></response>
@@ -84,10 +84,10 @@ model E13:J:A:A:2005090500
 >e <services method="get"/>
 < 200 info=1-484b0002-0002 <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.test:8080/"/><item name="package" url="http://cabinet.test:8080/"/><item name="userdata" url="http://cabinet.test:8080/"/><item name="userid" url="http://cabinet.test:8080/"/><item name="local" url="http://cabinet.test:8080/"/><item name="eemall" url="http://cabinet.test:8080/"/><item name="shopinf" url="http://cabinet.test:8080/"/><item name="message" url="http://cabinet.test:8080/"/><item name="cardmng" url="http://cabinet.test:8080/"/><item name="cardreis" url="http://cabinet.test:8080/"/><item name="facility" url="http://cabinet.test:8080/"/><item name="portfw" url="http://cabinet.test:8080/"/><item name="globby" url="globby://cabinet.test:5740/"/></services></response>
 > <E13 type="game" method="get"/>
-< 200 <response><E13 status="0" phase="-1" net_event="2" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message="HELLO"></E13></response>
+< 200 <response><E13 status="0" phase="-1" net_event="2" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message="HELLO"></E13></response>
 file net_event-E13 1
 > <E13 type="game" method="get"/>
-< 200 <response><E13 status="0" phase="-1" net_event="1" local_matching_enable="1" matching_sec="30" room_num="0,0,0,0,0,0,0,0,0,0" message="HELLO"></E13></response>
+< 200 <response><E13 status="0" phase="-1" net_event="1" local_matching_enable="1" matching_sec="30" room_num="0,1,2,3,4,5,6,7,8,9" message="HELLO"></E13></response>
 > <E13 type="game" method="active" shop_name="SHOP" phase="2"/>
 < 200 <response><E13 status="0"></E13></response>
 > <E13 type="game" method="active" shop_name="SHOP" phase="1"/>

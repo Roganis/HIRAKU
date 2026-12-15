@@ -383,6 +383,8 @@ if(Python3_Interpreter_FOUND AND NOT WIN32)
   add_test(NAME eamuse_players_kept COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_players_kept.py $<TARGET_FILE:hiraku-eamuse>)
   # ... pop'n 12-14's BEST folder: the plays counted, the 20 most played answered
   add_test(NAME eamuse_popn_best COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_popn_best.py $<TARGET_FILE:hiraku-eamuse>)
+  # ... NET TAISEN's lowest room (net_room): pop'n 12-13's room_num, 14-18's records as answered
+  add_test(NAME eamuse_net_room COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_net_room.py $<TARGET_FILE:hiraku-eamuse>)
   # ... several servers on one data folder, and the bounds on what a server keeps
   add_test(NAME eamuse_shared_folder COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_shared_folder.py $<TARGET_FILE:hiraku-eamuse>)
   add_test(NAME eamuse_iidx_records COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_iidxrecords.py $<TARGET_FILE:hiraku-eamuse>)

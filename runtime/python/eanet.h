@@ -63,7 +63,8 @@ public:
     // fill with theirs (LanCable::exchange)
     void set_cabinet(int index);
     // Online (netrelay.h): the address the relay gave this cabinet, which other cabinets send to;
-    // the lobby is the server's then, and every datagram for elsewhere goes on `cable`
+    // the lobby is the server's then, and every datagram for elsewhere goes on `cable`; it is the
+    // board's own address too (commands 8 and 0x1e), the one the games write into their datagrams
     void set_online(uint32_t address);
     std::function<void(std::vector<LanCable::Packet> &out, std::vector<LanCable::Packet> &in)> cable;
 

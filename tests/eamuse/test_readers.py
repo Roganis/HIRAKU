@@ -91,7 +91,8 @@ def main():
 
         code, out = tool('--settings', 'popn14')
         rows = [line.split('\t') for line in out.splitlines()]
-        check(code == 0 and [r[:5] for r in rows] == [['popn14', 'phase', '-1', '-1', '-1..9'], ['popn14', 'net_event', '2', '2', '0..3']],
+        check(code == 0 and [r[:5] for r in rows] == [['popn14', 'phase', '-1', '-1', '-1..9'], ['popn14', 'net_event', '2', '2', '0..3'],
+                                                   ['popn14', 'net_room', '0', '0', '0..9'], ['popn14', 'matching_sec', '30', '30', '10..99']],
               'settings: pop\'n 14\'s, defaults')
         check(all(len(r) == 7 and r[6] for r in rows), 'settings: each line ends with the setting\'s label (the launcher\'s station settings)')
         code, out = tool('--settings')

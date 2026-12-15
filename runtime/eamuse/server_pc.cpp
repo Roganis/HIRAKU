@@ -15,6 +15,75 @@
 namespace hk::ea {
 
 namespace {
+// NET TAISEN's rooms in pop'n 15-18 (docs/EAMUSE3.md, "The rooms and the songs' levels"). A
+// player's class (17, 18: room) is a room 0-9, the highest level of its song select (the game's
+// table: 17 20 24 28 31 34 37 40 42, then every level; 15 0x475b90, 16 0x455b80, 17 0x451080, 18
+// 0x4717d0, each taking the record's room). The record's NET TAISEN credits, counted by the server
+// (the game never sends them), decide ROOM SELECT: none, the next NET credit begins there and the
+// game starts the block with its defaults (15 0x4a5020, 16 0x43c180, 17 0x43c7f0, 18 0x45b560)
+struct NetPlaces { size_t credits, room, skill, start; };
+NetPlaces net_places(const std::string &game) {
+    if (game == "G15") return {0x948, 0x951, 0x952, 0x953};
+    if (game == "H16") return {0x6594, 0x65ad, 0x65ae, 0x65af};
+    if (game == "I17") return {0xa40, 0xa98, 0xa99, 0xa9a};
+    return {0x1400, 0x1458, 0x1459, 0x145a};   // J39
+}
+// A new NET TAISEN player's block, as the game itself starts it (room 0, the skill 15, no credits)
+void net_defaults(const std::string &game, std::string &rec) {
+    auto put16 = [&](size_t at, long v) { if (at + 2 <= rec.size()) { rec[at] = (char)(v & 255); rec[at + 1] = (char)(v >> 8 & 255); } };
+    auto put32 = [&](size_t at, long v) { put16(at, v & 0xffff); put16(at + 2, v >> 16 & 0xffff); };
+    auto fill = [&](size_t at, size_t n, char v) { if (at + n <= rec.size()) std::fill(rec.begin() + (long)at, rec.begin() + (long)(at + n), v); };
+    if (game == "G15") {   // 0x4a5020 (on the NET state, the record's block 0x238bc08 higher) and 0x4a5190
+        put16(0x94a, 0x2bc), fill(0x94c, 9, 0), rec[0x94d] = 0xa, rec[0x952] = 0xf;
+        fill(0x955, 0x14, 0);
+        for (size_t i = 0; i < 3; i++) rec[0x969 + 13 * i] = 0;
+        fill(0x9de, 9, 0), fill(0x9e7, 0x33, '\x32');
+        fill(0xa94, 0x42, 0), put16(0xad6, 0x20f), fill(0xad8, 0x34, 0);
+        rec[0xb25] = 1, rec[0xb26] = 0xf, rec[0xb27] = 0x1e, put32(0xb28, 1), put32(0xb2c, (long)0xc003801f), put32(0xb30, 0), put32(0xb34, 0);
+    } else if (game == "H16") {   // 0x43c180
+        fill(0x6594, 0x1f0, 0);
+        put16(0x6596, 0x30e), rec[0x6599] = 0xb, rec[0x659b] = 0x38, put32(0x65a0, 0x1000000), rec[0x65ae] = 0xf;
+        fill(0x6643, 51, '\x32');
+        rec[0x66ed] = 1, rec[0x66ee] = 0x10, rec[0x66ef] = 0x23, put16(0x6732, 1);
+        for (size_t i = 0; i < 5; i++) put16(0x6758 + 2 * i, 0xffff), put16(0x6772 + 2 * i, 0xffff), put16(0x6762 + 3 * i, 0xffff), rec[0x6764 + 3 * i] = (char)0xff;
+        rec[0x6771] = 1, put32(0x677c, 0x18), put32(0x6780, 0xf001f);
+    } else if (game == "I17") {   // 0x43c7f0
+        fill(0xa0c, 0xc00 - 0xa0c, 0);
+        put32(0xa0c, 0x7000f), put32(0xa10, 0x1c), put32(0xa14, 7), put32(0xa2c, 0x20000000), put16(0xa42, 0x34b);
+        rec[0xa95] = 2, rec[0xa96] = 0x1d, rec[0xa99] = 0xf;
+        fill(0xb47, 51, '\x32');
+        rec[0xbf1] = 1, rec[0xbf2] = 0x10, rec[0xbf3] = 0x22, rec[0xbf8] = 1, put32(0xbf9, 0x1010101);
+        for (size_t i = 0; i < 5; i++) put16(0xa80 + 2 * i, 0xffff), put16(0xa8a + 2 * i, 0xffff), put16(0xb2e + 3 * i, 0xffff), rec[0xb30 + 3 * i] = (char)0xff;
+    } else if (game == "J39" && rec.size() >= 0x15d8) {   // 0x45b560, with 0x45b4d0
+        put16(0x1402, 0x397), rec[0x1454] = 0, rec[0x1455] = 2, fill(0x1458, 4, 0), rec[0x1459] = 0xf;
+        fill(0x145c, 0x14, 0), fill(0x1470, 0x75, 0), fill(0x14e5, 9, 0), fill(0x1404, 0x3c, 0);
+        put32(0x13e8, 0x10000000), put32(0x13ec, 0), put32(0x13f0, 0), put32(0x13f4, 0), rec[0x1456] = 0x1c;
+        for (size_t i = 0; i < 5; i++) put16(0x1440 + 2 * i, 0xffff), put16(0x144a + 2 * i, 0xffff), put16(0x14ee + 3 * i, 0xffff), rec[0x14f0 + 3 * i] = (char)0xff, put16(0x14fd + 2 * i, 0xffff);
+        put16(0x15b4, 0), rec[0x15b6] = 0, rec[0x15bd] = 4, put32(0x13fc, 0), put32(0x15b9, 0x1010101);
+        put32(0x13c8, 0x7001f), put32(0x13cc, 0x1c), put32(0x13d0, (long)0x80000081), put32(0x13d4, 0), fill(0x13d8, 0x10, 0);
+        rec[0x15b1] = 1, rec[0x15b2] = 0x10, rec[0x15b3] = 0x22, rec[0x15b7] = 0, rec[0x15b8] = 7;
+        fill(0x1507, 0x33, '\x32'), put16(0x1400, 0), fill(0x15be, 0x1a, 0);
+    }
+}
+// The record as sent with the server's net_room (games.cpp) above 0: a player in a lower room is put
+// in that one (and where they started with it), and a player who has never begun NET TAISEN gets the
+// game's defaults in it with one NET credit counted, so the game skips ROOM SELECT. For the answer
+// only: what the game sends after a NET credit is kept, as always
+void net_room_floor(const std::string &game, std::string &rec, long lowest) {
+    const NetPlaces p = net_places(game);
+    if (lowest <= 0 || p.start >= rec.size()) return;
+    if (lowest > 9) lowest = 9;
+    const long credits = (uint8_t)rec[p.credits] | (uint8_t)rec[p.credits + 1] << 8;
+    if (credits == 0) {
+        if (rec[p.skill] == 0) net_defaults(game, rec);   // never begun (the game's own start has the skill 15)
+        rec[p.credits] = 1, rec[p.credits + 1] = 0;
+    }
+    if ((int8_t)rec[p.room] < lowest) {
+        rec[p.room] = (char)lowest;
+        if ((int8_t)rec[p.start] < lowest) rec[p.start] = (char)lowest;
+    }
+}
+
 // A setting of pop'n 15 or 16's game get as an attribute: its text, trailing white space cut (none
 // left: the declared default)
 std::string as_set(std::string v, const Setting &s) {   // v: its value (Server::setting_of)
@@ -88,7 +157,8 @@ std::string Server::answer_g15(const Game &g, const Call &, const Request &r, co
         // gauge faster x1.5; 0x42d200, 0x48e7f1). job_exp_rate, cpu_higher_release,
         // shop_event_ranking: read, never used.
         for (const Setting &s : g.settings)
-            if (strcmp(s.name, "phase") && strcmp(s.name, "ir_ranking") && strcmp(s.name, "net_event")) a += as_set(setting_of(g, s.name), s);
+            if (strcmp(s.name, "phase") && strcmp(s.name, "ir_ranking") && strcmp(s.name, "net_event") && strcmp(s.name, "net_room"))
+                a += as_set(setting_of(g, s.name), s);
         return open + a + " message=\"" + esc(message()) + "\"/>";
     }
     // the expert courses' board; its entries keep their four stages' scores for the records
@@ -123,7 +193,11 @@ std::string Server::answer_g15(const Game &g, const Call &, const Request &r, co
         for (size_t i = 0; i < 20; i++) put16(0x30 + 2 * i, 0xffff);
         rec[0x947] = 1;           // the ADVENTURE map's start
     };
-    auto answer = [&] { return open + " f_compress=\"1\"><b>" + base64(lzss(rec)) + "</b></G15>"; };
+    auto answer = [&] {   // (with NET TAISEN's lowest room, games.cpp net_room: in the answer only)
+        std::string sent = rec;
+        net_room_floor("G15", sent, number("net_room"));
+        return open + " f_compress=\"1\"><b>" + base64(lzss(sent)) + "</b></G15>";
+    };
     // (the game asks new, or conv, only after get's 109: a card that has its player keeps it)
     auto kept = [&] {
         if (rec.size() != RECORD) return false;
@@ -346,7 +420,7 @@ std::string Server::answer_j39(const Game &g, const Call &call, const Request &r
             std::string a;
             if (const std::string ph = setting_of(g, "phase"); !ph.empty()) a += " phase=\"" + std::to_string(std::strtol(ph.c_str(), nullptr, 10)) + "\"";
             for (const Setting &s : g.settings)
-                if (strcmp(s.name, "phase")) a += as_set(setting_of(g, s.name), s);
+                if (strcmp(s.name, "phase") && strcmp(s.name, "net_room")) a += as_set(setting_of(g, s.name), s);
             return "<game status=\"0\"" + a + " message=\"" + esc(message()) + "\"/>";
         }
         // 17 and 18: each of the game's settings (games.cpp), a number. Guesses but matching_sec
@@ -355,7 +429,8 @@ std::string Server::answer_j39(const Game &g, const Call &call, const Request &r
         // to 14 (0x4c73bd, 0x4521d1), taken as the last
         std::string a;
         for (const Setting &s : g.settings)
-            a += std::string(" ") + s.name + "=\"" + std::to_string(std::strtol(setting_of(g, s.name).c_str(), nullptr, 10)) + "\"";
+            if (strcmp(s.name, "net_room"))   // (the server's own: the players' rooms, below)
+                a += std::string(" ") + s.name + "=\"" + std::to_string(std::strtol(setting_of(g, s.name).c_str(), nullptr, 10)) + "\"";
         return "<game status=\"0\"" + a + "/>";
     }
     if (m == "game") return "<game status=\"0\"/>";   // active
@@ -440,8 +515,11 @@ std::string Server::answer_j39(const Game &g, const Call &call, const Request &r
         std::vector<Record> plays = from_lines(store_->get(tables::pplays, who));
         std::stable_sort(plays.begin(), plays.end(), [&](const Record &x, const Record &y) { return num(x, "count") > num(y, "count"); });
         for (size_t i = 0; i < 20; i++) put16(L.songs + 2 * i, i < plays.size() ? num(plays[i], "num") : 0xffff);
-        if (packed) return "<playerdata status=\"0\" f_compress=\"1\"><b __type=\"bin\">" + hex(lzss(rec)) + "</b></playerdata>";
-        return "<playerdata status=\"0\"><b __type=\"bin\">" + hex(rec) + "</b><hiscore __type=\"bin\">" + hex(hiscore) +
+        // NET TAISEN's lowest room (games.cpp net_room): in the answer only
+        std::string sent = rec;
+        net_room_floor(game, sent, std::strtol(setting_of(g, "net_room").c_str(), nullptr, 10));
+        if (packed) return "<playerdata status=\"0\" f_compress=\"1\"><b __type=\"bin\">" + hex(lzss(sent)) + "</b></playerdata>";
+        return "<playerdata status=\"0\"><b __type=\"bin\">" + hex(sent) + "</b><hiscore __type=\"bin\">" + hex(hiscore) +
                "</hiscore></playerdata>";
     };
     // (the game asks new, or conversion, only after get's 109: a card that has its player keeps it)
@@ -718,14 +796,7 @@ std::string Server::answer_j39(const Game &g, const Call &call, const Request &r
         read_attrs(r.inner, nv + 6, m, &sc);
         constexpr size_t NV = 0x6594;
         const long credits = (uint8_t)rec[NV] | (uint8_t)rec[NV + 1] << 8;
-        if (credits == 0) {
-            std::fill(rec.begin() + NV, rec.begin() + NV + 0x1f0, '\0');
-            put16(0x6596, 0x30e), rec[0x6599] = 0xb, rec[0x659b] = 0x38, put32(0x65a0, 0x1000000), rec[0x65ae] = 0xf;
-            std::fill(rec.begin() + 0x6643, rec.begin() + 0x6643 + 51, '\x32');
-            rec[0x66ed] = 1, rec[0x66ee] = 0x10, rec[0x66ef] = 0x23, put16(0x6732, 1);
-            for (size_t i = 0; i < 5; i++) put16(0x6758 + 2 * i, 0xffff), put16(0x6772 + 2 * i, 0xffff), put16(0x6762 + 3 * i, 0xffff), rec[0x6764 + 3 * i] = (char)0xff;
-            rec[0x6771] = 1, put32(0x677c, 0x18), put32(0x6780, 0xf001f);
-        }
+        if (credits == 0) net_defaults(game, rec);
         put16(NV, credits < 0xffff ? credits + 1 : credits);
         struct Field { const char *name; size_t at; int count, width; };   // width: bytes, or 13 for a name
         static const Field netvs16[] = {
@@ -765,17 +836,13 @@ std::string Server::answer_j39(const Game &g, const Call &call, const Request &r
         std::map<std::string, std::string> m;
         bool sc = false;
         read_attrs(r.inner, nv + 6, m, &sc);
-        if (p17) {
-            const long credits = (uint8_t)rec[0xa40] | (uint8_t)rec[0xa41] << 8;
-            if (credits == 0) {
-                std::fill(rec.begin() + 0xa0c, rec.begin() + 0xc00, '\0');
-                put32(0xa0c, 0x7000f), put32(0xa10, 0x1c), put32(0xa14, 7), put32(0xa2c, 0x20000000), put16(0xa42, 0x34b);
-                rec[0xa95] = 2, rec[0xa96] = 0x1d, rec[0xa99] = 0xf;
-                std::fill(rec.begin() + 0xb47, rec.begin() + 0xb47 + 51, '\x32');
-                rec[0xbf1] = 1, rec[0xbf2] = 0x10, rec[0xbf3] = 0x22, rec[0xbf8] = 1, put32(0xbf9, 0x1010101);
-                for (size_t i = 0; i < 5; i++) put16(0xa80 + 2 * i, 0xffff), put16(0xa8a + 2 * i, 0xffff), put16(0xb2e + 3 * i, 0xffff), rec[0xb30 + 3 * i] = (char)0xff;
-            }
-            put16(0xa40, credits < 0xffff ? credits + 1 : credits);
+        // 18 the same at 0x1400 (its ROOM SELECT while it is 0, 0x4e2c0d; defaults 0x45b560): a
+        // player from before it was counted (credits 0, the skill not 0) keeps the block as it is
+        {
+            const NetPlaces p = net_places(game);
+            const long credits = (uint8_t)rec[p.credits] | (uint8_t)rec[p.credits + 1] << 8;
+            if (credits == 0 && (p17 || rec[p.skill] == 0)) net_defaults(game, rec);
+            put16(p.credits, credits < 0xffff ? credits + 1 : credits);
         }
         // the rest as the battle's results fill set's block (17 0x476c95, 18 0x49f4d5) from the
         // NET state, which holds the record's block (17: the record's offset less 0x7fc, 18 less

@@ -151,6 +151,11 @@ void VirtualNet::deliver(Socket &s, uint32_t ch, uint32_t buf, uint32_t len) {
 void VirtualNet::set_online(uint32_t address) {
     online_ = address;
     lobby_here_ = false;
+    // The board's own address is the relay's for it too: pop'n 12-14's in-shop battle (店内対戦,
+    // LOCALVS) answers a cabinet's broadcast and calls it at the address written in its datagram
+    // (pop'n 13 0x17ef7e8, 0x17f3778), the board's own. With every cabinet at 192.168.50.2 those
+    // went nowhere (and each cabinet looked like the other)
+    for (int i = 0; i < 4; i++) address_[i] = (uint8_t)(address >> (24 - 8 * i));
 }
 
 void VirtualNet::set_cabinet(int index) {

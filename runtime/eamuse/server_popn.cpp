@@ -400,8 +400,22 @@ std::string Server::answer_game(const std::string &game, const Request &r) {
         if (game == "E13" || game == "F14") {
             flags += " net_event=\"" + std::to_string(std::strtol(setting_of(g, "net_event", game).c_str(), nullptr, 10)) + "\"";
         }
-        if (game == "E12" || game == "E13" || game == "F14") flags += " local_matching_enable=\"1\" matching_sec=\"30\"";
-        if (game == "E12" || game == "E13") flags += " room_num=\"0,0,0,0,0,0,0,0,0,0\"";
+        // matching_sec (games.cpp, 30 unless set): the NET TAISEN song select's countdown and the wait
+        // for opponents; a match runs on its first cabinet's
+        if (game == "E12" || game == "E13" || game == "F14")
+            flags += " local_matching_enable=\"1\" matching_sec=\"" +
+                     std::to_string(std::clamp(std::strtol(setting_of(g, "matching_sec", game).c_str(), nullptr, 10), 10L, 99L)) + "\"";
+        // room_num: each class's room (12 0x199310, 13 0x17ece50): the lobby's (1 << room) and the
+        // highest level its song select offers (12: 15 16 20 24 28 32 36 40 42 44, 13: 17 20 24 28
+        // 31 34 37 40 42, then every level; 12 0x19edc8, 13 0x17f2830). net_room (games.cpp), the
+        // lowest: class c plays in room max(c, net_room); 0 each class its own room, the game's
+        // ladder. (All 0, as before, held every player at 15 and 17)
+        if (game == "E12" || game == "E13") {
+            const long lowest = std::clamp(std::strtol(setting_of(g, "net_room", game).c_str(), nullptr, 10), 0L, 9L);
+            std::string rooms;
+            for (long c = 0; c < 10; c++) rooms += (c ? "," : "") + std::to_string(std::max(c, lowest));
+            flags += " room_num=\"" + rooms + "\"";
+        }
         return open + " phase=\"" + std::to_string(phase) + "\"" + flags + " message=\"" + esc(message()) + "\"/>";
     }
     if (type == "player") {   // mileage and 9 tickets per card (player_set sends them); course: 4 numbers
@@ -485,11 +499,42 @@ std::string Server::answer_playerdata(const std::string &game, const Request &r)
         std::stable_sort(plays.begin(), plays.end(), [&](const Record &x, const Record &y) { return num(x, "count") > num(y, "count"); });
         for (size_t i = 0; i < 20; i++) put16(BEST + 2 * i, i < plays.size() ? num(plays[i], "num") : 0xffff);
     };
+    // NET TAISEN's lowest room (games.cpp net_room), pop'n 14: the class (0xbe3) is the room, the
+    // highest level its song select offers (0x17ffd50: the table 0x19a34a8, 17 20 24 28 31 34 37
+    // 40 42, then every level). Its flags (0xbe0) count the first three NET credits played (bits
+    // 4, 5, 6; 0x17769e8); before the first, ROOM SELECT sets the class and where it started (0xbe5,
+    // 0x1788710). A lower class is put in that room, and a player who hasn't played NET TAISEN yet
+    // counts one credit, so the game skips ROOM SELECT. In the answer only: the credit's <netvs> is
+    // kept as always. (pop'n 12 and 13 take their rooms from game get's room_num)
+    auto net_room_floor = [&](std::string &sent) {
+        if (!p14 || sent.size() != RECORD) return;
+        const long lowest = std::clamp(std::strtol(setting_of(game_of(game), "net_room", game).c_str(), nullptr, 10), 0L, 9L);
+        if (lowest <= 0) return;
+        auto fill = [&](size_t at, size_t n, char v) { std::fill(sent.begin() + (long)at, sent.begin() + (long)(at + n), v); };
+        if (!(sent[0xbe0] & 0x70) && !sent[0xd66] && !sent[0xd67]) {
+            // never begun: the block as the game's record reset makes it (0x17e2c28: the skill 15,
+            // the four first jobs open (job_var 15; none, and JOB SELECT hangs), the ojama
+            // conditions 50, the ojama held); the ojama set left at none
+            sent[0xbdc] = (char)0x8c, sent[0xbdd] = 2, sent[0xbde] = 0, sent[0xbdf] = 9;
+            fill(0xbe1, 0xbfb - 0xbe1, 0), sent[0xbe4] = 0xf;
+            fill(0xbfb, 0xc79 - 0xbfb, 0), fill(0xc79, 0x33, '\x32');
+            fill(0xd24, 6, 0), fill(0xd2e, 0x1e, 0);
+            sent[0xd66] = 0xf, sent[0xd67] = 0, fill(0xd68, 9 * 4, 0);
+            fill(0xda8, 0x10, 0), sent[0xda8] = 0xe, sent[0xdac] = 0x1f, sent[0xdae] = 7;
+        }
+        sent[0xbe0] = (char)(sent[0xbe0] | 0x10);
+        if ((int8_t)sent[0xbe3] < lowest) {
+            sent[0xbe3] = (char)lowest;
+            if ((int8_t)sent[0xbe5] < lowest) sent[0xbe5] = (char)lowest;
+        }
+    };
     // pop'n 13 and 14: f_compress (0x17f83c0), the record compressed (lzss)
     auto with_record = [&] {
         put_best();
-        return p13 || p14 ? open + " f_compress=\"1\"><b>" + base64(lzss(rec)) + "</b></" + game + ">"
-                   : open + "><b>" + base64(rec) + "</b></" + game + ">";
+        std::string sent = rec;
+        net_room_floor(sent);
+        return p13 || p14 ? open + " f_compress=\"1\"><b>" + base64(lzss(sent)) + "</b></" + game + ">"
+                   : open + "><b>" + base64(sent) + "</b></" + game + ">";
     };
 
     // (a game asks new, or conv, only after get's 109: a card that has its player keeps it)

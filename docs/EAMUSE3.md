@@ -1062,12 +1062,25 @@ different PCs meet online through `hiraku-eamuse`'s relay (below, "Online").
     (`0x190520`): where the world reaches the cabinet's battle socket. The services list must name
     `portfw`, as any module a call uses (else the library fails the call at once, -10, `0x184ed0`).
     Status 122 or 123: the mode stays off.
-  HIRAKU answers `play_enable` 1, `local_matching_enable` 1, `matching_sec` 30, every room 0, and
+  HIRAKU answers `play_enable` 1, `local_matching_enable` 1, `matching_sec` 30 (the setting
+  `matching_sec`, 10-99, `hiraku-eamuse --set popn13 matching_sec 99`: below), the rooms (below), and
   leaves out the rest (the game's own: an ojama lasts 1000 ms at least, `0x126f38`); `globalip` is
   the board's own address, `port` 5700, the lobby at the server's host, UDP 5740 (HIRAKU's choice).
 - **The credit:** NET対戦, an explainer (red skips), ROOM SELECT (the player's level rooms; a room
   is `1 << room_num[i]` in the lobby), then song select with `matching_sec` to find opponents
   ("受付中"), then the battle, or CHALLENGE mode if nobody came.
+- **The countdowns** (pop'n 13, seen in HIRAKU; 14 read in code, 12 not looked at): the mode
+  wheel, the 全国/店内 choice (about 20 s, then 全国) and ROOM SELECT (30 s, then the room under the
+  cursor) count as in any credit, the game's own lengths. Song select and the NET menu around it
+  (楽曲選択, オジャマカスタマイズ, 戦績, 決定) share one countdown of `matching_sec` seconds (13
+  `0x17a6728`/`0x17a5c60` into the scene's timer, 14 `0x1796190`); it is also how long a cabinet
+  looks for others (the lobby keeps its entry `matching_sec` × 3 + 5 s). A cabinet that joins
+  another takes the other's `matching_sec` from its answer (13 `0x17efd60`, 14 `0x17dff1c`), so a
+  match counts down together on its first cabinet's. Seen with 99: both cabinets showed TIME 98 and
+  down in step, met, and the battle began when it ran out. The KONAMI ID page at the end counts 120 s
+  (a constant). Every countdown stops in the test mode's EVENT MODE (the flag at `0x1669a8a`, read by
+  the timer routine `0x18159b8`), but that mode also changes the card entry (`0x17bcdc4`): not a way
+  to play NET TAISEN without a timer (not tried).
 - **The lobby** (UDP, from the cabinet's port 3200, one answer awaited per datagram, three tries,
   `0x199860`): a 12-byte header, `lob0`, the length (big-endian, all of it), a CRC-16/X-25 of the
   whole datagram taken with the field at 0 (`0x1adfd0`), a sequence number, the kind, a 0. The
@@ -1126,7 +1139,14 @@ different PCs meet online through `hiraku-eamuse`'s relay (below, "Online").
     explainer, JOB SELECT, song select, MATCHING (the opponents, their jobs), the battle, RESULT.
     Alone, both say nobody came and start CHALLENGE mode.
   - **全国対戦 or 店内対戦:** a pop'n 13 cabinet that has heard another's broadcast asks first,
-    nationwide (the lobby) or in-shop (the LAN, no lobby); left to its timer it takes nationwide.
+    nationwide (the lobby; the orange banner) or in-shop (the LAN, no lobby; the blue one,
+    "みんなでワイワイ!"); left to its timer it takes nationwide. The broadcast (pop'n 13 `0x17f3c80`,
+    to 255.255.255.255 port 5700, at a card's OK) carries the board's own address; a cabinet that
+    hears one keeps that address in its list of the shop's cabinets (`0x17ef7e8`, `0x17f3ee0`; its own
+    broadcast empties the list first) and answers there; in-shop, the cabinet calls the
+    cabinets of that list at those addresses (`LOCALVS`, `0x17f3778`). Seen in HIRAKU (two cabinets
+    online on a room's server, 2026-12-07): both asked, both 店内対戦, matched without a lobby call,
+    three stages with a CPU in the third seat; the song select there isn't held to the room's levels.
 - **Online** (`runtime/eamuse/netrelay.h`): `hiraku-eamuse` keeps the lobby and a relay on TCP
   port 5740, the port its `globby` URL names. Each cabinet with `-url` pointing at it connects
   there at start (`hiraku-eamuse --relay-port N` puts the relay's TCP port elsewhere, and the cabinets
@@ -1134,9 +1154,13 @@ different PCs meet online through `hiraku-eamuse`'s relay (below, "Online").
   so do the launcher's rooms when the host picks another port, docs/EAMUSE.md "Rooms"), and the relay gives it an address of its own, 10.57.0.N. The cabinet puts that
   address in its `portfw` answer (port 5700), as a shop router's address would be, so the other
   games send there. The game's datagrams go over the connection with the address and port the
-  game used: to the lobby's port at an address that isn't a cabinet's, the relay's lobby answers;
+  game used (the core gives the board that address as its own too, so what the games write into
+  their datagrams, pop'n 12-14's in-shop calls, is reachable; before 2026-12-07 the board said
+  192.168.50.2 on every cabinet online, and the in-shop battle never met):
+  to the lobby's port at an address that isn't a cabinet's, the relay's lobby answers;
   to a cabinet's, the relay passes it on, from the sender's address; broadcasts go nowhere (with
-  `--shop-lan`, to the other cabinets of the sender's key: pop'n 15's 店内対戦, below). The
+  `--shop-lan`, to the other cabinets of the sender's key: the in-shop battles, pop'n 13's above and
+  pop'n 15's below). The
   cabinets connect out, so no port forwarding is needed at the cabinets; only the server's 5740
   must be reachable. Not in lockstep: datagrams arrive when the network brings them, and the
   cabinets run free, as real ones did. Checked with two headless cabinets on one PC paced at real
@@ -1254,6 +1278,68 @@ for each of 16, 17 and 18.
   16 when `netvs_phase` ≥ 1 (0-2) and the card's entry went online (`0x491c41`). The mode
   select starts at the record's last mode (18: byte 0x1a).
 - **A lone cabinet** waits at CUSTOMIZE, recruiting, for `matching_sec` (what follows not looked at yet).
+
+### The rooms and the songs' levels (pop'n music 12–18)
+
+A NET TAISEN player's class is a **room**, 0 to 9, and the room is the highest level NET TAISEN's
+song select offers. Each game has a table of them (a function taking the room; above 9, 99):
+
+| game | where the room comes from | the table (room 0 … 9) | the function |
+|---|---|---|---|
+| 12 | `room_num[class]` of `game get` (`0x199310`; the record's class `0x68c`) | 15 16 20 24 28 32 36 40 42 44 (room 0: 15; `0x34b588`, each room's lowest level of a pair) | `0x19edc8` |
+| 13 | `room_num[class]` (`0x17ece50`; class `0xb53`) | 17 20 24 28 31 34 37 40 42 99 (`0x199be18`) | `0x17f2830`, `0x17f9cf0` |
+| 14 | the class `0xbe3` | as 13's (`0x19a34a8`) | `0x17ffd50`, `0x17ea9d0` |
+| 15 | the class `0x951` | as 13's (`0x5084c8`) | `0x463f60`, `0x475b90` |
+| 16 | the class `0x65ad` | as 13's (`0x523a90`) | `0x4b1ba0`, `0x455b80` |
+| 17 | the room `0xa98` | as 13's (`0x52d000`) | `0x4be120`, `0x451080` |
+| 18 | the room `0x1458` | as 13's (`0x55abc8`) | `0x4e9c40`, `0x4717d0` |
+
+(16–18 count levels to 50: room 8 stops at 42, room 9 opens every level.) The lobby entry's room
+mask is `1 << room` too (12 and 13: `room_num[class]`; 15 `0x4a37d7`), so cabinets meet only
+players of their own room. A second table (15 `0x508478`, 18 `0x55ab78`: ten ranges, 15's 0-19,
+20-23 … 43-99) turns a level into a room: ROOM SELECT's lowest room from the player's cleared
+charts (15 `0x45d520`: fewer than 10 plays, every room; else the average of the 7 highest cleared
+levels, one room below it, and only the top room after a level 43 cleared).
+
+- **ROOM SELECT** ("あなたの腕前に合った部屋を選んでください"): a NET TAISEN player's first credit
+  chooses the room, the cursor on the bottom one (17; pop'n 12: 15), the top one a press of Up
+  away (the list wraps). The choice sets the class and where it started (`class_start`; 12: the
+  class and `class_skill` 5). It comes:
+  - pop'n 12 while bit 2 of the record's `badge` byte (`0x698`) is clear and three words at
+    `0x5f8` add to 0 (`0x151890`; ROOM SELECT `0x15e5f8`);
+  - pop'n 13 while bit 3 of `0xb50` is clear (`0x1795ac8`); 14 while bit 4 of `0xbe0` is clear
+    (`0x1788604`). Those bytes count the first three NET credits played, a bit each (13: bits
+    3-5, `0x1785260`; 14: bits 4-6, `0x17769e8`); within them a record reset (戦績リセット) brings
+    ROOM SELECT back (`0x1788710`: the class and where it started from it);
+  - pop'n 15–18 while the record's NET TAISEN credits are 0 (15 `0x948`, `0x45f2ec`; 16 `0x6594`,
+    `0x4ab7fa`; 17 `0xa40`, `0x4b7ece`; 18 `0x1400`, `0x4e2c0d`): the server counts them (the
+    game never sends them), and the game then starts the player's block with its defaults (15
+    `0x4a5020`, 16 `0x43c180`, 17 `0x43c7f0`, 18 `0x45b560`: room 0, the skill 15). Players' pages describe a room change within
+    the first 5 credits (15–18; 13 and 14: 3), which these early credits' screens (15 `0x45f18a`:
+    fewer than 5) go with; not looked at further.
+- **Up and down:** `class_skill` (15: `0x952`; 17, 18 `room_skill`) is a meter. At 55 and more
+  below the top room the next battle is a promotion match (昇格のチャンス: first place moves up a
+  room), at 5 and less above room 0 a demotion match (降格のピンチ: third place moves down; 15
+  `0x48a4e0`, `0x48a510`). Alone (pop'n 12–15) there is no battle, CHALLENGE mode instead, so
+  a player alone never moves.
+- **Before 2026-12-05 HIRAKU** answered pop'n 12 and 13's `room_num` with ten 0s, which held every
+  player at room 0's level whatever the class (15 and 17), and never counted pop'n 18's NET
+  credits, so 18 showed ROOM SELECT at every NET credit. Both are fixed whatever `net_room` says.
+- **HIRAKU's setting `net_room`** (0–9, default 0; the data folder's `net_room-E12` …
+  `net_room-J39`): the lowest room. pop'n 12 and 13: `room_num[c]` = the higher of c and it (0: each
+  class its own room). pop'n 14–18: the record each answer carries (get, new, conversion; never
+  the kept one) has the room raised to it when lower (and where it started), and a player who
+  hasn't played NET TAISEN yet gets one NET credit counted (14: bit 4 of `0xbe0`, with the block
+  as the game's record reset makes it, `0x17e2c28`: the flag alone, four jobs not opened, and JOB
+  SELECT hangs; 15–18: the credits, with the game's own defaults in the block), so the first
+  credit skips ROOM SELECT and plays in that room. (pop'n 14, seen in HIRAKU: the first NET credit then asks instead whether
+  to change the room, "現在の部屋を変更しますか？", NO chosen when left alone; YES is its record
+  reset and ROOM SELECT.) What the credit's `<netvs>` sends is kept as the game sent it. The ladder
+  still runs above it: promotions move a player up; a demotion below it is undone at the next
+  credit. Players below it meet in its room (more players in one room than the ladder gives), and
+  a CPU filling a match is that room's (`cpu_level` has ten values, likely one a room: not
+  checked). 0, the default, is the game's own ladder; a server's owner opts in a game at a time
+  (`hiraku-eamuse --set popn15 net_room 7`: songs up to level 40; 9: every level).
 
 ## GuitarFreaks and DrumMania V (Konami Python 2)
 

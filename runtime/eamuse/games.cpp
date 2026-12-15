@@ -26,6 +26,23 @@ const Setting NET_EVENT_13 = {"net_event", "Network event", NUMBER, 0, 3, "2",
                               "The network event the cabinets run, one at a time: 2 NET TAISEN, 1 the INTERNET RANKING (the "
                               "attract mode's course boards and the courses' results online).",
                               BY_GAME};
+// pop'n music 12-18: NET TAISEN's rooms (docs/EAMUSE3.md, "The rooms and the songs' levels"). A
+// player's class is a room (0-9), and the room is the highest level its song select offers (12:
+// 15 16 20 24 28 32 36 40 42 44; 13-18: 17 20 24 28 31 34 37 40 42, then every level). The server
+// is no game's: game get's attributes leave it out
+const Setting NET_ROOM = {"net_room", "NET TAISEN's lowest room", NUMBER, 0, 9, "0",
+                          "0: the game's own ladder (a new player starts in the room chosen at ROOM SELECT, up to level "
+                          "17 at the bottom; pop'n 12: 15; and climbs by winning). 1-9: every NET TAISEN player plays in "
+                          "this room or a higher one, from the first credit: 7 opens songs up to level 40, 9 every level.",
+                          BY_GAME};
+// pop'n music 12-14: game get's matching_sec, the NET TAISEN song select's countdown (13 0x17a6728,
+// 14 0x1796190: the scene's timer) and the time a cabinet waits in the lobby (its entry is kept
+// matching_sec x 3 + 5 s); a cabinet that joins another takes the other's (13 0x17efd60, 14
+// 0x17dff1c), so a match runs on its first cabinet's. Two digits on the screen: 10-99
+const Setting MATCHING_SEC_12 = {"matching_sec", "NET TAISEN song select's seconds", NUMBER, 10, 99, "30",
+                                 "How long NET TAISEN's song select counts down, which is also how long a cabinet waits for "
+                                 "others to come (nobody comes: CHALLENGE mode). 30 as before; 99 the longest.",
+                                 BY_GAME};
 // pop'n music 15
 const Setting PHASE_15 = {"phase", "Event phase", NUMBER, -1, 2, "-1",
                           "The songs' event stage (0-2): the cabinet's own unless this is higher; -1 leaves the cabinet's own.", BY_GAME};
@@ -230,23 +247,23 @@ const std::vector<Game> &games() {
         {"popn9", "pop'n music 9", "C00", Family::popn9, {shared, popn9}, {}, &POPN_READERS},
         {"popn10", "pop'n music 10", "C20", Family::popn, {later, shared, popn9}, {phase(5)}, &POPN_READERS},
         {"popn11", "pop'n music 11", "D11", Family::popn, {later, shared, popn9}, {phase(5)}, &POPN_READERS},
-        {"popn12", "pop'n music 12", "E12", Family::popn, {later, shared, popn9}, {phase(5)}, &POPN_READERS},
-        {"popn13", "pop'n music 13", "E13", Family::popn, {later, shared, popn9}, {phase(4), NET_EVENT_13}, &POPN_READERS},
-        {"popn14", "pop'n music 14", "F14", Family::popn, {later, shared, popn9}, {phase(9), NET_EVENT_13}, &POPN_READERS},
+        {"popn12", "pop'n music 12", "E12", Family::popn, {later, shared, popn9}, {phase(5), NET_ROOM, MATCHING_SEC_12}, &POPN_READERS},
+        {"popn13", "pop'n music 13", "E13", Family::popn, {later, shared, popn9}, {phase(4), NET_EVENT_13, NET_ROOM, MATCHING_SEC_12}, &POPN_READERS},
+        {"popn14", "pop'n music 14", "F14", Family::popn, {later, shared, popn9}, {phase(9), NET_EVENT_13, NET_ROOM, MATCHING_SEC_12}, &POPN_READERS},
         // (15 and 16: in the order game get answers them)
         {"popn15", "pop'n music 15", "G15", Family::popn_pc, {&S::answer_g15, later, shared, popn9},
          {PHASE_15, IR_RANKING_15, NET_EVENT_15, LOCAL_MATCHING, MATCHING_SEC, OJAMA_RATE, CPU_LEVEL, DOWNLIMIT_WIN, DOWNLIMIT_CLASS,
-          JOB_SP_RATE, JOB_EXP_RATE},
+          JOB_SP_RATE, JOB_EXP_RATE, NET_ROOM},
          &POPN_READERS},
         {"popn16", "pop'n music 16", "H16", Family::popn_pc, {&S::answer_j39, later, shared, popn9},
          {PHASE_16, NETVS_PHASE_16, IR_PHASE_16, PRIVATE_PHASE_16, SECRET_PHASE_16, HISCORE_PHASE_16, LOCAL_MATCHING, MATCHING_SEC,
-          OJAMA_RATE, CPU_LEVEL, DOWNLIMIT_WIN, DOWNLIMIT_CLASS, JOB_EXP_RATE, CPU_HIGHER_16, JOB_SP_RATE},
+          OJAMA_RATE, CPU_LEVEL, DOWNLIMIT_WIN, DOWNLIMIT_CLASS, JOB_EXP_RATE, CPU_HIGHER_16, JOB_SP_RATE, NET_ROOM},
          &POPN_READERS},
         {"popn17", "pop'n music 17", "I17", Family::popn_pc, {&S::answer_j39, later, shared, popn9},
-         {GAME_PHASE, EAMUSE_PHASE_17, LOCAL_MATCHING, MATCHING_SEC}, &POPN_READERS},
+         {GAME_PHASE, EAMUSE_PHASE_17, LOCAL_MATCHING, MATCHING_SEC, NET_ROOM}, &POPN_READERS},
         {"popn18", "pop'n music 18", "J39", Family::popn_pc, {&S::answer_j39, later, shared, popn9},
          {GAME_PHASE, IR_PHASE_18, EVENT_PHASE_18, NETVS_PHASE_18, LICENSE_PHASE_18, PSP_PHASE_18, PSP_MONTH_18, PSP_DAY_18,
-          LOCAL_MATCHING, MATCHING_SEC, BOSS_DIFF_18, BOSS_POINT_18},
+          LOCAL_MATCHING, MATCHING_SEC, BOSS_DIFF_18, BOSS_POINT_18, NET_ROOM},
          &POPN_READERS},
         {"popn-pc-later", "pop'n music, later PC versions", "M39", Family::popn_pc_later, {&S::answer_hc, &S::answer_p24, later, shared, popn9},
          {PHASES_LATER, UNLOCK_LATER, NETVS_LATER}, &POPN_LATER_READERS, /*unlisted*/ true},

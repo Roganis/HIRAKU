@@ -49,6 +49,7 @@ inline std::string gone_paths_message(const std::string &program, const std::vec
         if (key == "program") return "program";
         if (key == "data") return "data";
         if (key == "contents") return "folder";
+        if (key.rfind("update", 0) == 0) return "update folder";
         if (key.find("cd") != std::string::npos) return "disc image";
         if (key.find("dvd") != std::string::npos) return "DVD image";
         if (key.find("hdd") != std::string::npos) return "disk image";
@@ -60,7 +61,8 @@ inline std::string gone_paths_message(const std::string &program, const std::vec
         const char *sep = i == 0 ? "" : i + 1 == gone.size() ? " and " : ", ";
         names += sep + what(gone[i].key);
         paths += sep + gone[i].path;
-        folders = folders || gone[i].key == "program" || gone[i].key == "data" || gone[i].key == "contents";
+        folders = folders || gone[i].key == "program" || gone[i].key == "data" || gone[i].key == "contents" ||
+                  gone[i].key.rfind("update", 0) == 0;
     }
     const bool one = gone.size() == 1;
     return program + ": the game's " + names + (one ? " isn't" : " aren't") + " where " + (one ? "it was" : "they were") +

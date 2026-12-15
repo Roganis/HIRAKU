@@ -9,7 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-static char g_game[MAX_PATH];   // the game's folder, when it isn't AVS2's root
+static char g_game[MAX_PATH];   // the game's folder, when it isn't AVS2's root (its data's: main.c's
+                                // HK_PC64_DATA_ROOT when the program comes from another folder)
+static char g_program[MAX_PATH];   // the program's folder (modules\, prop\) when it isn't g_game
 static int g_game_fallback;     // a read the run folder doesn't have falls back to the game's own
                                 // folder (only read; writes never go there). This game opens its
                                 // data straight from its folder (e.g. .\data\font\0000.bin) as well
@@ -38,7 +40,13 @@ static int game_path(const char *path, char *out, size_t size) {
         if (!sep) break;
         p = sep + 1;
     }
-    snprintf(out, size, "%s\\%s", g_game, rest);
+    // (the program's own folders from the program's folder, when the data is another's)
+    int program = 0;
+    for (const char *const *f = (const char *const[]){"modules", "prop", NULL}; g_program[0] && *f && !program; f++) {
+        const size_t n = strlen(*f);
+        program = !_strnicmp(rest, *f, n) && (rest[n] == '\\' || rest[n] == '/');
+    }
+    snprintf(out, size, "%s\\%s", program ? g_program : g_game, rest);
     for (char *c = out; *c; c++)
         if (*c == '/') *c = '\\';
     return 1;
@@ -117,6 +125,17 @@ static void file_fail(const char *op, const char *path, const char *moved, DWORD
     if (!g_file_log) return;
     if (moved) pc64_log("file: %s failed (err %lu): \"%s\" -> \"%s\"", op, err, path, moved);
     else pc64_log("file: %s failed (err %lu): \"%s\"", op, err, path);
+}
+// HK_PC64_FILE_LOG: a folder's listing the game asks for (a pattern: "...\\*.*"), once each: the
+// layers aren't merged into a listing (it is the game's folder's alone)
+static void listing_log(const char *path) {
+    static char seen[64][96];
+    static int n;
+    if (!g_file_log || !path || !strpbrk(path, "*?")) return;
+    for (int i = 0; i < n; i++)
+        if (!strncmp(seen[i], path, sizeof seen[0] - 1)) return;
+    if (n < 64) snprintf(seen[n++], sizeof seen[0], "%s", path);
+    pc64_log("file: listing \"%s\"", path);
 }
 static void narrow(LPCWSTR w, char *out, int size) {
     if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, out, size, NULL, NULL)) snprintf(out, size, "?");
@@ -199,6 +218,7 @@ static HANDLE WINAPI CreateFileW_(LPCWSTR path, DWORD acc, DWORD share, LPSECURI
 // AVS2's look at one file (its size, that it's there): the layer's (a folder's listing stays the game's)
 static HANDLE WINAPI FindFirstFileA_(LPCSTR path, LPWIN32_FIND_DATAA data) {
     char moved[MAX_PATH * 2];
+    listing_log(path);
     const int layered = overlaid(path, moved, sizeof moved);
     HANDLE h = r_FindFirstFileA(layered ? moved : path, data);
     const DWORD e = GetLastError();
@@ -220,6 +240,7 @@ static HANDLE WINAPI FindFirstFileExW_(LPCWSTR path, FINDEX_INFO_LEVELS level, L
     const DWORD e = GetLastError();
     char np[MAX_PATH * 2];
     narrow(path, np, sizeof np);
+    listing_log(np);
     if (h == INVALID_HANDLE_VALUE && (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND)) {
         char gp[MAX_PATH * 2];
         if (game_path(np, gp, sizeof gp)) {
@@ -237,6 +258,7 @@ static HANDLE WINAPI FindFirstFileExW_(LPCWSTR path, FINDEX_INFO_LEVELS level, L
 }
 static HANDLE WINAPI FindFirstFileExA_(LPCSTR path, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op, LPVOID filter, DWORD flags) {
     char moved[MAX_PATH * 2];
+    listing_log(path);
     const int layered = overlaid(path, moved, sizeof moved);
     HANDLE h = r_FindFirstFileExA(layered ? moved : path, level, data, op, filter, flags);
     const DWORD e = GetLastError();
@@ -337,11 +359,12 @@ static int (*r_avs_open)(const char *path, int mode, int perm);
 static int (*r_avs_stat)(const char *path, void *st);
 static int g_mods_mounted;
 static int g_first_mod_layer;   // g_layers' first mod (after the game's folder's overlay)
+static int g_mod_end;           // ... and the one after the last (the updates' data after them)
 
 static void mount_mods(void) {
     if (g_mods_mounted) return;
     g_mods_mounted = 1;
-    for (int i = g_first_mod_layer; i < g_nlayers; i++) {
+    for (int i = g_first_mod_layer; i < g_mod_end; i++) {
         char mp[32];
         snprintf(mp, sizeof mp, "/hiraku_mod%d", i - g_first_mod_layer);
         if (r_avs_fs_mount(mp, g_layers[i].dir, "fs", NULL) < 0) pc64_log("overlay: %s couldn't be mounted at %s", g_layers[i].dir, mp);
@@ -349,7 +372,7 @@ static void mount_mods(void) {
 }
 // the mod's AVS path for the game's `path` (NULL: none)
 static const char *in_mods(const char *path, char *out, size_t size) {
-    if (!path || g_first_mod_layer >= g_nlayers || !r_avs_fs_mount) return NULL;
+    if (!path || g_first_mod_layer >= g_mod_end || !r_avs_fs_mount) return NULL;
     const char *p = path;
     if (!strncmp(p, "/afp", 4)) {   // the picture loader's own mount of the pack (/afp27/ifs_image_kc/...)
         p += 4;
@@ -359,7 +382,7 @@ static const char *in_mods(const char *path, char *out, size_t size) {
         const size_t n = strlen(PACKS[k].mount);
         if (strncmp(p, PACKS[k].mount, n) || p[n] != '/' || strstr(p, "..")) continue;
         const char *member = p + n + 1;
-        for (int i = g_first_mod_layer; i < g_nlayers; i++)
+        for (int i = g_first_mod_layer; i < g_mod_end; i++)
             for (int f = 0; PACKS[k].folders[f]; f++) {
                 char host[MAX_PATH * 2];
                 snprintf(host, sizeof host, "%s\\%s\\%s", g_layers[i].dir, PACKS[k].folders[f], member);
@@ -481,7 +504,7 @@ static int set_texture_(int clip, const void *texture, char fit) {
     return r_set_texture(clip, texture, fit);
 }
 
-void pc64_files_install(HMODULE game, const char *game_dir) {
+void pc64_files_install(HMODULE game, const char *game_dir, const char *program_dir) {
     {   // (the hold-ups' lines: inspect.c)
         const void *hooks[] = {(const void *)CreateFileA_, (const void *)CreateFileW_, (const void *)FindFirstFileA_, (const void *)FindFirstFileExW_,
                                (const void *)FindFirstFileExA_, (const void *)GetFileAttributesA_, (const void *)GetFileAttributesW_,
@@ -490,6 +513,7 @@ void pc64_files_install(HMODULE game, const char *game_dir) {
         for (size_t i = 0; i < sizeof hooks / sizeof *hooks; i++) pc64_holdup_part(hooks[i], "its file hooks");
     }
     if (game_dir) snprintf(g_game, sizeof g_game, "%s", game_dir);
+    if (game_dir && program_dir && _stricmp(game_dir, program_dir)) snprintf(g_program, sizeof g_program, "%s", program_dir);
     const char *fl = getenv("HK_PC64_FILE_LOG");
     g_file_log = fl && *fl && *fl != '0';
     g_game_fallback = g_game[0] && pc64_game_is_iidx();
@@ -504,6 +528,32 @@ void pc64_files_install(HMODULE game, const char *game_dir) {
         snprintf(dir, sizeof dir, "%.*s", (int)(end ? end - d : (int)strlen(d)), d);
         add_layer(dir, pc64_data_folder());
         d = end ? end + 1 : NULL;
+    }
+    g_mod_end = g_nlayers;
+    // HK_PC64_UPDATE=DIR;DIR...: a version's update folders over its base (machine.txt's update=, in
+    // order), each a contents folder holding only what it changes: its data/ under the mods (a mod's
+    // file still wins), the later update's over the earlier's. (Its modules and prop come with the
+    // program folder hiraku-pc merges: runtime/pc/core.cpp)
+    const char *updates = getenv("HK_PC64_UPDATE");
+    if (updates && *updates && !g_game[0]) GetCurrentDirectoryA(sizeof g_game, g_game);
+    if (updates && *updates) {
+        char list[16][MAX_PATH];
+        int count = 0;
+        for (const char *d = updates; d && *d && count < 16;) {
+            const char *end = strchr(d, ';');
+            snprintf(list[count++], sizeof list[0], "%.*s", (int)(end ? end - d : (int)strlen(d)), d);
+            d = end ? end + 1 : NULL;
+        }
+        for (int i = count - 1; i >= 0; i--) {   // (the last given first)
+            char dir[MAX_PATH + 8];
+            snprintf(dir, sizeof dir, "%s\\%s", list[i], pc64_data_folder());
+            if (GetFileAttributesA(dir) == INVALID_FILE_ATTRIBUTES) {
+                pc64_log("update: %s has no %s folder: nothing of its data laid over the game's", list[i], pc64_data_folder());
+                continue;
+            }
+            pc64_log("update: %s's data over the game's (under the mods)", list[i]);
+            add_layer(dir, pc64_data_folder());
+        }
     }
     HMODULE avs = GetModuleHandleA("avs2-core.dll");
     // HK_PC64_FILE_LOG: the game DLL's own file calls hooked too, to log them; the game's-folder
@@ -533,11 +583,11 @@ void pc64_files_install(HMODULE game, const char *game_dir) {
             if ((o = pc64_import(avs, "kernel32.dll", "GetFileAttributesExW", (void *)GetFileAttributesExW_)) && !r_GetFileAttributesExW) r_GetFileAttributesExW = o;
         }
     }
-    if (g_nlayers > g_first_mod_layer || g_file_log) {
+    if (g_mod_end > g_first_mod_layer || g_file_log) {
         r_avs_open = pc64_import_ordinal(game, "avs2-core.dll", 79, (void *)avs_open_);
         r_avs_stat = pc64_import_ordinal(game, "avs2-core.dll", 100, (void *)avs_stat_);
         if (!r_avs_open || !r_avs_stat) pc64_log("overlay: the game's AVS2 open and stat not found: no pictures from the mods' packs");
-        if (g_nlayers > g_first_mod_layer) r_set_texture = pc64_import_ordinal(game, "afp-core.dll", 137, (void *)set_texture_);
+        if (g_mod_end > g_first_mod_layer) r_set_texture = pc64_import_ordinal(game, "afp-core.dll", 137, (void *)set_texture_);
     }
     if (!r_avs_fs_mount) pc64_log("the game doesn't mount its data through AVS2 (ordinal 76)");
     data_stat_install(game);   // (after the mods' look: it goes through it the first time)

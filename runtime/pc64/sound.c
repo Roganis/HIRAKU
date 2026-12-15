@@ -606,8 +606,50 @@ static HRESULT WINAPI CoCreateInstance_(REFCLSID c, LPUNKNOWN outer, DWORD ctx, 
     return h;
 }
 
+// An earlier version of the 64-bit PC IIDX has no SOUND_OUTPUT_DEVICE switch (main.c): it chooses its
+// sound device by the cabinet's output mode, ASIO (the cabinet's own sound card) in modes 2 and 3 (both
+// cabinets'), WASAPI otherwise, and with no ASIO driver its start-up ends ("Audio device is not
+// available", dll_entry_main 0). That choice, found by its shape ("call cfg; cmp dword [rax+8],3; je;
+// call cfg; cmp dword [rax+8],2; mov ebx,edi; jne +5; mov ebx,1"), is made WASAPI's, the device this
+// loader answers, as the later version's switch does. A program without it (the later version) is left
+// as it is. HK_PC64_SOUND_BY_MODE=1: the game's own choice
+static void sound_by_mode(HMODULE game) {
+    const char *keep = getenv("HK_PC64_SOUND_BY_MODE");
+    if (keep && *keep == '1') return;
+    static const BYTE shape[] = {0x83, 0x78, 0x08, 0x03, 0x74, 0, 0xe8, 0, 0, 0, 0, 0x83, 0x78, 0x08, 0x02, 0, 0,
+                                 0x75, 0x05, 0xbb, 0x01, 0x00, 0x00, 0x00};
+    static const BYTE any[sizeof shape] = {[5] = 1, [7] = 1, [8] = 1, [9] = 1, [10] = 1, [15] = 1, [16] = 1};
+    BYTE *base = (BYTE *)game;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    BYTE *at = NULL;
+    int found = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
+        if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        for (BYTE *p = base + s->VirtualAddress, *end = p + s->Misc.VirtualSize; p + sizeof shape <= end; p++) {
+            size_t j = 0;
+            while (j < sizeof shape && (any[j] || p[j] == shape[j])) j++;
+            if (j == sizeof shape) at = p, found++;
+        }
+    }
+    if (!found) return;   // (the later version: its switch)
+    if (found != 1) {
+        pc64_log("sound: the device's choice by the cabinet's mode found %d times: left as it is", found);
+        return;
+    }
+    BYTE *imm = at + 20;   // mov ebx, 1 (ASIO) -> mov ebx, 0 (WASAPI)
+    DWORD old;
+    VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old);
+    imm[0] = 0;
+    VirtualProtect(imm, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), imm, 4);
+    pc64_log("sound: the game chooses its device by the cabinet's mode (game+%llx): WASAPI's in every mode, the device answered here "
+             "(HK_PC64_SOUND_BY_MODE=1: its own choice)", (unsigned long long)(at - base));
+}
+
 void pc64_sound_install(HMODULE game) {
     g_iidx = pc64_game_is_iidx();
+    if (g_iidx) sound_by_mode(game);
     r_CoCreateInstance = pc64_import(game, "ole32.dll", "CoCreateInstance", (void *)CoCreateInstance_);
     if (!r_CoCreateInstance) pc64_log("the game doesn't import CoCreateInstance: its sound as it is");
     pc64_decode_log_install(game);

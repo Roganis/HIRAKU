@@ -70,7 +70,8 @@ const Game *game_by_id(const std::string &id);    // a row by its id, or by its 
 // A game's own modules, as its library registers them (services.get lists them, or the library fails
 // their calls before sending): its module_prefix + each of its family's suffixes. Empty: none. The
 // answers match these modules by their suffix (module_suffix()), never by a versioned name
-std::vector<std::string> own_modules(const Game &);
+// (model: the call's whole model, "LDJ:J:A:A:2025082500": a version's own prefix by its release date code)
+std::vector<std::string> own_modules(const Game &, const std::string &model = "");
 // A module's name after its letters+number prefix ("shop" of "<letters><number>shop"; "" if none)
 std::string module_suffix(const std::string &module);
 

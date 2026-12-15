@@ -11,6 +11,8 @@ core = "pc"             # Konami's own DLL, started by HIRAKU's loader (runtime/
 loader = "pc64"         # hiraku-pc64.exe: AVS2, then modules/bm2dx.dll
 dll = "bm2dx.dll"       # in contents/modules/, with prop/ and the data beside them
 model = "LDJ"           # prop/ea3-config.xml's soft/model
+release_from = "2025090000"   # its release date codes (soft/ext) from this one up to games/iidx34's
+                              # release_from: the previous version (games/iidx32) before it (tools/ingest.py)
 gpu_picture = true      # Windows: the picture handed to HIRAKU's window on the graphics card, not read
                         # back (--gpu-picture without asking; --no-gpu-picture: read back). On a cabinet's
                         # GTX 1650 at 120 Hz the read-back alone outlasts the frame

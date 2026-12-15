@@ -1,0 +1,19 @@
+# the 64-bit PC beatmania IIDX's previous version (model LDJ): the same cabinet and loader as
+# games/iidx33; its program folder (modules/, prop/) may run on the data folder of a later installed
+# version (machine.txt's program= beside contents=: tools/ingest.py), its saves its own
+id = "iidx32"
+title = "beatmania IIDX 32 Pinky Crush"
+title_latin = "beatmania IIDX 32 Pinky Crush"   # for the game menu's font (ASCII)
+family = "iidx"         # IIDX cabinet: 7 keys and a turntable per player (runtime/pc64/board_iidx.c)
+core = "pc"             # Konami's own DLL, started by HIRAKU's loader (runtime/pc64/, PLAN.md section 32)
+
+[pc]
+loader = "pc64"         # hiraku-pc64.exe: AVS2, then modules/bm2dx.dll
+dll = "bm2dx.dll"       # in the program folder's modules/, with prop/ beside it
+model = "LDJ"           # prop/ea3-config.xml's soft/model
+release_from = "2024090000"   # its release date codes (soft/ext) from this one, up to the next version's
+                              # release_from: how tools/ingest.py tells the versions of one model apart
+gpu_picture = true      # Windows: the picture handed to HIRAKU's window on the graphics card (games/iidx33)
+
+[sound]
+level_db = 14           # dB: as games/iidx33 (the same sound data)

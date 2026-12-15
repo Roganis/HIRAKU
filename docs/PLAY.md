@@ -883,6 +883,38 @@ controls and cards around it.
 - **The 64-bit PC games on Windows** need Microsoft's Visual C++ 2010 Redistributable (x64) and the
   DirectX End-User Runtime (June 2010), as a cabinet has them (Wine brings its own); without them
   the game stops at once and the log names the missing library and what installs it.
+- **An older version of a 64-bit PC game beside the installed one** (the 64-bit PC beatmania IIDX's
+  previous version): add the later version's whole folder first, then the older version's program
+  folder alone (`contents` with only `modules` and `prop`). HIRAKU tells the versions apart by their
+  release date code and runs the older program on the later version's data, which still holds the
+  previous version's song database and screens; the log says "uses the data of ...". Shared: the
+  data folder (only read, never written). Kept apart: the program, its settings (`prop`), the save
+  folder (each version its own: its settings, backup and logs) and the mods (each version has its
+  own, made for its program). A program folder alone with no later version added is refused, with
+  the reason. A few songs of the previous version were taken out of the later data (only empty
+  stand-ins are left): the older program still lists them, but their charts and sound are gone, so
+  they can't be played. **First start of the older version:** its BACKUP DATA IS NOT FOUND box
+  waits for one press of **Test**; HIRAKU then sets the clock and the shop name, as it does for the
+  later version without the press.
+- **A version that comes as an update** (the 64-bit PC beatmania IIDX's next version: a folder with
+  only what it changes, `contents` holding its `modules`, `prop` and the data it changes or adds,
+  and a list of the whole version's files in `data/__metadata.metatxt`): unpack it **in a folder of
+  its own** (beside the installed one, on any drive), **never over the installed folder**: unpacked
+  there it replaces the song database and screens the earlier versions still read, and they stop
+  working. Add the version it updates first (its whole folder), then the update's folder. HIRAKU
+  checks that every file in the update's list is in the update or in the installed folder at the
+  list's size (sizes only: the installed files aren't hashed, so it takes seconds) and refuses with
+  the count of what's missing otherwise; the game then runs on the installed folder with the update
+  laid over it: the update's program, its `prop` files over the installed ones, its data over the
+  installed data (only read, nothing written in either folder). The three versions side by side:
+  the installed folder once (the earlier version's program alone runs on it as above), the update's
+  folder for the next version; each version has its own save folder, settings and mods, and a card
+  keeps one player and its scores across the three (HIRAKU's server). The next version's program
+  has only the older cabinet's mode (one screen, the card readers' 10-keys); its mod **The older
+  cabinet's mode** (on by default) runs it at 120 Hz. **First start of the next version:** for about
+  three minutes the attract says e-amusement pass can't be used while the game checks the network
+  for the first time (no record of it yet); a credit started before that plays without the card.
+  Later starts are online in seconds.
 - **First start:** BACKUP ERROR 5-1502; HIRAKU restarts the game by itself.
 - **The picture and sound** go through HIRAKU, with its keys and settings.
 - **Presses judged when they happened** and **Judgement offset** (Settings > Audio, Latency); **Type

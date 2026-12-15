@@ -48,6 +48,23 @@ const char *const OPTIONS[] = {
     "d_ghost_score", "s_tsujigiri_disp", "d_tsujigiri_disp", "s_auto_adjust", "d_auto_adjust", "s_timing_split",
     "d_timing_split", "s_visualization", "d_visualization", "s_classic_hispeed", "d_classic_hispeed",
     "movie_thumbnail", "s_laneobj_brignt", "d_laneobj_brignt"};
+// the next version's (modules IIDX34...) <pcdata> reads these too (its parser fails without them; the
+// earlier versions' answers are left as they were)
+const char *const OPTIONS_34[] = {"mdetail", "s_bpm_notice", "d_bpm_notice", "s_sd_adjust", "d_sd_adjust", "s_disp_area_fix",
+                                  "d_disp_area_fix", "s_always_disp_num", "d_always_disp_num"};
+// the oldest version's (modules IIDX32...) reads one more, in place of naviflg and bgnasst (which it
+// doesn't read: they stay, as attributes a parser doesn't ask for are passed over)
+const char *const OPTIONS_32[] = {"bgnflg"};
+// the version a module's name says (IIDX33pc: 33), 0 if none
+int version_of(const std::string &module) {
+    return module.rfind("IIDX", 0) == 0 ? std::atoi(module.c_str() + 4) : 0;
+}
+// where a player's <lightning_setting> is kept: each version's parser reads its own set of attributes
+// (the brightnesses differ in all three), so a version gets back only the one it saved itself (the
+// middle version's under the name it always had)
+std::string lightning_key(int ver) {
+    return ver == 33 || ver == 0 ? "x.lightning_setting" : "x.lightning_setting.v" + std::to_string(ver);
+}
 
 // the older PC IIDX games whose players a card may carry over (server_iidx.cpp's), the newest first:
 // EMPRESS, DJ TROOPERS, GOLD, DistorteD, HAPPY SKY, RED, 10th style
@@ -318,16 +335,33 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
                 const std::string k2 = !strcmp(k, "s_liflen") ? "s_lift" : !strcmp(k, "d_liflen") ? "d_lift" : k;
                 pc += a(k, p->count(k) ? attr(*p, k) : p->count(k2) ? attr(*p, k2.c_str()) : "0");
             }
+            const int ver = version_of(m);
+            const bool next = ver >= 34;
+            if (next)
+                for (const char *k : OPTIONS_34) pc += a(k, p->count(k) ? attr(*p, k) : "0");
+            if (ver == 32)
+                for (const char *k : OPTIONS_32) pc += a(k, p->count(k) ? attr(*p, k) : "0");
             // pc save's parts given back (ECHOED, vskin_setting) and the dellers' total
             std::string parts;
             // (the secret songs' and LEGGENDARIA charts' flags: the player's own as the game saved them, or
             // all set with the launcher's unlocks on)
             const bool songs = on("unlock_songs"), charts = on("unlock_charts");
             for (const auto &[k, v] : *p)
-                if (k.rfind("x.", 0) == 0 && !(songs && k == "x.secret") && !(charts && k == "x.leggendaria")) parts += v;
+                if (k.rfind("x.", 0) == 0 && !(songs && k == "x.secret") && !(charts && k == "x.leggendaria") &&
+                    (k.rfind("x.lightning_setting", 0) != 0 || k == lightning_key(ver)))
+                    parts += v;
             if (songs) parts += all_flags("secret", 5);
             if (charts) parts += all_flags("leggendaria", 2);
-            if (p->count("vskin_setting.entry_bg_brightness"))
+            // (the next version's has three brightnesses under other names: given back only once its own
+            // pc save has sent all three, never an earlier version's one in their place)
+            static const char *const VSKIN_34[] = {"subbg_brightness", "concentration_brightness", "entrybg_brightness"};
+            if (next) {
+                std::string vs;
+                for (const char *k : VSKIN_34)
+                    if (const std::string v = attr(*p, ("vskin_setting." + std::string(k)).c_str()); !v.empty()) vs += a(k, v);
+                    else { vs.clear(); break; }
+                if (!vs.empty()) parts += "<vskin_customize_setting" + vs + "/>";
+            } else if (ver != 32 && p->count("vskin_setting.entry_bg_brightness"))   // (the oldest has none)
                 parts += "<vskin_customize_setting" + a("entry_bg_brightness", attr(*p, "vskin_setting.entry_bg_brightness")) + "/>";
             if (p->count("deller.deller")) parts += "<deller" + a("deller", attr(*p, "deller.deller")) + "/>";
             // the test V-discs (setting vdiscs, vdiscs() above): the player's count (rest_orb), none present
@@ -354,7 +388,10 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
                     // the player's own are left as they were, so that turning the unlock off gives them back)
                     if ((name == "secret" && on("unlock_songs")) || (name == "leggendaria" && on("unlock_charts"))) continue;
                     for (const char *e : ECHOED)
-                        if (name == e) (*p)[name == "notes_radar" ? "x.notes_radar." + attr(els.front().attrs, "style") : "x." + name] = text;
+                        if (name == e)
+                            (*p)[name == "notes_radar"         ? "x.notes_radar." + attr(els.front().attrs, "style")
+                                 : name == "lightning_setting" ? lightning_key(version_of(m))
+                                                               : "x." + name] = text;
                     // the background's brightness of the sub screen's entry (vskin_setting; pc get reads
                     // it as vskin_customize_setting)
                     if (name == "vskin_setting")
@@ -478,9 +515,11 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
                     it->second[5 + cl] = std::max(0L, std::atol(attr(x, "ex").c_str()));
                     it->second[10 + cl] = std::atol(attr(x, "miss").c_str());
                 }
+                // (the oldest version reads the row as s16 x17, the later ones as s32 x17)
+                const bool s16 = version_of(m) == 32;
                 for (const auto &[mid, e] : songs) {
-                    children += "<m __type=\"s32\" __count=\"17\">" + std::to_string(row) + " " + std::to_string(mid);
-                    for (long v : e) children += " " + std::to_string(v);
+                    children += std::string("<m __type=\"") + (s16 ? "s16" : "s32") + "\" __count=\"17\">" + std::to_string(row) + " " + std::to_string(mid);
+                    for (long v : e) children += " " + std::to_string(s16 ? std::clamp(v, -32768L, 32767L) : v);
                     children += "</m>";
                 }
             };

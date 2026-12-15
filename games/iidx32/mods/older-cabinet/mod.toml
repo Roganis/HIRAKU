@@ -1,0 +1,48 @@
+name = "The older cabinet's mode"
+version = "0.1"
+game = "iidx32"
+author = "HIRAKU"
+description = "Runs the game in the older cabinet's mode: one screen, no touch panel, the PIN typed on the card readers' 10-keys. At 120 Hz, judge windows kept in 60ths of a second."
+
+# The same five patches as games/iidx33/mods/older-cabinet, at this program's places (each found by
+# the later program's bytes around it; the bytes patched are the same)
+
+# The cabinet's mode, set once as the game starts (the default the cabinet's model file can
+# change): the newer cabinet's (3) -> the older cabinet's (2)
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa676a4
+original = "41c70603 000000"   # mov dword [r14], 3
+replace  = "41c70602 000000"   # mov dword [r14], 2
+
+# The modes' table {mode: (screens, Hz)}: the 60 Hz modes (1 and 2) at 120 Hz
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa673e1
+original = "c745db3c 000000"   # mode 1: 60
+replace  = "c745db78 000000"   # 120
+
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa673fe
+original = "c745db3c 000000"   # mode 2: 60
+replace  = "c745db78 000000"   # 120
+
+# The game's frames-a-second getter: no fixed 60 in mode 2 (the table's rate, as in the newer mode)
+[[patch]]
+module = "bm2dx.dll"
+address = 0xa675ee
+original = "83780802 b83c0000 007403"   # cmp [cfg+8], 2; mov eax, 60; je +3
+replace  = "83780802 b83c0000 009090"   # ... nop nop
+
+# The judge windows (in frames) to milliseconds: always in 60ths of a second, as the newer mode
+# does (not by the measured rate)
+[[patch]]
+module = "bm2dx.dll"
+address = 0x82c9d8
+original = "83780802 660f6ef1 0f5bf6 7513"   # cmp [cfg+8], 2; ...; jne
+replace  = "83780802 660f6ef1 0f5bf6 eb13"   # ... jmp
+
+# The game's sound level in this mode: as games/iidx33's (the same mix), 14 - 15 = -1
+[sound]
+level_db = -1

@@ -535,6 +535,63 @@ public:
         return true;
     }
 
+    // A 64-bit game's program for a version made of updates over a base (machine.txt's update=):
+    // the base program's modules/ and prop/ with each update's files over them (the later update's
+    // winning), as files in TO for the loader. A file is copied again when its size or date differs
+    // from the one it comes from; one none of them has now is taken away. The folders are only read
+    bool merge_program(const std::string &base, const std::vector<std::string> &updates, const std::string &to) {
+        namespace fs = std::filesystem;
+        const auto path = [](const std::string &s) { return fs::path(std::u8string(s.begin(), s.end())); };
+        const auto text = [](const fs::path &p) { const std::u8string u = p.generic_u8string(); return std::string(u.begin(), u.end()); };
+        const auto lower = [](std::string t) { for (char &c : t) c = (char)std::tolower((unsigned char)c); return t; };
+        std::map<std::string, std::pair<std::string, fs::path>> wins;   // (Windows' case-blind name) -> (the name, the file)
+        std::vector<std::string> roots{base};
+        roots.insert(roots.end(), updates.begin(), updates.end());
+        std::error_code ec;
+        for (const std::string &r : roots)
+            for (const char *sub : {"modules", "prop"}) {
+                const fs::path top = path(r) / sub;
+                if (!fs::is_directory(top, ec)) continue;
+                for (fs::recursive_directory_iterator it(top, ec), end; !ec && it != end; it.increment(ec))
+                    if (it->is_regular_file(ec)) {
+                        const std::string rel = text(fs::path(sub) / fs::relative(it->path(), top, ec));
+                        wins[lower(rel)] = {rel, it->path()};
+                    }
+                if (ec) {
+                    fprintf(stderr, "hiraku-pc: can't read %s: %s\n", text(top).c_str(), ec.message().c_str());
+                    return false;
+                }
+            }
+        int copied = 0, dropped = 0;
+        for (const auto &[key, w] : wins) {
+            const fs::path dest = path(to) / path(w.first), &from = w.second;
+            const auto when = fs::last_write_time(from, ec);
+            if (ec) return fprintf(stderr, "hiraku-pc: can't read %s\n", text(from).c_str()), false;
+            std::error_code e2;
+            if (fs::exists(dest, e2) && fs::file_size(dest, e2) == fs::file_size(from, ec) && !e2 && fs::last_write_time(dest, e2) == when && !e2)
+                continue;
+            fs::create_directories(dest.parent_path(), ec);
+            fs::permissions(dest, fs::perms::owner_write, fs::perm_options::add, e2);   // (a copy of a read-only file is read-only)
+            if (!fs::copy_file(from, dest, fs::copy_options::overwrite_existing, ec) || (fs::last_write_time(dest, when, ec), ec))
+                return fprintf(stderr, "hiraku-pc: can't copy %s to %s: %s\n", text(from).c_str(), text(dest).c_str(), ec.message().c_str()), false;
+            copied++;
+        }
+        for (const char *sub : {"modules", "prop"}) {   // what none has now (or by another case)
+            const fs::path top = path(to) / sub;
+            std::vector<fs::path> gone;
+            if (fs::is_directory(top, ec))
+                for (fs::recursive_directory_iterator it(top, ec), end; !ec && it != end; it.increment(ec)) {
+                    const std::string rel = text(fs::path(sub) / fs::relative(it->path(), top, ec));
+                    const auto w = wins.find(lower(rel));
+                    if (it->is_regular_file(ec) && (w == wins.end() || w->second.first != rel)) gone.push_back(it->path());
+                }
+            for (const fs::path &g : gone) dropped += fs::remove(g, ec) ? 1 : 0;
+        }
+        printf("hiraku-pc: the program: %s's modules/ and prop/ with the update%s over them, in %s (%d file%s copied, %d taken away)\n",
+               base.c_str(), updates.size() == 1 ? "'s" : "s'", to.c_str(), copied, copied == 1 ? "" : "s", dropped);
+        return true;
+    }
+
     // The C02 board under its driver (IIDX RED): HIRAKU's RtEffect.dll in the program's copy (the
     // game imports it: HIRAKU's way in, ezusb_dev.c and rteffect.c), the plug's code for it, and the
     // cabinet's software id beside the program folders, which the cabinet's install writes (without it:
@@ -766,8 +823,16 @@ public:
                owed_ms());
         g_plain_letters = true;   // (win_path)
         contents_ = contents;
-        if (contents_.empty() || !hk::sys::is_dir(contents_ + "/modules")) {
-            fprintf(stderr, "hiraku-pc: %s isn't the game's folder (modules/, prop/, its data)\n", contents_.c_str());
+        // program=PATH beside contents=: the program's folder (modules/, prop/: an older version's) run
+        // on the data of another contents folder (a later installed version's, only read); else both
+        // are contents=
+        pc64_program_ = m["program"].empty() ? contents_ : program_;
+        if (pc64_program_ != contents_ && (contents_.empty() || !hk::sys::is_dir(contents_ + "/data"))) {
+            fprintf(stderr, "hiraku-pc: %s isn't a game's folder with its data (data/): the program's data isn't there\n", contents_.c_str());
+            return false;
+        }
+        if (pc64_program_.empty() || !hk::sys::is_dir(pc64_program_ + "/modules")) {
+            fprintf(stderr, "hiraku-pc: %s isn't the game's folder (modules/, prop/, its data)\n", pc64_program_.c_str());
             return false;
         }
         family_ = m.count("family") ? m["family"] : "pcpopnhc";
@@ -785,6 +850,33 @@ public:
         save_ = o.nvram_dir.empty() ? hk::user_data_dir(o.root) + "/" + game_ : o.nvram_dir;
         if (!take_save_folder()) return false;
         mkdirs(save_ + "/run");
+        // update=PATH (update2=, update3=...: in order): a version made of the base's folders with
+        // updates over them, each a contents folder holding only what it changes (modules/, prop/,
+        // data/), only read. Their data is laid over the base's by the loader (HK_PC64_UPDATE, under
+        // the mods); their program over the base's program in the save folder's program/
+        // (merge_program: the loader knows one program folder)
+        std::vector<std::string> updates;
+        for (int i = 1; i < 10; i++) {
+            const std::string key = i == 1 ? "update" : "update" + std::to_string(i), p = m[key];
+            if (p.empty()) break;
+            const std::string dumps = o.root + "/dumps/" + game_;
+            updates.push_back(p[0] == '/' || (p.size() > 1 && p[1] == ':') ? p : dumps + "/" + p);
+            if (!hk::sys::is_dir(updates.back())) {
+                fprintf(stderr, "hiraku-pc: %s (machine.txt's %s=) isn't a folder: the update isn't there\n", updates.back().c_str(), key.c_str());
+                return false;
+            }
+        }
+        std::string update_list;
+        if (!updates.empty()) {
+            if (!merge_program(pc64_program_, updates, save_ + "/program")) return false;
+            for (const std::string &u : updates) {
+                update_list += (update_list.empty() ? "" : ";") + win_path(u);
+                printf("hiraku-pc: the update %s over %s\n", u.c_str(), contents_.c_str());
+            }
+            pc64_program_ = save_ + "/program";
+        }
+        set_env("HK_PC64_UPDATE", update_list);          // (runtime/pc64/files.c)
+        set_env("HK_PC64_SOFT", m.count("soft") ? m["soft"] : "");   // the program's own soft ID (runtime/pc64/main.c)
         const std::string bin_dir = hk::sys::exe_path().substr(0, hk::sys::exe_path().rfind('/'));
         loader_ = bin_dir + "/pc/hiraku-pc64.exe";
         if (file_size(loader_) == UINT64_MAX) {
@@ -798,6 +890,7 @@ public:
         if (!make_link()) return false;
         set_env("HK_PC64_SAVE", win_path(save_ + "/run"));
         set_env("HK_PC64_LOG", win_path(save_ + "/pc.log"));
+        set_env("HK_PC64_DATA_ROOT", pc64_program_ != contents_ ? win_path(contents_) : "");   // (runtime/pc64/main.c)
         if (!ea_.pcbid.empty()) set_env("HK_PC64_PCBID", ea_.pcbid);   // (-p: the cabinet's own, not ea3-config's)
         // --single-screen: the save folder's single-screen/ (the game's files rearranged for one 4:3
         // screen, made from the player's own) read before the game's (the loader's HK_PC64_OVERLAY)
@@ -835,7 +928,10 @@ public:
         set_env("HK_PC_PATCHES", plist.empty() ? "" : win_path(save_ + "/mods-patches.txt"));
         if (!plist.empty()) printf("mods: %zu memory patches go to the game\n", patches_.size());
         { std::ofstream(save_ + "/pc.log", std::ios::trunc); }
-        printf("hiraku-pc: %s from %s; saves in %s\n", game_.c_str(), contents_.c_str(), save_.c_str());
+        if (pc64_program_ != contents_)
+            printf("hiraku-pc: %s from %s, its data from %s; saves in %s\n", game_.c_str(), pc64_program_.c_str(), contents_.c_str(), save_.c_str());
+        else
+            printf("hiraku-pc: %s from %s; saves in %s\n", game_.c_str(), contents_.c_str(), save_.c_str());
         fflush(stdout);
         return true;
     }
@@ -1017,9 +1113,16 @@ public:
         // the loaders' games: their code is the DLL the loader starts (popn22.dll, popn.dll), in the
         // game's folder's modules/
         if (m.count("loader") && !m["contents"].empty()) {
-            const std::string c = m["contents"];
+            // (a 64-bit game's program from another folder than its data's: program=)
+            const std::string c = m["loader"] == "pc64" && !m["program"].empty() ? m["program"] : m["contents"];
             const std::string dll = !m["exe"].empty() ? m["exe"] : m["loader"] == "pc64" ? "popn.dll" : "popn22.dll";
-            return (c[0] == '/' || (c.size() > 1 && c[1] == ':') ? c : dumps + "/" + c) + "/modules/" + dll;
+            const auto full = [&](const std::string &p) { return p[0] == '/' || (p.size() > 1 && p[1] == ':') ? p : dumps + "/" + p; };
+            // (a version made of updates over a base: the last update's DLL when it has one)
+            for (int i = 9; i >= 1 && m["loader"] == "pc64"; i--) {
+                const std::string u = m[i == 1 ? "update" : "update" + std::to_string(i)];
+                if (!u.empty() && file_size(full(u) + "/modules/" + dll) != UINT64_MAX) return full(u) + "/modules/" + dll;
+            }
+            return full(c) + "/modules/" + dll;
         }
         if (m.count("loader") || m["program"].empty() || m["exe"].empty()) return {};
         const std::string p = m["program"];
@@ -3123,7 +3226,7 @@ private:
     bool start_game() {
         std::vector<std::string> cmd = {win_path(run_prog_ + "/" + exe_)};
         std::string dir = win_path(run_prog_);
-        if (pc64_) cmd = {win_path(loader_), win_path(contents_), exe_}, dir = win_path(save_ + "/run");
+        if (pc64_) cmd = {win_path(loader_), win_path(pc64_program_), exe_}, dir = win_path(save_ + "/run");
         if (pc32_) cmd.push_back("."), dir = win_path(save_ + "/run");   // the loader's game folder: run/, AVS2's root
         run_ms_env();
         // HK_PC_GAME_PRIORITY: the game's process given hiraku-pc's own priority class (above normal
@@ -3333,7 +3436,7 @@ private:
             }
             if (r != 0) fprintf(stderr, "hiraku-pc: wineboot said %d\n", r);
         }
-        const std::string exe_path = pc64_ ? loader_ : run_prog_ + "/" + exe_, game_dir = pc32_ ? "." : win_path(contents_);
+        const std::string exe_path = pc64_ ? loader_ : run_prog_ + "/" + exe_, game_dir = pc32_ ? "." : win_path(pc64_ ? pc64_program_ : contents_);
         // The program and the folder it starts in are given to Wine by this machine's names, which Wine
         // reads in the locale's letters: where they have letters outside ASCII they go through the links
         // too (gamepath.h), the program by its Windows name and the folder by its path under Wine's own
@@ -3442,6 +3545,7 @@ private:
     std::string market_;              // --market: the 64-bit loader's HK_PC64_MARKET
     bool cameras_ = false;            // --cameras: the 64-bit loader's HK_PC64_CAMERA
     std::string contents_, loader_;   // its game folder, hiraku-pc64.exe (contents_: the 32-bit one's too)
+    std::string pc64_program_;        // the 64-bit one's program folder (modules/, prop/): contents_, or machine.txt's program=
     hk::EaOptions ea_;
     std::unique_ptr<hk::ea::Server> server_;
     hk::ea::RelayServer relay_;

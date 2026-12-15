@@ -318,13 +318,24 @@ bool matches(const char *pattern, const std::string &model, bool wild) {
 }
 }  // namespace
 
-std::vector<std::string> own_modules(const Game &g) {
+std::vector<std::string> own_modules(const Game &g, const std::string &model) {
     std::vector<std::string> out;
     if (!g.module_prefix) return out;
-    // the later PC beatmania IIDX's (the game's log's module_add lines at start-up)
+    // the later PC beatmania IIDX's (the game's log's module_add lines at start-up). Its versions
+    // share the model: the call's release date code (the model's fifth part) tells the version,
+    // whose modules have its own prefix (the same methods), from each version's first code (its
+    // games/<id>/game.toml release_from) up to the next's; the row's prefix for a model without one
     static const char *const IIDX_PC_LATER[] = {"pc", "music", "shop", "grade", "lobby", "streaming", "gameSystem"};
-    if (g.family == Family::iidx_pc_later)
-        for (const char *s : IIDX_PC_LATER) out.push_back(std::string(g.module_prefix) + s);
+    static const struct { const char *from, *prefix; } IIDX_PC_VERSIONS[] = {
+        {"2024090000", "IIDX32"}, {"2025090000", "IIDX33"}, {"2026090000", "IIDX34"}};   // (in order)
+    std::string prefix = g.module_prefix;
+    if (g.family == Family::iidx_pc_later) {
+        const size_t at = model.rfind(':');
+        const std::string ext = model.size() == 20 && at == 9 ? model.substr(10) : "";
+        for (const auto &v : IIDX_PC_VERSIONS)
+            if (ext.size() == 10 && ext >= v.from) prefix = v.prefix;
+        for (const char *s : IIDX_PC_LATER) out.push_back(prefix + s);
+    }
     return out;
 }
 

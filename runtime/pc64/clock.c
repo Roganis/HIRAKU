@@ -18,7 +18,8 @@
 //   - the vtable slot + setter: `33 d2 e9 <rel32>` whose target is `88 51 08 c3`
 //   - the start-up read site: `48 81 c1 <imm32> e8 <rel32>` whose target is `0f b6 41 08 c3`
 //     (the imm32 is the clock object's offset in the I/O object, the 08 the flag's offset in it)
-//   - the backup saver: its 65-byte prologue, the stack-cookie pointer's displacement masked out
+//   - the backup saver: its 65-byte prologue, the stack-cookie pointer's displacement and the
+//     frame's sizes (the record's size moves with each version) masked out
 //   - the I/O object: the one singleton-getter candidate (init-once prologue
 //     `push rbx; sub rsp,0x30; mov [rsp+0x20],-2; ...`) whose RIP-relative lea points at a static
 //     holding an object whose +<imm32> qword is that vtable
@@ -32,6 +33,7 @@
 // the board stand-in (board_iidx.c) reads it via pc64_clock_test_held(). No frame-number timing:
 // the file events drive it. (A guard timeout releases the hold if no write ever comes.)
 #include "pc64.h"
+#include "../pc/link.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -142,7 +144,9 @@ static void scan_site(char *base, uint8_t *code, size_t n) {
         }
     }
 }
-// the backup saver: 65-byte prologue, the cookie pointer's displacement (offset 24..27) masked
+// the backup saver: 65-byte prologue, the cookie pointer's displacement (offset 24..27) masked, and
+// the frame's sizes, which follow the backup record's (a later version's is smaller): the frame
+// pointer's lea (10, 11), the stack's sub (17, 18), the cookie's slot (34, 35), the record's clear (61)
 static const uint8_t SAVER_PAT[] = {
     0x48, 0x89, 0x5c, 0x24, 0x10, 0x55, 0x48, 0x8d, 0xac, 0x24, 0xf0, 0xfd, 0xff, 0xff,
     0x48, 0x81, 0xec, 0x10, 0x03, 0x00, 0x00, 0x48, 0x8b, 0x05, 0, 0, 0, 0,
@@ -154,7 +158,7 @@ static void scan_saver(char *base, uint8_t *code, size_t n) {
     for (size_t i = 0; i + sizeof SAVER_PAT <= n; i++) {
         size_t k = 0;
         while (k < sizeof SAVER_PAT) {
-            if (k >= 24 && k < 28) { k++; continue; }
+            if ((k >= 24 && k < 28) || k == 10 || k == 11 || k == 17 || k == 18 || k == 34 || k == 35 || k == 61) { k++; continue; }
             if (code[i + k] != SAVER_PAT[k]) break;
             k++;
         }
@@ -276,6 +280,22 @@ static int is_cabinet(const char *path) {
     return n >= sizeof tail2 - 1 && !_stricmp(path + n - (sizeof tail2 - 1), tail2);
 }
 
+// An older version's avs-config may keep the backup under hashed names (dev\nvram\_NVRAM_\<n>\<xx>\<sha1>,
+// an nvram2 file system over dev/nvram): its cabinet.xml has no name of its own there.
+// Such a store's files stand for it: the store missing before AVS2's boot arms the first boot, a
+// failed open in it holds TEST, the first write in it releases it
+static int is_store(const char *path) {
+    if (!path) return 0;
+    for (const char *p = path; *p; p++)
+        if (!_strnicmp(p, "nvram\\_NVRAM_\\", 14) || !_strnicmp(p, "nvram/_NVRAM_/", 14)) return 1;
+    return 0;
+}
+
+static int g_store_new = -1;   // the hashed store missing before AVS2's boot (its mount makes it)
+void pc64_clock_before_boot(void) {
+    g_store_new = GetFileAttributesA("dev\\nvram\\_NVRAM_") == INVALID_FILE_ATTRIBUTES;
+}
+
 static int g_armed;          // no backup file when the run began
 static int g_holding, g_never, g_saw_write, g_done, g_shop_done, g_in;
 static DWORD g_hold_since;
@@ -284,8 +304,48 @@ static DWORD g_hold_since;
 static HANDLE(WINAPI *r_CFA)(LPCSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 static HANDLE(WINAPI *r_CFW)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 
+// In a hashed store the files are known only by their hashed names, compared past the first letter
+// (the store's copies 0..3 and its journal's names differ in the folder and that letter). TEST is
+// not held there: the store's game reads its backup at the start of its boot, so a held (or pulsed)
+// TEST opens its test menu instead of answering its BACKUP DATA box (seen in the rig). The
+// operator's one TEST press on that box makes the backup: the first file created after that press
+// among those whose open had failed is its write, which lets the clock and the shop name be set as
+// below (the store's own files made at the mount, before the press, don't count)
+#define STORE_MISSING 32
+static char g_missing[64], g_failed[STORE_MISSING][44];
+static unsigned g_nfailed;
+static volatile int g_test_seen;
+static const char *store_key(const char *path) {
+    const char *k = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '\\' || *p == '/') k = p + 1;
+    return *k ? k + 1 : k;
+}
+
 static void note(const char *path, DWORD acc, HANDLE h) {
-    if (g_in || !is_cabinet(path)) return;
+    if (g_in || !(is_cabinet(path) || is_store(path))) return;
+    if (is_store(path) && !is_cabinet(path)) {
+        const char *key = store_key(path);
+        if (h == INVALID_HANDLE_VALUE) {
+            if (g_armed && !g_never && strlen(key) < sizeof g_failed[0]) {
+                unsigned i = 0;
+                while (i < g_nfailed && strcmp(g_failed[i], key)) i++;
+                if (i == g_nfailed && g_nfailed < STORE_MISSING) strcpy(g_failed[g_nfailed++], key);
+                if (!g_missing[0]) {
+                    strcpy(g_missing, key);
+                    pc64_log("clock: no backup yet (its open in the hashed store failed): TEST on the game's BACKUP DATA box makes it");
+                }
+            }
+        } else if ((acc & (GENERIC_WRITE | GENERIC_ALL)) && g_missing[0] && g_test_seen && !g_never) {
+            unsigned i = 0;
+            while (i < g_nfailed && strcmp(g_failed[i], key)) i++;
+            if (i == g_nfailed) return;
+            pc64_log("clock: the game's backup made in the hashed store after TEST (thread %lu)", GetCurrentThreadId());
+            g_never = 1;
+            g_saw_write = 1;
+        }
+        return;
+    }
     if (h == INVALID_HANDLE_VALUE) {
         if (g_armed && !g_holding && !g_never) {
             g_holding = 1;
@@ -327,6 +387,7 @@ unsigned pc64_clock_test_held(void) {
 // Called from the board stand-in's status poll: once, on a backup the game has just created, set
 // the clock flag and save through the game's own routines (nothing when the flag is already set)
 void pc64_clock_poll(void) {
+    if (g_missing[0] && !g_test_seen && ((pc64_held & PC64_IN_TEST) || (pc64_link_pad() & HK_PC_C02_TEST))) g_test_seen = 1;   // (the IIDX layout's TEST, as the boards read it)
     if ((g_done && g_shop_done) || !g_saw_write || !g_armed || g_in) return;
     if (!g_found) {
         g_found = 1;
@@ -352,7 +413,8 @@ void pc64_clock_poll(void) {
     if (!g_shop_done && g_shop_ok) {   // the same moment: the shop name the operator would set
         g_shop_done = 1;
         uint8_t *shop = (uint8_t *)g_io + g_shop_off;
-        const int r = ((int (*)(void *))g_shop_decider)(shop);
+        // (its answer is a byte: a later version leaves the rest of the register as it was)
+        const int r = ((uint8_t (*)(void *))g_shop_decider)(shop);
         if (r == 0) {
             pc64_log("shop name: the game's decider already passes: nothing done");
         } else {
@@ -362,7 +424,7 @@ void pc64_clock_poll(void) {
             ((void (*)(void *, const char *))g_shop_setter)(shop, pc64_ami_rom());
             const int sr = ((int (*)(void *))g_saver)(g_io);
             g_in = 0;
-            const int r2 = ((int (*)(void *))g_shop_decider)(shop);
+            const int r2 = ((uint8_t (*)(void *))g_shop_decider)(shop);
             uint8_t after[9] = {0};
             memcpy(after, shop + g_shop_str, 8);
             pc64_log("shop name: the game's own setter+saver done once on the new backup (thread %lu; setter %p, decider %p, saver %p, shop %p, string +0x%x): the decider was %d, the saver returned %d, now %d; the name was %02x%02x%02x%02x.. now '%s'",
@@ -376,7 +438,8 @@ void pc64_clock_install(HMODULE game) {
     if (!game) return;
     g_game = game;
     g_image_size = ((IMAGE_NT_HEADERS *)((char *)game + ((IMAGE_DOS_HEADER *)game)->e_lfanew))->OptionalHeader.SizeOfImage;
-    g_armed = GetFileAttributesA("dev\\nvram\\cabinet.xml") == INVALID_FILE_ATTRIBUTES;
+    g_armed = GetFileAttributesA("dev\\nvram\\cabinet.xml") == INVALID_FILE_ATTRIBUTES &&
+              (g_store_new == 1 || GetFileAttributesA("dev\\nvram\\_NVRAM_") == INVALID_FILE_ATTRIBUTES);
     pc64_log("clock: %s at the run's start", g_armed ? "no dev\\nvram\\cabinet.xml" : "a backup already there");
     void *o;
     HMODULE avs = GetModuleHandleA("avs2-core.dll");

@@ -1,0 +1,39 @@
+# The later PC beatmania IIDX's previous version (model LDJ, games/iidx32): the same row and answers as
+# iidx-pc-later.txt, told apart by the call's release date code (the model's fifth part): services.get
+# lists that version's own modules under its own prefix (own_modules()), and its calls, made under
+# those names, are answered by suffix as the later version's. A model with a later code still gets the
+# row's prefix. Its own shapes: pc get's bgnflg, shop getname's closing time (cls_opt hr mi) and
+# getrank's rows as s16 (a stage's score kept, then read back). Made-up data.
+model LDJ:J:A:A:2025082500
+>e <services method="get"/>
+< 200 info=1-484b0001-0001 long:1649 sha256:ceda8a87800e10f1fe69b2d14171e39d279e073c80418c2aa835c7b39be1c4b8 <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.t...
+>e <IIDX32shop method="getname"/>
+< 200 info=1-484b0002-0002 <response><IIDX32shop status="0" opname="HIRAKU" pid="13" cls_opt="0" hr="0" mi="0"></IIDX32shop></response>
+>e <IIDX32shop method="getclosingtime"/>
+< 200 info=1-484b0003-0003 <response><IIDX32shop status="0"><exist __type="bool">0</exist></IIDX32shop></response>
+>e <cardmng method="inquire" cardtype="1" cardid="E004010000001A11" update="0"/>
+< 200 info=1-484b0004-0004 <response><cardmng status="112"></cardmng></response>
+>e <cardmng method="getrefid" cardtype="1" cardid="E004010000001A11" newflag="1" passwd="4321"/>
+< 200 info=1-484b0005-0005 <response><cardmng status="0" refid="48524B0000000001"></cardmng></response>
+>e <IIDX32pc method="oldget" rid="48524B0000000001"/>
+< 200 info=1-484b0006-0006 <response><IIDX32pc status="0"></IIDX32pc></response>
+>e <IIDX32pc method="getname" rid="48524B0000000001"/>
+< 200 info=1-484b0007-0007 <response><IIDX32pc status="0" name="" idstr="" pid="13"></IIDX32pc></response>
+>e <IIDX32pc method="reg" did="48524B0000000001" rid="48524B0000000001" cid="E004010000001A11" name="OLDER" pid="13" lid="HIRAKU"/>
+< 200 info=1-484b0008-0008 <response><IIDX32pc status="0" id="10000001" id_str="1000-0001"></IIDX32pc></response>
+>e <IIDX32pc method="get" rid="48524B0000000001" did="48524B0000000001" lid="HIRAKU" pid="13" cid="E004010000001A11" ctype="1" ccode=""/>
+< 200 info=1-484b0009-0009 <response><IIDX32pc status="0"><pcdata id="10000001" idstr="1000-0001" name="OLDER" pid="13" spnum="0" dpnum="0" sach="0" dach="0" mode="0" category="0" pmode="0" ngrade="0" rtype="0" naviflg="0" bgnasst="0" player_kind="0" sp_opt="0" dp_opt="0" dp_opt2="0" gpos="0" s_sorttype="0" d_sorttype="0" s_pace="0" d_pace="0" s_gno="0" d_gno="0" s_sub_gno="0" d_sub_gno="0" s_gtype="0" d_gtype="0" s_sdlen="0" d_sdlen="0" s_sdtype="0" d_sdtype="0" s_timing="0" d_timing="0" s_notes="0" d_notes="0" s_judge="0" d_judge="0" s_judgeAdj="0" d_judgeAdj="0" s_hispeed="0" d_hispeed="0" s_liflen="0" d_liflen="0" s_disp_judge="0" d_disp_judge="0" s_opstyle="0" d_opstyle="0" s_graph_score="0" d_graph_score="0" s_auto_scrach="0" d_auto_scrach="0" s_gauge_disp="0" d_gauge_disp="0" s_lane_brignt="0" d_lane_brignt="0" s_camera_layout="0" d_camera_layout="0" s_ghost_score="0" d_ghost_score="0" s_tsujigiri_disp="0" d_tsujigiri_disp="0" s_auto_adjust="0" d_auto_adjust="0" s_timing_split="0" d_timing_split="0" s_visualization="0" d_visualization="0" s_classic_hispeed="0" d_classic_hispeed="0" movie_thumbnail="0" s_laneobj_brignt="0" d_laneobj_brignt="0" bgnflg="0"/><grade sgid="-1" dgid="-1"></grade><rlist></rlist><rlist_sub/></IIDX32pc></response>
+>e <IIDX32music method="getrank" iidxid="10000001" cltype="0"/>
+< 200 info=1-484b000a-000a <response><IIDX32music status="0"><style type="0"/></IIDX32music></response>
+>e <IIDX32music method="reg" iidxid="10000001" mid="10001" clid="2" mlevel="7" pgnum="100" gnum="50" mnum="30" cflg="1" dj_level="5" pid="13" opt="0" opt2="0" pside="0" rankside="0" location_id="HIRAKU"/>
+< 200 info=1-484b000b-000b <response><IIDX32music status="0" mid="10001" clid="2"></IIDX32music></response>
+>e <IIDX32music method="getrank" iidxid="10000001" cltype="0"/>
+< 200 info=1-484b000c-000c <response><IIDX32music status="0"><style type="0"/><m __type="s16" __count="17">-1 10001 0 0 1 0 0 0 0 250 0 0 -1 -1 30 -1 -1</m></IIDX32music></response>
+model LDJ:J:A:A:2026081900
+>e <services method="get"/>
+< 200 info=1-484b000d-000d long:1649 sha256:b0eb938080aa41295bdebc6c6182fde92c118bfd501a39ff0a22dffac43573dd <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.t...
+= b68baa478a036c267abebbfef3ec13cea6d3f866d8442962f8c436b29b891322 68 cards
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
+= f001b450d0a8a8b92cf0b4a4e15e74051feaf69328c86b432c374e54a983c0fb 51 iidx-LDJ-players
+= c75db33134ba4b2119ec5c0fc79b8fe652d79f692e5d1181a3a14beeca705331 122 iidx-LDJ-scores
+= 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3 2 refid

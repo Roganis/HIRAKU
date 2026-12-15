@@ -27,7 +27,8 @@ void pc64_patch(void *slot, void *fn);   // a pointer (an import or a vtable's) 
 // The pieces, each hooked into the game's DLL (game) or AVS2's core (avs) before the game starts
 int pc64_game_is_iidx(void);            // main.c: this run's game is a 64-bit PC IIDX (its DLL bm2dx.dll)
 void pc64_keystub_install(HMODULE game); // keystub.c: the license key (kbt.dll, kld.dll), shared by the boards
-void pc64_files_install(HMODULE game, const char *game_dir);   // files.c: the data mounted from the game's folder
+void pc64_files_install(HMODULE game, const char *game_dir, const char *program_dir);   // files.c: the data mounted from
+                                                                                          // the game's folder (program_dir: modules\, prop\)
 const char *pc64_files_last_miss(unsigned long *err);   // files.c: the last of its data files the game couldn't open (NULL: none)
 const char *pc64_data_folder(void);        // files.c: the game's data folder's name (plain_data, or data)
 const char *pc64_game_folder(void);        // ... the game's folder ("": the current one)
@@ -40,6 +41,7 @@ void pc64_acio_install(HMODULE game);       // acio.c: the older cabinet's card 
 void pc64_bi2a_install(HMODULE game);       // bi2a.c: the older cabinet's serial board (BIO2, BI2A firmware) at the game's imports
 void pc64_clock_install(HMODULE game);       // clock.c: a 64-bit PC IIDX's clock record, first-boot TEST
 unsigned pc64_clock_test_held(void);         // clock.c: TEST reported held on a first boot (the board reads it)
+void pc64_clock_before_boot(void);           // clock.c: the backup's hashed store there before AVS2 mounts it?
 void pc64_clock_poll(void);                  // clock.c: the clock-set once on a new backup (the board's poll calls it)
 const char *pc64_ami_rom(void);              // board.c: the AMI ROM's id string (the lid; the first boot's shop name)
 void pc64_net_install(HMODULE avs);        // net.c: the network card, e-AMUSEMENT's port, the keepalive

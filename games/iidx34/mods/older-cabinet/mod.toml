@@ -1,0 +1,37 @@
+name = "The older cabinet's mode"
+version = "0.1"
+game = "iidx34"
+author = "HIRAKU"
+description = "Runs the game's older cabinet's mode (one screen, no touch panel, the PIN typed on the card readers' 10-keys) at 120 Hz, judge windows kept in 60ths of a second."
+
+# This program sets the older cabinet's mode (2) itself, whatever the cabinet's model file says: the
+# mode's default store the other versions' mods change isn't there (nothing to patch). The four
+# patches below are the other versions' rate patches, at this program's places (the bytes around
+# each the same)
+
+# The modes' table {mode: (screens, Hz)}: the 60 Hz modes (1 and 2) at 120 Hz
+[[patch]]
+module = "bm2dx.dll"
+address = 0x9700f1
+original = "c745db3c 000000"   # mode 1: 60
+replace  = "c745db78 000000"   # 120
+
+[[patch]]
+module = "bm2dx.dll"
+address = 0x97010e
+original = "c745db3c 000000"   # mode 2: 60
+replace  = "c745db78 000000"   # 120
+
+# The game's frames-a-second getter: no fixed 60 in mode 2 (the table's rate)
+[[patch]]
+module = "bm2dx.dll"
+address = 0x9702fe
+original = "83780802 b83c0000 007403"   # cmp [cfg+8], 2; mov eax, 60; je +3
+replace  = "83780802 b83c0000 009090"   # ... nop nop
+
+# The judge windows (in frames) to milliseconds: always in 60ths of a second (not by the measured rate)
+[[patch]]
+module = "bm2dx.dll"
+address = 0x73ef68
+original = "83780802 660f6ef1 0f5bf6 7513"   # cmp [cfg+8], 2; ...; jne
+replace  = "83780802 660f6ef1 0f5bf6 eb13"   # ... jmp

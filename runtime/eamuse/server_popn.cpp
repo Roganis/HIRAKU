@@ -85,7 +85,7 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
         if (g.family == Family::iidx_pc_later)
             for (const char *mod : {"apsmanager", "sidmgr", "dlstatus", "eacoin", "ins"})
                 items += std::string("<item name=\"") + mod + "\" url=\"http://" + esc(host) + "/\"/>";
-        for (const std::string &mod : own_modules(g))   // the game's own modules (games.cpp: kept in one place)
+        for (const std::string &mod : own_modules(g, call.model))   // the game's own modules (games.cpp: kept in one place)
             items += "<item name=\"" + mod + "\" url=\"http://" + esc(host) + "/\"/>";
         return "<services expire=\"600\" status=\"0\">" + items + "</services>";
     }
@@ -357,8 +357,11 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
     // server answers it (server_iidx.cpp's shop getname): this server's shop name and prefecture.
     // (getclosingtime's answer is not given: the game's handler rejected both shapes tried, so the
     // call gets the empty fallback; it only feeds an info box, not a start-up stop)
+    // The oldest of the three (modules IIDX32...) reads the closing time in getname's answer too
+    // (cls_opt hr mi: none); its "receiver returns failure" without them.
     if (g.family == Family::iidx_pc_later && f == "getname" && module_suffix(m) == "shop")
-        return "<" + m + " status=\"0\" opname=\"" + esc(shop_name()) + "\" pid=\"" + std::to_string(shop_pref()) + "\"/>";
+        return "<" + m + " status=\"0\" opname=\"" + esc(shop_name()) + "\" pid=\"" + std::to_string(shop_pref()) + "\"" +
+               (m.rfind("IIDX32", 0) == 0 ? " cls_opt=\"0\" hr=\"0\" mi=\"0\"" : "") + "/>";
     if (m == game) return answer_game(game, r);   // pop'n 11 on: <D11 type=.. method=..>
     return "";
 }

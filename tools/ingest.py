@@ -2046,11 +2046,40 @@ def main() -> int:
     if pc64s:
         rc = 0
         for f, (game, contents, soft) in pc64s:
+            if game is None:   # its model's, but no version HIRAKU knows (pc_version)
+                code = ":".join(soft.get(k, "?") for k in ("model", "dest", "spec", "rev", "ext"))
+                print(f"ERROR    {contents}: a version of model {soft.get('model', '?')} HIRAKU doesn't know ({code}: "
+                      "an earlier release date code than any of its games')")
+                rc |= 1
+                args.inputs.remove(f)
+                continue
+            # an update (a contents folder holding only what it changes, its manifest listing the whole
+            # version): attached to an added base of the same model, both read where they are
+            if game["pc"].get("loader", "pc64") == "pc64" and (manifest := update_manifest(contents)) is not None:
+                if args.place == "move":   # the update's folder, into dumps/<game>/update
+                    to = os.path.join(args.out, game["id"], "update")
+                    print(f"folder   update ({move_file(contents, to)} into {game['id']}/)")
+                    contents = to
+                rc |= ingest_pc64_update(args, game, contents, soft, manifest)
+                args.inputs.remove(f)
+                continue
+            # a 64-bit game's program folder alone (modules/, prop/, no data/): run on the data of an
+            # installed version of the same model, which it names; refused when there is none
+            data = None
+            if game["pc"].get("loader", "pc64") == "pc64" and not os.path.isdir(os.path.join(contents, "data")):
+                data = installed_data(args, game)
+                if data is None:
+                    print(f"ERROR    {game.get('title', game['id'])}: {contents} is its program alone (modules/, prop/, no data/), "
+                          f"and no game of model {game['pc'].get('model')} with its data is added to use it with: add that "
+                          "version's whole folder first, then this one")
+                    rc |= 1
+                    args.inputs.remove(f)
+                    continue
             if args.place == "move":   # the contents folder, into dumps/<game>/
                 to = os.path.join(args.out, game["id"], "contents")
                 print(f"folder   contents ({move_file(contents, to)} into {game['id']}/)")
                 contents = to
-            rc |= ingest_pc64(args, game, contents, soft)
+            rc |= ingest_pc64(args, game, contents, soft, data)
             args.inputs.remove(f)
         if not args.inputs:
             return rc
@@ -2201,28 +2230,165 @@ def contents_folder(folder: str) -> tuple[dict, str, dict] | None:
                 soft["ext"] = release.group(1) if release else "?"
         if not soft:
             continue
-        for g in games:
-            dll = g["pc"].get("dll", "")
-            if soft.get("model") == g["pc"].get("model") and os.path.isfile(os.path.join(top, "modules", dll)):
-                return g, os.path.abspath(top), soft
+        found = [g for g in games
+                 if soft.get("model") == g["pc"].get("model") and os.path.isfile(os.path.join(top, "modules", g["pc"].get("dll", "")))]
+        if found:
+            return pc_version(found, soft), os.path.abspath(top), soft
     return None
 
 
-def ingest_pc64(args, game: dict, contents: str, soft: dict) -> int:
+def pc_version(found: list[dict], soft: dict) -> dict | None:
+    """The version of a model a program folder is, among the games of that model and DLL: by its
+    release date code (soft/ext), each version's game.toml [pc] release_from its first (the last one
+    not after the folder's code); a game without one is the model's only version. None: a version
+    before every one HIRAKU knows (or a folder without a date code where versions need one)."""
+    dated = sorted((g for g in found if g["pc"].get("release_from")), key=lambda g: g["pc"]["release_from"])
+    ext = soft.get("ext", "")
+    fits = [g for g in dated if re.fullmatch(r"\d{10}", ext) and g["pc"]["release_from"] <= ext]
+    if fits:
+        return fits[-1]
+    undated = [g for g in found if not g["pc"].get("release_from")]
+    return undated[0] if undated else None
+
+
+def installed_data(args, game: dict) -> tuple[str, dict] | None:
+    """For a 64-bit game's program folder without data: the contents folder (with data/) of a game of
+    the same model already added (dumps/<id>/machine.txt's contents=), the newest version's when
+    there are several; and that game. None: no such game."""
+    model, found = game["pc"].get("model"), []
+    by_id = {g.get("id"): g for g in all_games()}
+    for path in glob.glob(os.path.join(args.out, "*", "machine.txt")):
+        with open(path, errors="replace") as fh:
+            m = dict(l.split("=", 1) for l in fh.read().splitlines() if "=" in l)
+        other = by_id.get(os.path.basename(os.path.dirname(path)))
+        c = m.get("contents", "")
+        if (m.get("loader") != "pc64" or not other or other["pc"].get("model") != model or not c
+                or not os.path.isdir(os.path.join(c, "data")) or not os.path.isdir(os.path.join(c, "modules"))):
+            continue
+        found.append((other["pc"].get("release_from", ""), other["id"] != game["id"], os.path.abspath(c), other))
+    if not found:
+        return None
+    _, _, c, other = max(found, key=lambda x: (x[1], x[0]))   # (another game's first, the newest)
+    return c, other
+
+
+MANIFEST = os.path.join("data", "__metadata.metatxt")
+
+
+def update_manifest(contents: str) -> list[dict] | None:
+    """A 64-bit game's update folder: a contents folder (modules/, prop/, data/) holding only what
+    it changes, whose data/__metadata.metatxt (JSON: "files", each with its path under data/ as
+    "spath" and its size as "ssize") lists every data file the whole version has. Its entries when
+    the folder lacks some of them (an update); None for anything else (no manifest, one that can't be
+    read, or a whole version's folder)."""
+    path = os.path.join(contents, MANIFEST)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            files = json.load(fh).get("files")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(files, list) or not files:
+        return None
+    entries = [e for e in files if isinstance(e, dict) and isinstance(e.get("spath"), str)]
+    data = os.path.join(contents, "data")
+    have = sum(1 for e in entries if os.path.isfile(os.path.join(data, e["spath"].lstrip("/"))))
+    return entries if have < len(entries) else None
+
+
+def data_index(data: str) -> dict[str, str]:
+    """A data folder's files by their path under it, case-blind as the game's Windows sees them
+    (lower case, "/"): the file's own path"""
+    out = {}
+    for d, _, files in os.walk(data):
+        for f in files:
+            full = os.path.join(d, f)
+            out[os.path.relpath(full, data).replace(os.sep, "/").lower()] = full
+    return out
+
+
+def ingest_pc64_update(args, game: dict, update: str, soft: dict, manifest: list[dict]) -> int:
+    """A 64-bit game's update (update_manifest): attached to the base it was made for, an added
+    game's contents folder of the same model with its data (installed_data). Every file the manifest
+    names must be in the update or the base, at the manifest's size (sizes only: the base's files
+    aren't hashed). machine.txt: contents= the base, update= the update (neither copied), soft= the
+    update's soft ID with its release date code (its program's, which the base's ea3-config hasn't)"""
+    gid, pc = game["id"], game["pc"]
+    title = game.get("title", gid)
+    code = ":".join(soft.get(k, "?") for k in ("model", "dest", "spec", "rev", "ext"))
+    base = installed_data(args, game)
+    if base is None:
+        print(f"ERROR    {title}: {update} is an update (only what it changes), and no game of model {pc.get('model')} with its "
+              "whole folder is added to lay it over: add the version it updates first (its whole folder), then this one")
+        return 1
+    base_dir, base_game = base
+    if os.path.realpath(base_dir) == os.path.realpath(update):
+        print(f"ERROR    {title}: {update} is its own base: add the version it updates first")
+        return 1
+    print(f"check    {len(manifest)} files in the update's list: each in the update or in {base_game.get('title', base_game['id'])}'s "
+          "folder, at the list's size (sizes only: the base's files are not hashed)")
+    have_update, have_base = data_index(os.path.join(update, "data")), data_index(os.path.join(base_dir, "data"))
+    missing, wrong, from_update = [], [], 0
+    for e in manifest:
+        rel = e["spath"].lstrip("/").lower()
+        found = have_update.get(rel)
+        from_update += found is not None
+        found = found or have_base.get(rel)
+        if found is None:
+            missing.append(e["spath"])
+        elif isinstance(e.get("ssize"), int) and os.path.getsize(found) != e["ssize"]:
+            wrong.append(e["spath"])
+    if missing or wrong:
+        what = []
+        if missing:
+            what.append(f"{len(missing)} file{'s' if len(missing) != 1 else ''} in neither (first: {missing[0]})")
+        if wrong:
+            what.append(f"{len(wrong)} of another size than the list's (first: {wrong[0]})")
+        print(f"ERROR    {title}: the update's list names files its base doesn't have as it should: {'; '.join(what)}. "
+              f"Is {base_dir} the version this update was made for, whole?")
+        return 1
+    outdir = os.path.join(args.out, gid)
+    os.makedirs(outdir, exist_ok=True)
+    lines = ["core=pc", "loader=pc64", f"family={game.get('family', 'pcpopnhc')}", f"exe={pc['dll']}",
+             f"contents={base_dir}", f"update={update}"]
+    if re.fullmatch(r"\d{10}", soft.get("ext", "")) and all(soft.get(k) for k in ("model", "dest", "spec", "rev")):
+        lines.append(f"soft={code}")
+    with open(os.path.join(outdir, "machine.txt"), "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    kept = lambda p: "" if p.startswith(os.path.abspath(args.out)) else ": keep it there"
+    print(f"game     {gid}: {title} (a 64-bit PC game's update, {code})")
+    print(f"update   {update} (read where it is{kept(update)}): {from_update} of the list's {len(manifest)} files, the rest from its base")
+    print(f"base     {base_dir}: {base_game.get('title', base_game['id'])}'s folder, only read: nothing in it is changed")
+    print("note     keep the update in its own folder: unpacked over its base it would replace files an older version "
+          "sharing that folder still needs")
+    print(f"OK       dumps/{gid}/machine.txt")
+    return 0
+
+
+def ingest_pc64(args, game: dict, contents: str, soft: dict, data: tuple[str, dict] | None = None) -> int:
     """An AVS2 PC game: its contents folder is read where it is (tens of GB); hiraku-pc runs it in
     the save folder with hiraku-pc64.exe (runtime/pc64/, its data mounted from the folder) or
-    hiraku-pc32.exe (runtime/pc32/, its data linked into the save folder)."""
+    hiraku-pc32.exe (runtime/pc32/, its data linked into the save folder). `data`: a 64-bit game's
+    program folder alone runs on another added version's data (installed_data): program= names the
+    program's folder and contents= that data's, its saves its own."""
     gid, pc = game["id"], game["pc"]
     outdir = os.path.join(args.out, gid)
     os.makedirs(outdir, exist_ok=True)
     loader = pc.get("loader", "pc64")
     family = game.get("family", "pcpopnhc" if loader == "pc64" else "pcpopn")
-    lines = ["core=pc", f"loader={loader}", f"family={family}", f"exe={pc['dll']}", f"contents={contents}"]
+    lines = ["core=pc", f"loader={loader}", f"family={family}", f"exe={pc['dll']}"]
+    lines += [f"program={contents}", f"contents={data[0]}"] if data else [f"contents={contents}"]
     with open(os.path.join(outdir, "machine.txt"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
     code = ":".join(soft.get(k, "?") for k in ("model", "dest", "spec", "rev", "ext"))
     print(f"game     {gid}: {game.get('title', gid)} (a {'64' if loader == 'pc64' else '32'}-bit PC game, {code})")
-    print(f"contents {contents} (read where it is{'' if contents.startswith(os.path.abspath(args.out)) else ': keep it there'})")
+    kept = lambda p: "" if p.startswith(os.path.abspath(args.out)) else ": keep it there"
+    if data:
+        print(f"program  {contents} (its program alone: modules/, prop/; read where it is{kept(contents)})")
+        print(f"data     uses the data of {data[1].get('title', data[1]['id'])}: {data[0]} (only read; the saves are its own)")
+    else:
+        print(f"contents {contents} (read where it is{kept(contents)})")
     print(f"OK       dumps/{gid}/machine.txt")
     return 0
 

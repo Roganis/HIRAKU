@@ -1,0 +1,24 @@
+# the 64-bit PC beatmania IIDX's next version (model LDJ): the same loader as games/iidx33. It comes as
+# an update (a folder of only what it changes: its program, its prop's new files, its changed and new
+# data) laid over an installed version's folder, which stays as it is (machine.txt's update= beside
+# contents=: tools/ingest.py, PLAN.md section 32); its saves its own. Its program has the older
+# cabinet's mode only (one screen, the serial I/O board, the card readers' 10-keys): its mod
+# older-cabinet runs that mode at 120 Hz, on by default
+id = "iidx34"
+title = "beatmania IIDX 34 ZINRAI"
+title_latin = "beatmania IIDX 34 ZINRAI"   # for the game menu's font (ASCII)
+family = "iidx"         # IIDX cabinet: 7 keys and a turntable per player (runtime/pc64/board_iidx.c)
+core = "pc"             # Konami's own DLL, started by HIRAKU's loader (runtime/pc64/, PLAN.md section 32)
+default_mods = ["older-cabinet"]   # its one mode at the cabinet's 120 Hz (docs/MODS.md "Mods on by default")
+
+[pc]
+loader = "pc64"         # hiraku-pc64.exe: AVS2, then modules/bm2dx.dll
+dll = "bm2dx.dll"       # the update's modules/, the base's other modules beside it
+model = "LDJ"           # the update's prop/bootstrap.xml's security code
+release_from = "2026090000"   # its release date codes (soft/ext) from this one: the earlier versions
+                              # (games/iidx33, games/iidx32) before it (tools/ingest.py)
+gpu_picture = true      # Windows: the picture handed to HIRAKU's window on the graphics card (games/iidx33)
+
+[sound]
+level_db = -1           # dB: its one mode is the older cabinet's, whose mix games/iidx33's older-cabinet
+                        # mod measured 15 dB louder than the newer cabinet's (14 - 15)

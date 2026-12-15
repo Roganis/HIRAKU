@@ -40,4 +40,5 @@ private:
     bool m_running;
     QVBoxLayout *m_body;
     QWidget *m_content = nullptr;
+    QString m_pythonFailed;   // Python's own text when it couldn't start (pythonstart.h): run() says so instead
 };

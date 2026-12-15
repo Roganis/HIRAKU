@@ -631,6 +631,12 @@ if(Qt6_FOUND)
   target_include_directories(test_runlogs PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
   target_link_libraries(test_runlogs PRIVATE Qt6::Core)
   add_test(NAME launcher_run_logs COMMAND test_runlogs ${CMAKE_CURRENT_BINARY_DIR})
+  # the launcher's Python that can't start (launcher/pythonstart.h): Python's own words told from a
+  # tool's, an embeddable Python's standard library missing or a folder, the plain words, the short run
+  add_executable(test_pythonstart launcher/test_pythonstart.cpp)
+  target_include_directories(test_pythonstart PRIVATE ${CMAKE_SOURCE_DIR}/launcher ${CMAKE_SOURCE_DIR}/runtime)
+  target_link_libraries(test_pythonstart PRIVATE Qt6::Core)
+  add_test(NAME launcher_python_start COMMAND test_pythonstart ${CMAKE_CURRENT_BINARY_DIR})
   # the game menu's list and choice, the launcher's side (launcher/gamemenu.h)
   add_executable(test_gamemenu launcher/test_gamemenu.cpp)
   target_include_directories(test_gamemenu PRIVATE ${CMAKE_SOURCE_DIR}/launcher)

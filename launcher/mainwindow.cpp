@@ -85,6 +85,7 @@
 #include "modsdialog.h"
 #include "music.h"
 #include "picturedialog.h"
+#include "pythonbox.h"
 #include "unlocksdialog.h"
 #include "webpages.h"
 #include "room.h"
@@ -734,7 +735,11 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
         if (m_filesGame.isEmpty()) return;   // stopped for another game's (checkFiles)
         const QJsonObject o = QJsonDocument::fromJson(m_files.readAllStandardOutput()).object();
         if (st == QProcess::NormalExit && code == 0 && !o.isEmpty()) m_fileLists[m_filesGame] = o;
-        else m_fileLists[m_filesGame] = QJsonObject{{"error", QString::fromUtf8(m_files.readAllStandardError()).trimmed()}};
+        else if (const QString e = QString::fromUtf8(m_files.readAllStandardError()).trimmed(); pystart::failedToStart(e)) {
+            log(e + "\n");   // (Python's own text: in the log, the plain words in the details)
+            m_fileLists[m_filesGame] = QJsonObject{{"error", pystart::shortText()}};
+        } else
+            m_fileLists[m_filesGame] = QJsonObject{{"error", e}};
         const QString id = m_filesGame;
         m_filesGame.clear();
         if (const Game *g = selected(); g && g->id == id) showDetails();
@@ -746,6 +751,7 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     m_shop.setProcessChannelMode(QProcess::MergedChannels);
     connect(&m_shop, &QProcess::finished, this, [this] {
         const QString said = QString::fromUtf8(m_shop.readAll()).replace("eemall_catalogue: ", "").trimmed();
+        if (pystart::failedToStart(said)) log("ee'MALL shop: " + pystart::shortText() + "\n");
         if (!said.isEmpty()) log("ee'MALL shop: " + said + "\n");
         m_eemall->refresh();   // (the station's panel: the shop as it is now)
         showDetails();
@@ -787,6 +793,11 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
         if (!ok && !kept.isEmpty()) msg = tr("Kept: %1").arg(kept.join("\n")) + "\n\n" + msg;
         if (!errors.isEmpty()) msg += "\n\n" + errors.join("\n");
         log("\n--- " + (ok ? QString("added ") + added.join(", ") : QString("ingest failed")) + " ---\n");
+        if (!ok && added.isEmpty() && pystart::failedToStart(m_ingestOutput)) {
+            pystart::showBox(this, cfg::python(), m_ingestOutput.trimmed());   // (Python itself, not the files)
+            startIngest();
+            return;
+        }
         if (ok) QMessageBox::information(this, "HIRAKU", msg);
         else QMessageBox::warning(this, "HIRAKU", msg);
         // the ee'MALL station added, or pop'n 12 or 13 with it there: what it has now (the shop the
@@ -2649,6 +2660,12 @@ void MainWindow::startIngest() {
         QMessageBox::warning(this, "HIRAKU", tr("Adding games runs tools/ingest.py, which needs Python 3 (python.org)."));
         return;
     }
+    // the interpreter itself not starting (its folder incomplete): what to do, before any file is touched
+    if (const QString failed = pystart::problem(py); !failed.isEmpty()) {
+        log(failed + "\n");
+        pystart::showBox(this, py, failed);
+        return;
+    }
     // --copy-chd: the CHDs of the games that read them in place go into dumps/<game>/ as they are
     // (a hard link where it can be), not extracted: no chdman needed, nothing doubled in size
     m_ingest.start(py[0], py.mid(1) + QStringList{script, "--copy-chd"} + paths);
@@ -2660,7 +2677,8 @@ void MainWindow::checkForUpdate(bool asked) {
         m_check = new UpdateCheck(this);
         connect(m_check, &UpdateCheck::done, this, [this](bool ok, const QJsonObject &rel, const QString &error) {
             if (!ok) {
-                if (m_checkAsked) QMessageBox::warning(this, "HIRAKU", tr("Could not look for a new version:\n%1").arg(error));
+                if (m_checkAsked && pystart::failedToStart(error)) pystart::showBox(this, cfg::python(), error);
+                else if (m_checkAsked) QMessageBox::warning(this, "HIRAKU", tr("Could not look for a new version:\n%1").arg(error));
                 return;
             }
             if (!rel["newer"].toBool()) {

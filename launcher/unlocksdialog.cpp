@@ -25,6 +25,7 @@
 
 #include "config.h"
 #include "eemall.h"
+#include "pythonbox.h"
 
 static QString gameFile(const QString &game, const QString &name) { return cfg::rootDir() + "/games/" + game + "/" + name; }
 
@@ -238,6 +239,11 @@ void UnlocksDialog::applyAll(const QStringList &extra) {
     for (const QString &s : saves()) {
         QString e;
         run(extra, &e, s);
+        if (!m_pythonFailed.isEmpty()) {   // (the same for every save: said once, with what to do)
+            pystart::showBox(this, cfg::python(), m_pythonFailed);
+            rebuild();
+            return;
+        }
         if (e.isEmpty()) ++done;
         else if (!e.contains("no save yet")) errors << QFileInfo(s).fileName() + ": " + e;
     }
@@ -252,6 +258,12 @@ QJsonObject UnlocksDialog::run(const QStringList &extra, QString *err, const QSt
         *err = tr("tools/unlock.py needs Python 3 (python.org)");
         return {};
     }
+    // the interpreter itself not starting (its folder incomplete): said in plain words, not as Python's dump
+    m_pythonFailed = pystart::problem(py);
+    if (!m_pythonFailed.isEmpty()) {
+        *err = pystart::shortText();
+        return {};
+    }
     QProcess p;
     p.start(py[0], py.mid(1) + QStringList{cfg::rootDir() + "/tools/unlock.py", m_game, "--json", "--nvram", nvram} + extra);
     if (!p.waitForFinished(15000)) {
@@ -261,6 +273,10 @@ QJsonObject UnlocksDialog::run(const QStringList &extra, QString *err, const QSt
     QJsonObject o = QJsonDocument::fromJson(p.readAllStandardOutput()).object();
     if (o.isEmpty()) *err = QString::fromUtf8(p.readAllStandardError()).trimmed();
     else if (o.contains("error")) *err = o["error"].toString();
+    if (o.isEmpty() && pystart::failedToStart(*err)) {
+        m_pythonFailed = *err;
+        *err = pystart::shortText();
+    }
     return o;
 }
 
@@ -295,7 +311,9 @@ void UnlocksDialog::rebuild() {
         w->setWordWrap(true);
         v->addWidget(w);
     }
-    if (!err.isEmpty()) {
+    if (!err.isEmpty() && !m_pythonFailed.isEmpty()) {
+        v->addWidget(pystart::panel(cfg::python(), m_pythonFailed));
+    } else if (!err.isEmpty()) {
         auto *e = new QLabel(err);
         e->setTextFormat(Qt::PlainText);   // (a traceback's "<module>" isn't a tag)
         e->setWordWrap(true);

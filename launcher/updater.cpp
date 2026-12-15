@@ -22,6 +22,7 @@
 
 #include "config.h"
 #include "language.h"
+#include "pythonstart.h"
 #include "shell/sys.h"
 
 namespace upd {
@@ -144,7 +145,9 @@ UpdateCheck::UpdateCheck(QObject *parent) : QObject(parent) {
         const QByteArray out = m_proc.readAllStandardOutput();
         const QJsonObject rel = QJsonDocument::fromJson(out.trimmed().split('\n').last()).object();
         if (st == QProcess::NormalExit && code == 0 && !rel.isEmpty()) emit done(true, rel, {});
-        else emit done(false, {}, lastLines(m_proc.readAllStandardError() + out));
+        else if (const QByteArray all = m_proc.readAllStandardError() + out; pystart::failedToStart(QString::fromLocal8Bit(all)))
+            emit done(false, {}, QString::fromLocal8Bit(all).trimmed());   // (Python itself didn't start: all of what it said)
+        else emit done(false, {}, lastLines(all));
     });
     connect(&m_proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) emit done(false, {}, tr("Python could not be started: %1").arg(m_proc.errorString()));   // TR: %1 is the system's reason
@@ -218,7 +221,8 @@ UpdateDialog::UpdateDialog(const QJsonObject &rel, QWidget *parent) : QDialog(pa
             return;
         }
         m_bar->hide();
-        m_status->setText(tr("The update failed: %1").arg(lastLines(m_proc.readAllStandardError())));   // TR: %1 is the update script's last lines (English)
+        const QByteArray err = m_proc.readAllStandardError();
+        m_status->setText(tr("The update failed: %1").arg(pystart::failedToStart(QString::fromLocal8Bit(err)) ? pystart::shortText() : lastLines(err)));   // TR: %1 is the update script's last lines (English)
         m_go->setEnabled(true);
         m_go->setText(tr("Try again"));
     });

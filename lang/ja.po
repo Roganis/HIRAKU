@@ -1596,18 +1596,32 @@ msgctxt "Game"
 msgid "This HIRAKU has no hiraku-pc, which runs the PC games. Is the binaries folder right (Settings)?"
 msgstr "この HIRAKU には、PC 版のゲームを動かす hiraku-pc がありません。実行ファイルのフォルダー（設定）は正しいですか？"
 
-#. %1 is the game's title; .py2 is a file kind and keys a folder name (keep them)
+#. %1 is the game's title, %2 the MAME set's name; .py2, keys, kpython2.zip and the lines after the blank line are names (keep them); "All files" is Notepad's choice
 #: launcher/games.cpp
 #, qt-format
 msgctxt "Game"
 msgid ""
-"HIRAKU has no data for %1 yet. You need your own dumps: the game's .py2 file (PCSX2 Reliquary's descriptor, which names the disk image, the disk's ID, the iLink ID, the NVRAM and the two dongles) with the files it names, the PS2 BIOS ps2-0190j-20030822.bin and the MagicGate key files in a folder named keys. A MAME set and CHD alone are not enough.\n"
+"HIRAKU has no data for %1 yet. You need your own dumps: MAME's set \"%2\" (.zip, .7z or a folder) with its hard disk CHD, or the game's .py2 file with the files it names; the PS2 BIOS ps2-0190j-20030822.bin (MAME keeps it in kpython2.zip); and the MagicGate key files civ.bin, cks.bin, eks.bin and kek.bin in a folder named keys, which no MAME set has.\n"
 "\n"
-"Drop the .py2 (or its folder) with the BIOS and the keys folder on this window, or File > Add game files (the BIOS and keys only once: later games find them)."
+"Drop them on this window all at once, or File > Add game files: HIRAKU finds each file and adds the game, or says which one is missing (the BIOS and keys only once: later games find them). To make the .py2 by hand: a text file beside the game's files, saved as %2.py2 (in Notepad with \"All files\", not as .txt), holding these lines with your files' names:\n"
+"\n"
+"[Game]\n"
+"HddImagePath=<the disk>.chd\n"
+"HddIdPath=ps2_hdd_id\n"
+"NvRamPath=ps2_nvram\n"
+"DongleBlackPath=ds2430_black_<code>.bin\n"
+"DongleWhitePath=ds2430_white_<code>.bin"
 msgstr ""
-"%1 のデータがまだありません。ご自身のダンプが必要です：ゲームの .py2 ファイル（PCSX2 Reliquary の記述ファイル。ディスクイメージ、ディスクの ID、iLink ID、NVRAM、2 つのドングルを指定します）とそれが指定するファイル、PS2 BIOS の ps2-0190j-20030822.bin、keys という名前のフォルダーに入れた MagicGate のキーファイル。MAME のセットと CHD だけでは足りません。\n"
+"%1 のデータがまだありません。ご自身のダンプが必要です：MAME のセット「%2」（.zip、.7z またはフォルダー）とそのハードディスクの CHD、またはゲームの .py2 ファイルとそれが指定するファイル。PS2 BIOS の ps2-0190j-20030822.bin（MAME では kpython2.zip に入っています）。そして keys という名前のフォルダーに入れた MagicGate のキーファイル civ.bin、cks.bin、eks.bin、kek.bin（どの MAME セットにも入っていません）。\n"
 "\n"
-".py2（またはそのフォルダー）を BIOS と keys フォルダーと一緒にこのウィンドウにドロップするか、ファイル > ゲームファイルを追加 を使ってください（BIOS とキーは一度だけで、以降のゲームはそれを使います）。"
+"これらをまとめてこのウィンドウにドロップするか、ファイル > ゲームファイルを追加 を使ってください。HIRAKU が各ファイルを見つけてゲームを追加するか、足りないファイルを知らせます（BIOS とキーは一度だけで、以降のゲームはそれを使います）。.py2 を手で作るには：ゲームのファイルと同じ場所にテキストファイルを作り、%2.py2 として保存し（メモ帳では「すべてのファイル」を選び、.txt にしないでください）、次の行をご自身のファイル名に合わせて書きます：\n"
+"\n"
+"[Game]\n"
+"HddImagePath=<ディスク>.chd\n"
+"HddIdPath=ps2_hdd_id\n"
+"NvRamPath=ps2_nvram\n"
+"DongleBlackPath=ds2430_black_<コード>.bin\n"
+"DongleWhitePath=ds2430_white_<コード>.bin"
 
 #. %1 is the game's title; bios and keys are folder names (keep them)
 #: launcher/games.cpp
@@ -1691,6 +1705,123 @@ msgstr ""
 "%1 のデータがまだありません。ご自身のダンプが必要です：プログラムディスク、2 枚目のディスクまたは HDD、MAME の ROM セット「%2」（docs/PLAY.md にゲームごとの一覧があります）。\n"
 "\n"
 "このウィンドウにドロップするか、ファイル > ゲームファイルを追加 を使ってください：CHD、ディスクイメージ（.cue/.iso/.img）、セット（.zip/.7z）をまとめて。"
+
+#. %1 is the game's title
+#: launcher/gameserverdialog.cpp
+#, qt-format
+msgctxt "GameServerDialog"
+msgid "e-AMUSEMENT server: %1"
+msgstr "e-AMUSEMENT サーバー：%1"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "The e-AMUSEMENT server this game calls. Every other game keeps the one in Settings > e-AMUSEMENT."
+msgstr "このゲームが接続する e-AMUSEMENT サーバー。ほかのゲームはすべて 設定 > e-AMUSEMENT のサーバーを使います。"
+
+#. %1 is Settings' server: an address, or "the server inside HIRAKU"
+#: launcher/gameserverdialog.cpp
+#, qt-format
+msgctxt "GameServerDialog"
+msgid "As in Settings (now: %1)"
+msgstr "設定のとおり（現在：%1）"
+
+#. %1 is Settings' server: an address, or "the server inside HIRAKU"
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "the server inside HIRAKU"
+msgstr "HIRAKU 内蔵のサーバー"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "The server inside HIRAKU, whatever Settings names"
+msgstr "設定にかかわらず HIRAKU 内蔵のサーバー"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "Another server:"
+msgstr "別のサーバー："
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "host:port or http://host:port/path"
+msgstr "host:port または http://host:port/path"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "-url: a server on the network, such as hiraku-eamuse on another PC (docs/EAMUSE3.md). The game's e-AMUSEMENT must be ON in test mode."
+msgstr "-url：ネットワーク上のサーバー（別の PC の hiraku-eamuse など。docs/EAMUSE3.md）。ゲームのテストモードで e-AMUSEMENT を ON にしておく必要があります。"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "EA Service URL:"
+msgstr "EA Service URL："
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "The server inside HIRAKU when that one doesn't answer (-smartea)"
+msgstr "そのサーバーが応答しないときは HIRAKU 内蔵のサーバーを使う（-smartea）"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "none: the game's own"
+msgstr "なし：ゲーム自身のもの"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "-p: the cabinet's PCBID for that server, 20 hex digits: a server that only takes the cabinets it knows tells them apart by it. Settings' PCBID is never sent to this server."
+msgstr "-p：このサーバー用の筐体の PCBID（16 進 20 桁）。知っている筐体だけを受け付けるサーバーは、これで筐体を見分けます。設定の PCBID がこのサーバーに送られることはありません。"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "PCBID:"
+msgstr "PCBID："
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "none (a server without a key)"
+msgstr "なし（キーのないサーバー）"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "The key of a hiraku-eamuse that has one (its --new-key prints it). Settings' key is never sent to this server."
+msgstr "キーを持つ hiraku-eamuse のキー（--new-key で表示されます）。設定のキーがこのサーバーに送られることはありません。"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "Server key:"
+msgstr "サーバーキー："
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "In a NET TAISEN room, this game uses the room's server while you are in the room, whatever is chosen here."
+msgstr "NET対戦ルームにいる間は、ここでの選択にかかわらず、このゲームはルームのサーバーを使います。"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "The server is used when the e-AMUSEMENT network unit is fitted (Game menu)."
+msgstr "このサーバーは e-AMUSEMENT ネットワークユニットを装着したときに使われます（ゲームメニュー）。"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "<p><b>e-AMUSEMENT:</b> its own e-AMUSEMENT server, not Settings' (Game &gt; e-AMUSEMENT server…)</p>"
+msgstr "<p><b>e-AMUSEMENT：</b>設定のサーバーではなく、このゲーム専用の e-AMUSEMENT サーバー（ゲーム &gt; e-AMUSEMENT サーバー…）</p>"
+
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "<p><b>e-AMUSEMENT:</b> the server inside HIRAKU, whatever Settings names (Game &gt; e-AMUSEMENT server…)</p>"
+msgstr "<p><b>e-AMUSEMENT：</b>設定にかかわらず HIRAKU 内蔵のサーバー（ゲーム &gt; e-AMUSEMENT サーバー…）</p>"
+
+#. a game's status note in the list (no comma: notes are joined by ", ")
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "its own e-AMUSEMENT server"
+msgstr "専用の e-AMUSEMENT サーバー"
+
+#. a game's status note in the list (no comma: notes are joined by ", ")
+#: launcher/gameserverdialog.cpp
+msgctxt "GameServerDialog"
+msgid "the e-AMUSEMENT server inside HIRAKU"
+msgstr "HIRAKU 内蔵の e-AMUSEMENT サーバー"
 
 #: launcher/inputs.cpp
 #, qt-plural-format
@@ -2745,6 +2876,12 @@ msgctxt "MainWindow"
 msgid "No game matches <b>%1</b>."
 msgstr "<b>%1</b> に一致するゲームはありません。"
 
+#. keep the link (<a href='docs-python2'>...</a>) as it is, its words translated
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><a href='docs-python2'>How to add it, and how to make the .py2 file</a> <small>(docs/PYTHON.md)</small></p>"
+msgstr "<p><a href='docs-python2'>追加のしかたと .py2 ファイルの作り方</a> <small>(docs/PYTHON.md)</small></p>"
+
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
 msgid "<p><b>First boot:</b> the game starts installed, from the saves kept with its data (<tt>nvram-seed</tt>, from a MAME NVRAM folder).</p>"
@@ -2871,6 +3008,11 @@ msgstr "NET対戦ルームを開いています"
 msgctxt "MainWindow"
 msgid "In the NET TAISEN room at %1"
 msgstr "%1 の NET対戦ルームに参加中"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps its own e-AMUSEMENT server.</p>"
+msgstr "<p><b>NET対戦ルーム：</b>このゲームはルームでは対戦しません。専用の e-AMUSEMENT サーバーを使います。</p>"
 
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
@@ -3367,6 +3509,16 @@ msgid "Could not move %1 to the trash."
 msgstr "%1 をゴミ箱に移動できませんでした。"
 
 #: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "e-AMUSEMENT server…"
+msgstr "e-AMUSEMENT サーバー…"
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "This game on another e-AMUSEMENT server than Settings', or on the server inside HIRAKU"
+msgstr "このゲームだけ設定とは別の e-AMUSEMENT サーバー、または HIRAKU 内蔵のサーバーを使う"
+
+#: launcher/mainwindow.cpp
 #, qt-format
 msgctxt "MainWindow"
 msgid "Arguments for %1…"
@@ -3496,6 +3648,13 @@ msgstr ""
 msgctxt "MainWindow"
 msgid "This is the latest version (%1)."
 msgstr "最新バージョンです（%1）。"
+
+#. a beta version (Settings > Get beta versions): %1 is its name ("HIRAKU 1.1.0 beta 2"), %2 this version
+#: launcher/mainwindow.cpp
+#, qt-format
+msgctxt "MainWindow"
+msgid "<b>%1</b> is available (this is %2)."
+msgstr "<b>%1</b> が利用できます（現在は %2）。"
 
 #. %1 is the new release's name ("HIRAKU 0.15.0"), %2 this version
 #: launcher/mainwindow.cpp
@@ -4290,6 +4449,56 @@ msgstr "%1 に戻す（既定）"
 msgctxt "PictureDialog"
 msgid "Same as all games (%1)"
 msgstr "すべてのゲームと同じ（%1）"
+
+#. shows Python's own error text below
+#: launcher/pythonbox.h
+msgctxt "PythonStart"
+msgid "Show details"
+msgstr "詳細を表示"
+
+#: launcher/pythonbox.h
+msgctxt "PythonStart"
+msgid "Hide details"
+msgstr "詳細を隠す"
+
+#: launcher/pythonstart.h
+msgctxt "PythonStart"
+msgid "HIRAKU's Python could not start (its folder is incomplete): unpack the release's package again over the HIRAKU folder."
+msgstr "HIRAKU の Python を起動できませんでした（フォルダーが不完全です）。リリースのパッケージを HIRAKU のフォルダーにもう一度上書き展開してください。"
+
+#. %1 is the Python program's path (one installed on the PC, not HIRAKU's own)
+#: launcher/pythonstart.h
+#, qt-format
+msgctxt "PythonStart"
+msgid "Python (%1) could not start, so the launcher's tools (adding games, unlocks, updates) can't run. Install Python 3 again (python.org)."
+msgstr "Python（%1）を起動できませんでした。ランチャーのツール（ゲームの追加、解禁、アップデート）が動きません。Python 3 をもう一度インストールしてください（python.org）。"
+
+#. %1 is the folder of HIRAKU's own Python (<the HIRAKU folder>\python)
+#: launcher/pythonstart.h
+#, qt-format
+msgctxt "PythonStart"
+msgid "A file it needs in %1 is missing, damaged, or held by another program (an antivirus, a sync tool)."
+msgstr "%1 にある必要なファイルが見つからないか、壊れているか、別のプログラム（ウイルス対策ソフト、同期ツールなど）が使用中です。"
+
+#. %1 is a file's name (python314.zip: Python's standard library), %2 its folder
+#: launcher/pythonstart.h
+#, qt-format
+msgctxt "PythonStart"
+msgid "Its standard library, %1, is missing or damaged in %2."
+msgstr "標準ライブラリ %1 が %2 に見つからないか、壊れています。"
+
+#. %1 says which file is wrong; %2 is the HIRAKU folder; the package is the .zip or .tar.xz from the release page
+#: launcher/pythonstart.h
+#, qt-format
+msgctxt "PythonStart"
+msgid ""
+"HIRAKU's own Python could not start, so the launcher's tools (adding games, unlocks, updates) can't run. %1\n"
+"\n"
+"To put it right, unpack the release's package again over the HIRAKU folder (%2), replacing the files when asked. Your games, saves and settings stay as they are: the package has none of them."
+msgstr ""
+"HIRAKU 付属の Python を起動できませんでした。ランチャーのツール（ゲームの追加、解禁、アップデート）が動きません。%1\n"
+"\n"
+"直すには、リリースのパッケージを HIRAKU のフォルダー（%2）にもう一度上書き展開してください（確認されたらファイルを置き換えます）。ゲーム、セーブデータ、設定はパッケージに含まれていないので、そのまま残ります。"
 
 #. %1 is the file, %2 the system's reason
 #: launcher/report.cpp
@@ -5962,6 +6171,16 @@ msgstr "新しいバージョンを確認（GitHub に問い合わせ）：ラ�
 msgctxt "SettingsDialog"
 msgid "A release package updates itself; this copy isn't one"
 msgstr "リリース版のパッケージは自動で更新されます。このコピーはリリース版ではありません"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "Get beta versions"
+msgstr "ベータ版を受け取る"
+
+#: launcher/settingsdialog.cpp
+msgctxt "SettingsDialog"
+msgid "New features arrive here first and are less tested. Turning this off keeps the version you have until the next stable release."
+msgstr "新機能はここで先に公開されますが、テストは少なめです。オフにしても、次の安定版が出るまでは今のバージョンのままです。"
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"

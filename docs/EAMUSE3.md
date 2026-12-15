@@ -1782,17 +1782,28 @@ Seen on the rig with it on, no coin in: the entry screen with EXTRA PASELI: 0 at
 mode select with PASELI: 99999 and a PREMIUM FREE card besides STANDARD (its price 1 credit or
 100-130 yen), and, STANDARD chosen, "choose the payment": PASELI premium start 130 yen, PASELI
 standard start 100 yen, or 0/1 CREDIT, and "cancel the entry".
-NOT WORKING YET: the two PASELI rows can't be chosen. A key decides nothing until the turntable is
-turned, and the turntable only ever brings the cursor to "cancel the entry" (in either direction,
-by any amount); the window then times out, the game sends eacoin
-checkout and pc logout, and no consume is ever sent (paseli-log-LDJ stays empty). Tried without
-change: eclimit 100000 instead of 0 in pcbtracker, and facility's share/eacoin (notchamount
-notchcount supplylimit) given, and checkin's acstatus 1 instead of 0; all taken out
-again. Not tried: checkin's optional inshopcharge / point, the
-eacoin getecstatus and touch methods (never called), and the game's own code for the payment
-window (SubPaymentConsume / SubPaymentReauth classes in the game module: what disables a row).
-VIP pass, lane gacha, lane retry and premium free would consume through the same eacoin consume
-once a row can be chosen; their own answers (premium free's time) aren't known.
+The window opens with no row lit, and a key decides nothing until the turntable has moved: turned
+one way (in a script, "P1 Turntable" set lower and lower) it lights Premium Start, the other way the
+credit row, then cancel (seen on the rig 2026-12-07: the earlier runs only ever turned it the second
+way). Premium Start taken with a key: "PASELI used 130", eacoin consume detail=/eacoin/sp_start_1p
+payment=130 in paseli-log-LDJ, then the DJ VIP PASS screen (don't use, GOLD 30, PLATINUM 40; BLACK
+only for a player with 100 V-discs or more). Left alone, the window times out and the entry is
+cancelled (eacoin checkout and pc logout). PREMIUM FREE asks for its time (6, 8 or 10 minutes),
+then shows a window with its PASELI row only.
+
+V-discs and the BLACK pass (test settings, 2026-12-07). `vdiscs-LDJ` (0 by default: pc get as
+before, no `<orb_data>`, and pc save's orb_data not kept): N gives every player N V-discs in pc
+get's `<orb_data rest_orb present_orb="0"/>`, then the count the player's last pc save sent
+(rest_orb: the game's own count after the play, the ones earned added; kept in iidx-LDJ-players as
+orb.rest with the N it began from, orb.from); a new N starts every player at N again. Each save
+with orb_data writes a line to the server's log (with the setting at 0 too, nothing kept then):
+`e-AMUSEMENT: LDJ pc save: IIDX ID ...: V-discs 250 -> 150 (earned 0 + 0), DJ VIP PASS used: 1`
+(use_vip_pass is a bool child of orb_data). With 100 or more the game offers the BLACK pass itself.
+`vip_pass_black-LDJ` (0 by default): 1 answers pc common with `<vip_pass_black/>`, 0 leaves pc
+common as before. The flag turns on the game's own V-disc accounting: seen on the rig (2026-12-07,
+a BLACK pass used, three stages failed): with it, rest_orb 250 -> 150 (the pass's 100 taken off by
+the game, never below 0); without it, 250 -> 250 (nothing taken off, nothing earned). Transcript:
+tests/eamuse/transcripts/iidx-pc-later-vdiscs.txt.
 
 Not known yet: a card the server knows with no IIDX player at all
 (oldget 0, getname with an empty name): meant to lead to NAME ENTRY and pc reg, not seen through

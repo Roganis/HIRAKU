@@ -141,11 +141,22 @@ const Setting SONGS_LDJ = {"unlock_songs", "Every secret song open", NUMBER, 0, 
 const Setting CHARTS_LDJ = {"unlock_charts", "Every LEGGENDARIA chart open", NUMBER, 0, 1, "0",
                             "1: pc get's leggendaria flags all set for every player; 0: the player's own, as the game saved them.",
                             BY_GAME};
-const Setting PASELI_LDJ = {"paseli", "Pretend PASELI", NUMBER, 0, 1, "0",
+const Setting PASELI_LDJ = {"paseli", "Pretend PASELI", NUMBER, 0, 2, "0",
                             "1: the cabinets' PASELI on (pcbtracker's ecenable, the card's ecflag) and every card a pretend "
                             "balance that never runs out: each payment is accepted and written to the data folder's "
-                            "paseli-log-LDJ; 0: no PASELI, coins only (as the game was before).",
+                            "paseli-log-LDJ; 2 (a test): PASELI on but every payment refused (the game's own refusal); "
+                            "0: no PASELI, coins only (as the game was before).",
                             BY_GAME};
+const Setting VDISCS_LDJ = {"vdiscs", "V-discs (test)", NUMBER, 0, 9999, "0",
+                            "N: every player has V-discs, N to begin with (pc get's orb_data), then the count each play's "
+                            "pc save sends back (the ones earned added; a DJ VIP PASS BLACK's 100 taken off by the game "
+                            "with vip_pass_black 1); a new N starts every player at N again; 0: none sent and none kept "
+                            "(as the game was before).",
+                            BY_GAME};
+const Setting BLACK_LDJ = {"vip_pass_black", "DJ VIP PASS BLACK on offer (test)", NUMBER, 0, 1, "0",
+                           "1: pc common says <vip_pass_black/> (the network's flag of the BLACK pass: the game then keeps "
+                           "its own V-disc count, a BLACK pass's 100 taken off); 0: not said.",
+                           BY_GAME};
 // ee'MALL 1st Avenue (server_eemall.cpp): its songs locked until bought, and HIRAKU's rates (Konami's
 // prices and rates are lost: these are guesses)
 const Setting EEMALL_STATION = {"station", "Songs locked until bought", NUMBER, -1, 1, "-1",
@@ -287,7 +298,7 @@ const std::vector<Game> &games() {
          {EEMALL_STATION, EEMALL_OPEN, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
         // the 64-bit PC beatmania IIDX (games/iidx33): its modules' prefix moves with each version
         {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {&S::answer_ldj, later, shared, popn9},
-         {SONGS_LDJ, CHARTS_LDJ, PASELI_LDJ}, &IIDX_READERS, /*unlisted*/ true, "IIDX33"},
+         {SONGS_LDJ, CHARTS_LDJ, PASELI_LDJ, VDISCS_LDJ, BLACK_LDJ},&IIDX_READERS, /*unlisted*/ true, "IIDX33"},
         // last: a model no row above names, answered as a later pop'n (its phase by the call's model: phase-Z99)
         {"", "a game the table doesn't name", "", Family::unknown, {later, shared, popn9}, {phase(-1)}},
     };

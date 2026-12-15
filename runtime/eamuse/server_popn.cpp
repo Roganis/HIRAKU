@@ -187,8 +187,10 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
                 if (fresh) return "<cardmng status=\"112\"/>";
                 bool binded = false;
                 for (const Record &pl : from_lines(store_->get(tables::iidx_players, {game}))) binded = binded || attr(pl, "rid") == ref;
-                // (LDJ with the pretend PASELI on, server_ldj.cpp: ecflag 1, the card may pay with it)
-                const bool paseli = g.family == Family::iidx_pc_later && setting_of(g, "paseli").rfind("1", 0) == 0;
+                // (LDJ with the pretend PASELI on, server_ldj.cpp: ecflag 1, the card may pay with it; paseli 2,
+                // the test that refuses each payment, the same)
+                const std::string ps = g.family == Family::iidx_pc_later ? setting_of(g, "paseli") : "";
+                const bool paseli = ps.rfind("1", 0) == 0 || ps.rfind("2", 0) == 0;
                 return "<cardmng status=\"0\" refid=\"" + ref + "\" binded=\"" + (binded ? "1" : "0") + "\" expired=\"0\" newflag=\"0\"" +
                        (paseli ? " ecflag=\"1\"" : "") + "/>";
             }

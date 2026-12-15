@@ -129,9 +129,11 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
     // acstatus, autocharge, balance; getbalance: acstatus, balance; checkout, opcheckin, opcheckout:
     // status only. Every payment is accepted, written to paseli-log-LDJ (a line each: the card or session,
     // the payment, service, item and detail), and the balance never goes down. (On the rig the game then
-    // offers PASELI, with the balance shown, but its payment window doesn't yet let a PASELI row be
-    // chosen, so no consume has been seen: docs/EAMUSE3.md)
-    if (on("paseli")) {
+    // offers PASELI, with the balance shown, and a PASELI row of its payment window, taken, sends the
+    // consume: docs/EAMUSE3.md). paseli 2 (a test): the same, but every payment refused (consume's
+    // acstatus 1, the balance 0), logged with refused=1, for the game's own refusal
+    const bool refuse = setting_of(g, "paseli").rfind("2", 0) == 0;
+    if (on("paseli") || refuse) {
         static const char *const BALANCE = "99999";
         if (m == "pcbtracker" && f == "alive")
             return "<pcbtracker status=\"0\" expire=\"1200\" ecenable=\"1\" eclimit=\"0\" limit=\"0\"" +
@@ -146,10 +148,12 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
                 Record line;
                 for (const char *k : {"sessid", "sequence", "payment", "service", "itemtype", "detail"})
                     if (const std::string v = child(r.inner, k).empty() ? attr(r.attrs, k) : child(r.inner, k); !v.empty()) line[k] = v;
-                line["balance"] = BALANCE;
+                line["balance"] = refuse ? "0" : BALANCE;
+                if (refuse) line["refused"] = "1";
                 store_->put(tables::paseli_log, {g.model}, store_->get(tables::paseli_log, {g.model}) + to_line(line));
-                return "<eacoin status=\"0\"><acstatus __type=\"u8\">0</acstatus><autocharge __type=\"u8\">0</autocharge>"
-                       "<balance __type=\"s32\">" + std::string(BALANCE) + "</balance></eacoin>";
+                return std::string("<eacoin status=\"0\"><acstatus __type=\"u8\">") + (refuse ? "1" : "0") +
+                       "</acstatus><autocharge __type=\"u8\">0</autocharge><balance __type=\"s32\">" + (refuse ? "0" : BALANCE) +
+                       "</balance></eacoin>";
             }
             if (f == "getbalance")
                 return "<eacoin status=\"0\"><acstatus __type=\"u8\">0</acstatus><balance __type=\"s32\">" + std::string(BALANCE) + "</balance></eacoin>";
@@ -243,7 +247,19 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
         }
         return out;
     };
+    // The test V-discs (setting vdiscs, off at 0): a player's count, the one its last pc save sent when
+    // that was kept under the same setting (orb.rest, orb.from), else the setting's N; -1 with the
+    // setting at 0 (no orb_data given, none kept: the answers as before)
+    auto vdiscs = [&](const Record &p) -> long {
+        const std::string n = setting_of(g, "vdiscs");
+        const long v = std::clamp(std::atol(n.c_str()), 0L, 9999L);
+        if (v <= 0) return -1;
+        return p.count("orb.rest") && std::atol(attr(p, "orb.from").c_str()) == v ? std::atol(attr(p, "orb.rest").c_str()) : v;
+    };
     if (mod == "pc") {
+        // common: what the network offers every cabinet; with the test setting vip_pass_black 1 the
+        // presence flag <vip_pass_black/> (the BLACK pass's), else not answered here (as before)
+        if (f == "common") return on("vip_pass_black") ? ok("", "<vip_pass_black/>") : "";
         // oldget rid: status 0, then the game asks getname: an older game's player there (older()) is
         // offered to carry over (takeover; seen on the rig). An empty name was meant to send the game to
         // NAME ENTRY (reg): not seen through yet (a card known to the server with no IIDX player at all).
@@ -314,6 +330,8 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
             if (p->count("vskin_setting.entry_bg_brightness"))
                 parts += "<vskin_customize_setting" + a("entry_bg_brightness", attr(*p, "vskin_setting.entry_bg_brightness")) + "/>";
             if (p->count("deller.deller")) parts += "<deller" + a("deller", attr(*p, "deller.deller")) + "/>";
+            // the test V-discs (setting vdiscs, vdiscs() above): the player's count (rest_orb), none present
+            if (const long n = vdiscs(*p); n >= 0) parts += "<orb_data" + a("rest_orb", std::to_string(n)) + a("present_orb", "0") + "/>";
             // the dan grades (grade_rows()), the rivals chosen for this player (rivals())
             long top[2];
             const std::string rows = grade_rows(*p, top);
@@ -346,6 +364,24 @@ std::string Server::answer_ldj(const Game &g, const Call &, const Request &r, co
                     if (name == "deller")
                         (*p)["deller.deller"] = std::to_string(std::atol(attr(*p, "deller.deller").c_str()) +
                                                                std::max(0L, std::atol(attr(els.front().attrs, "deller").c_str())));
+                    // the test V-discs: orb_data's rest_orb is the player's count after the play as the game
+                    // made it (the ones earned on: add_orb_normal / add_orb_event say those; a BLACK pass's 100
+                    // taken off by the game only with pc common's <vip_pass_black/>, seen on the rig), kept
+                    // with the setting it began from; the use of a DJ VIP PASS (use_vip_pass) said in the log
+                    // (the line is said with the setting at 0 too, the count then not kept: "0 -> N")
+                    if (name == "orb_data") {
+                        const Record &o = els.front().attrs;
+                        const std::string used = child(text, "use_vip_pass");   // a bool child, not an attribute
+                        const long was = std::max(0L, vdiscs(*p)), now = std::clamp(std::atol(attr(o, "rest_orb").c_str()), 0L, 9999L);
+                        if (vdiscs(*p) >= 0) {
+                            (*p)["orb.rest"] = std::to_string(now);
+                            (*p)["orb.from"] = std::to_string(std::clamp(std::atol(setting_of(g, "vdiscs").c_str()), 0L, 9999L));
+                        }
+                        fprintf(stderr, "e-AMUSEMENT: %s pc save: IIDX ID %s: V-discs %ld -> %ld (earned %s + %s), DJ VIP PASS used: %s\n",
+                                g.model, attr(*p, "id").c_str(), was, now, attr(o, "add_orb_normal").empty() ? "0" : attr(o, "add_orb_normal").c_str(),
+                                attr(o, "add_orb_event").empty() ? "0" : attr(o, "add_orb_event").c_str(),
+                                used.empty() ? "0" : used.c_str());
+                    }
                 }
                 const char *plays = std::atol(attr(r.attrs, "cltype").c_str()) == 1 ? "dpnum" : "spnum";
                 (*p)[plays] = std::to_string(std::atol(attr(*p, plays).c_str()) + 1);

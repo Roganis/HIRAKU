@@ -127,6 +127,18 @@ static void inputs(uint8_t in[0x2e]) {
     struct hk_pc_link *l = pc64_link();
     static const int slider_at[5] = {0, 2, 4, 6, 7};
     if (l) for (int i = 0; i < 5; i++) in[slider_at[i]] = (uint8_t)((l->slider[i] & 15) << 4);
+    if (l) {   // the effector's sliders as the game is given them, said at each change (the first 300)
+        static uint8_t was[5] = {255, 255, 255, 255, 255};
+        static unsigned said;
+        uint8_t now[5];
+        for (int i = 0; i < 5; i++) now[i] = l->slider[i] & 15;
+        if (memcmp(was, now, 5) && said < 300) {
+            said++;
+            pc64_log("bi2a: picture %u: the sliders (0-15): VEFX %u, low EQ %u, high EQ %u, filter %u, play volume %u", pc64_frames, now[0], now[1],
+                     now[2], now[3], now[4]);
+        }
+        memcpy(was, now, 5);
+    }
     if (h & PC64_IN_COIN) in[1] |= 0x02;                                          // the coin switch
     if ((pad & HK_PC_C02_SERVICE) || (h & PC64_IN_SERVICE)) in[1] |= 0x04;
     if ((pad & HK_PC_C02_TEST) || (h & PC64_IN_TEST)) in[1] |= 0x08;

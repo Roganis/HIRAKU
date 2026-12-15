@@ -207,6 +207,16 @@ add_executable(test_m65851 twinkle/test_m65851.cpp ${CMAKE_SOURCE_DIR}/runtime/t
 target_include_directories(test_m65851 PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME twinkle_m65851 COMMAND test_m65851)
 
+# The DirectSound effects' sound as the 64-bit PC games' loader makes it (runtime/pc64/fxdsp.h): the
+# I3DL2 reverb's tail as long as DecayTime says, silence for silence, full scale without NaN, the dry
+# sound untouched at the lowest level and undelayed, the echo and EQ as Windows' own, every preset
+add_executable(test_fxdsp pc/test_fxdsp.c ${CMAKE_SOURCE_DIR}/runtime/pc64/fxdsp.c)
+target_include_directories(test_fxdsp PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
+if(UNIX)
+  target_link_libraries(test_fxdsp PRIVATE m)
+endif()
+add_test(NAME pc_fxdsp COMMAND test_fxdsp)
+
 # The C33 cabinet's small display (runtime/pc/c33video.h: ee'MALL's video board) drawn from a
 # made-up board: tiles, palette rows, the bank, a hidden layer, a layer over another, the blank bit
 add_executable(test_c33video pc/test_c33video.c ${CMAKE_SOURCE_DIR}/runtime/pc/c33video.c)

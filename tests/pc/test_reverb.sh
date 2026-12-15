@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The 64-bit loader's I3DL2 reverb stand-in (runtime/pc64/reverb.c) under Wine: tests/pc/test_reverb.c
+# The 64-bit loader's DirectSound effect stand-ins (runtime/pc64/reverb.c, fxdsp.c) under Wine: tests/pc/test_reverb.c
 # built here with the loader's compiler (clang, lld, mingw-w64's x86_64 libraries) and run.
 #   tests/pc/test_reverb.sh SOURCE_DIR      WINEPREFIX as you have it (a scratch one is made otherwise)
 set -u
@@ -12,7 +12,7 @@ trap 'rm -rf "$T"' EXIT
 export WINEPREFIX=${WINEPREFIX:-$T/wine} WINEDEBUG=-all
 unset DISPLAY WAYLAND_DISPLAY
 clang --target=x86_64-w64-mingw32 -isystem $SYS/include -L$SYS/lib -fuse-ld=lld -O1 -Wall -Wextra -o "$T/test_reverb.exe" \
-      "$S/tests/pc/test_reverb.c" "$S/runtime/pc64/reverb.c" -I"$S/runtime/pc64" -lole32 -luuid || { echo "can't build it"; exit 1; }
+      "$S/tests/pc/test_reverb.c" "$S/runtime/pc64/reverb.c" "$S/runtime/pc64/fxdsp.c" -I"$S/runtime/pc64" -lole32 -luuid || { echo "can't build it"; exit 1; }
 wineboot -i > /dev/null 2>&1
 timeout 120 wine "$T/test_reverb.exe" | tr -d '\r'
 exit "${PIPESTATUS[0]}"

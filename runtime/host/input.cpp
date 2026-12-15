@@ -136,6 +136,15 @@ bool knob_key(const std::string &name) {
            (name[9] == '+' || name[9] == '-');
 }
 
+// A turntable's one button for both ways ("P1 Turntable +/-", bemanitools' and spice2x's "TT +/-"):
+// each press turns it the other way from the last one, held at the +/- buttons' speed. The way is
+// changed at the press (here, not in input_update), so a press let go before the next update still
+// counts. -1: the first press of a run turns it the + way
+int g_tt_way[2] = {-1, -1};
+int tt_way_player(const std::string &name) {
+    return name == "P1 Turntable +/-" ? 0 : name == "P2 Turntable +/-" ? 1 : -1;
+}
+
 void press(const std::string &name, bool down, double speed = 1.0) {
     if (down) g_press_speed[name] = speed;
     int &n = g_held[name];
@@ -143,6 +152,7 @@ void press(const std::string &name, bool down, double speed = 1.0) {
     n = std::max(0, n + (down ? 1 : -1));
     if ((before > 0) == (n > 0)) return;
     if (n > 0) warp::pressed();   // a player's: the fast start-up ends (host/warp.h)
+    if (const int p = tt_way_player(name); p >= 0 && n > 0) g_tt_way[p] = -g_tt_way[p];   // (once a press, however many bindings)
     if (name.find("Turntable") != std::string::npos) return;   // handled in input_update
     if (name.find(" Wheel Up") != std::string::npos || name.find(" Wheel Down") != std::string::npos) return;   // likewise
     if (name.rfind("Volume ", 0) == 0 && (name.find(" Up") != std::string::npos || name.find(" Down") != std::string::npos)) return;
@@ -279,6 +289,10 @@ void input_init(const std::string &file) {
     script::set_key_input([](const std::string &name, int value) {
         const size_t n = name.size();
         if (knob_key(name)) {   // (and beatmania III's effector knobs' keys, likewise)
+            press(name, value != 0);
+            return true;
+        }
+        if (tt_way_player(name) >= 0) {   // (the one button for both ways: a press as a key's, the way changed)
             press(name, value != 0);
             return true;
         }
@@ -616,7 +630,11 @@ void input_update(double ms) {
             auto it = g_press_speed.find(n);
             return g_held[n] > 0 ? (it == g_press_speed.end() ? 1.0 : it->second) : 0.0;
         };
-        double v = speed(base + " +") - speed(base + " -");
+        const double plus = speed(base + " +"), minus = speed(base + " -");
+        double v = plus - minus;
+        // the one button for both ways: its press's way while held, unless + or - is held too (they
+        // say the way themselves, the one button gives way; its presses still change its way)
+        if (plus == 0 && minus == 0) v = g_tt_way[p] * speed(base + " +/-");
         frac[p] += v * ms * keys_per_ms;
         int whole = (int)frac[p];
         frac[p] -= whole;

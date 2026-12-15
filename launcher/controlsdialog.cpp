@@ -806,6 +806,7 @@ void ControlsDialog::bindAll(int player) {
     QVector<int> order;
     for (int k = 0; k < m_rows.size(); k++) {
         QString name = QString::fromStdString(m_rows[k].control.name);
+        if (name.endsWith("Turntable +/-")) continue;   // (the one button for both ways: a choice of some, bound on its row)
         if (player ? playerOf(name) == player : !m_sections[m_rows[k].section].body->isHidden()) order << k;
     }
     QVector<int> history;      // the steps answered or skipped, for Back

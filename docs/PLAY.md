@@ -233,6 +233,9 @@ the turntable.
   a step of the controller's is a step of the game's; a turntable on an axis bound in HIRAKU
   0.11.1 or earlier now turns a quarter as far, and ×4 gives the old feel of ×1 (×8 of ×2, ×12
   of ×3).
+- **Turntable +/− in turn:** one button for scratching both ways (beatmania, IIDX, beatmania
+  III; unbound by default). The first press turns +, each press after it the other way, at the
+  buttons' speed while held. A + or − button held at the same time wins.
 - **Analog controls** (Keyboardmania's wheels, GuitarFreaks' effect knobs, the IIDX effector
   sliders) take an axis.
 - A PS2 controller on a USB adapter may report buttons or an axis held from the start: HIRAKU

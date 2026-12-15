@@ -6,7 +6,8 @@
 //     <input> = <binding>[, <binding>...]
 //   input:    a MAME input name ("P1 Button 1", "1 Player Start", "Coin 1",
 //             "Test", "Service", "P1 Foot", "Effect 3"), or a turntable:
-//             "P1 Turntable" (an analog axis), "P1 Turntable -" / "+" (buttons)
+//             "P1 Turntable" (an analog axis), "P1 Turntable -" / "+" (buttons),
+//             "P1 Turntable +/-" (one button, each press the other way, + first)
 //   binding:  key:<SDL key name>        e.g. key:Z, key:Left Shift, key:F2
 //             <pad>:button<K>           a controller's button K
 //             <pad>:axis<K>             analog axis (turntables)

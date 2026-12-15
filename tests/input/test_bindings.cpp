@@ -8,7 +8,10 @@
 // one of the game's (4 counts), each across the wrap too (255 to 0, a single unit of SDL's), either
 // way and at another speed, and what's under a count isn't lost. A 16-bit axis is read as before,
 // once a value of its isn't one an 8-bit axis gives (host/axisturn.h). A turntable's key turns it
-// 15 counts a 60 Hz frame, ee'MALL's dial 4 (the family's speed, shell/cabinet.h).
+// 15 counts a 60 Hz frame, ee'MALL's dial 4 (the family's speed, shell/cabinet.h). The one button
+// for both ways ("P1 Turntable +/-"): + at the first press, the other way at each press after, at
+// the keys' speed while held, still when let go; each player's own; + or - held too: theirs; a
+// script's press of it as a key's; unbound by default, in the turntable families only.
 //
 //   test_bindings      exit 0 when all hold (0 with a note where SDL has no joysticks to make up)
 #include <algorithm>
@@ -23,6 +26,7 @@
 
 #include "host/axisturn.h"
 #include "host/input.h"
+#include "host/script.h"
 #include "shell/cabinet.h"
 #include "shell/core.h"
 
@@ -45,7 +49,11 @@ public:
     double seconds() const override { return 0; }
     const uint8_t *mem(uint32_t, uint32_t) const override { return nullptr; }
     uint64_t frame_count() const override { return 0; }
-    bool set_input(const std::string &name, int value) override { inputs[name] = value; return true; }
+    bool set_input(const std::string &name, int value) override {
+        if (name.find("Turntable +/-") != std::string::npos) return false;   // (as the cores: not theirs, a script's goes to input.cpp)
+        inputs[name] = value;
+        return true;
+    }
     int input_position(const std::string &name) const override {
         if (name.rfind("Effect ", 0) == 0) {   // (beatmania III's knobs: their count, 0 at the start)
             auto it = inputs.find(name);
@@ -123,7 +131,9 @@ int main() {
                            "P1 Turntable + = key:R\n"
                            "Effect 1 - = key:O\n"
                            "Effect 1 + = key:P\n"
-                           "Effect 3 + = key:I\n";
+                           "Effect 3 + = key:I\n"
+                           "P1 Turntable +/- = key:G\n"
+                           "P2 Turntable +/- = key:H, key:B\n";
     hk::host::input_init(file);
     auto &in = g_machine.inputs;
 
@@ -213,6 +223,98 @@ int main() {
         int knobs = 0;
         for (const auto &c : hk::cab::controls("bm3")) knobs += c.name.rfind("Effect ", 0) == 0;
         check(knobs == 21, "beatmania III's controls: seven knobs, an axis and two keys each");
+        g_machine.fam = "popn";
+    }
+
+    // the one button for both ways: each press the other way, + first, at the keys' speed while held
+    {
+        auto frames = [](int n) {
+            for (int f = 0; f < n; f++) hk::host::input_update(1000.0 / 60.0);
+        };
+        auto tap = [&](SDL_Keycode k, int held) {   // a press held that many frames, then let go a frame
+            g_machine.turned[0] = g_machine.turned[1] = 0;
+            key(k, true);
+            frames(held);
+            key(k, false);
+            frames(1);
+        };
+        g_machine.fam = "iidx";
+        tap(SDLK_G, 6);
+        check(g_machine.turned[0] >= 89 && g_machine.turned[0] <= 91 && g_machine.turned[1] == 0,
+              "the one button's first press, held 6 frames: + at the keys' speed (15 a frame), player 1's only");
+        frames(10);
+        check(g_machine.turned[0] >= 89 && g_machine.turned[0] <= 91, "let go: it stops");
+        tap(SDLK_G, 6);
+        check(g_machine.turned[0] >= -91 && g_machine.turned[0] <= -89, "the second press: the other way (-)");
+        tap(SDLK_G, 3);
+        check(g_machine.turned[0] >= 44 && g_machine.turned[0] <= 46, "the third: + again, as long as it is held");
+        tap(SDLK_H, 4);
+        check(g_machine.turned[1] >= 59 && g_machine.turned[1] <= 61 && g_machine.turned[0] == 0,
+              "player 2's: its own way (+ at its first press), player 1's untouched");
+        tap(SDLK_G, 2);
+        check(g_machine.turned[0] < 0, "player 1's next press: - (player 2's press didn't change player 1's way)");
+        // two keys on player 2's: one press while both are held, the way changed once
+        g_machine.turned[1] = 0;
+        key(SDLK_H, true);
+        key(SDLK_B, true);
+        frames(2);
+        key(SDLK_H, false);
+        frames(2);
+        key(SDLK_B, false);
+        frames(1);
+        check(g_machine.turned[1] >= -61 && g_machine.turned[1] <= -59, "two of its keys held together: one press, - for the 4 frames held");
+        // a press let go before the next update: still a press (the way changes at the press)
+        key(SDLK_G, true);
+        key(SDLK_G, false);
+        tap(SDLK_G, 2);
+        check(g_machine.turned[0] < 0, "a press let go within a frame still changes the way: - again after it (+)");
+        // + held with it: +'s way and speed, the one button gives way (its press, a + one, still counts)
+        g_machine.turned[0] = 0;
+        key(SDLK_G, true);
+        key(SDLK_R, true);
+        frames(6);
+        key(SDLK_R, false);
+        key(SDLK_G, false);
+        frames(1);
+        check(g_machine.turned[0] >= 89 && g_machine.turned[0] <= 91, "+ held as well: + alone, not cancelled nor doubled");
+        tap(SDLK_G, 2);
+        check(g_machine.turned[0] < 0, "... and the press under it counted: the next one -");
+
+        // a script's press of it by its name: a key's press (the core doesn't take it, input.cpp does)
+        const std::string dir = std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "./"), his = dir + "test_bindings.his";
+        std::ofstream(his) << "at 1 hold \"P1 Turntable +/-\"\n"
+                              "at 7 release \"P1 Turntable +/-\"\n"
+                              "at 9 press \"P1 Turntable +/-\" 6\n";
+        // (player 1's way is - after the press above: the script's first press turns +, its second -)
+        int way[2] = {0, 0};
+        if (hk::script::load(his, dir)) {
+            g_machine.turned[0] = 0;
+            for (uint64_t f = 0; f < 20; f++) {
+                hk::script::frame(f, [] {});
+                frames(1);
+                if (f == 8) way[0] = g_machine.turned[0], g_machine.turned[0] = 0;
+            }
+            way[1] = g_machine.turned[0];
+            hk::script::close();
+        }
+        check(way[0] >= 89 && way[0] <= 91 && way[1] >= -91 && way[1] <= -89,
+              "a script's hold and press of \"P1 Turntable +/-\": + for 6 frames, then - for 6");
+        std::remove(his.c_str());
+        std::remove((dir + "frames.txt").c_str());
+        std::remove((dir + "log.txt").c_str());
+
+        // unbound by default; in the turntable families only (not ee'MALL's dial)
+        bool unbound = true, listed = true;
+        for (const char *f : {"djbm", "iidx", "bm3"}) {
+            unbound &= hk::cab::default_bindings(f).find("Turntable +/-") == std::string::npos;
+            int n = 0;
+            for (const auto &c : hk::cab::controls(f)) n += c.name == "P1 Turntable +/-" || c.name == "P2 Turntable +/-";
+            listed &= n == 2;
+        }
+        bool dial = false;
+        for (const auto &c : hk::cab::controls("eemall")) dial |= c.name.find("+/-") != std::string::npos;
+        check(unbound, "the one button: no default key (DJ Main, IIDX, beatmania III)");
+        check(listed && !dial, "... a control of each player's there, not of ee'MALL's dial");
         g_machine.fam = "popn";
     }
 

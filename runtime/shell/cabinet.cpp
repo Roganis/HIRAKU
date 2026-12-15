@@ -20,6 +20,8 @@ std::vector<Control> make_bm3() {
         c.push_back({P + " Turntable", "Turntable (analog axis)", g, true, p == 1 ? "joy0:axis0" : ""});
         c.push_back({P + " Turntable -", "Turntable − (as a button)", g, false, p == 1 ? "key:Left, key:Left Shift" : "key:Down"});
         c.push_back({P + " Turntable +", "Turntable + (as a button)", g, false, p == 1 ? "key:Right, key:A" : "key:Up"});
+        // one button for both ways, each press the other way (host/input.cpp): unbound unless chosen
+        c.push_back({P + " Turntable +/-", "Turntable +/− in turn (as a button)", g, false, ""});
         c.push_back({P + " Foot", "Foot pedal", g, false, p == 1 ? "key:Space, joy0:button7" : ""});
         c.push_back({p == 1 ? "1 Player Start" : "2 Players Start", "Start", g, false, p == 1 ? "key:1, joy0:button8" : "key:2"});
     }
@@ -322,6 +324,8 @@ std::vector<Control> make_djbm() {
         c.push_back({P + " Turntable", "Turntable (analog axis)", g, true, p == 1 ? "joy0:axis0" : ""});
         c.push_back({P + " Turntable -", "Turntable − (as a button)", g, false, p == 1 ? "key:Left, key:Left Shift" : "key:Down"});
         c.push_back({P + " Turntable +", "Turntable + (as a button)", g, false, p == 1 ? "key:Right, key:A" : "key:Up"});
+        // one button for both ways, each press the other way (host/input.cpp): unbound unless chosen
+        c.push_back({P + " Turntable +/-", "Turntable +/− in turn (as a button)", g, false, ""});
         c.push_back({p == 1 ? "1 Player Start" : "2 Players Start", "Start", g, false, p == 1 ? "key:1, joy0:button8" : "key:2"});
     }
     c.push_back({"Effect", "Effect", "Cabinet", false, "key:E, joy0:button9"});   // as IIDX's (E2 on its controllers)
@@ -374,6 +378,8 @@ std::vector<Control> make_iidx() {
         c.push_back({P + " Turntable", "Turntable (analog axis)", g, true, p == 1 ? "joy0:axis0" : ""});
         c.push_back({P + " Turntable -", "Turntable − (as a button)", g, false, p == 1 ? "key:Left, key:Left Shift" : "key:Down"});
         c.push_back({P + " Turntable +", "Turntable + (as a button)", g, false, p == 1 ? "key:Right, key:A" : "key:Up"});
+        // one button for both ways, each press the other way (host/input.cpp): unbound unless chosen
+        c.push_back({P + " Turntable +/-", "Turntable +/− in turn (as a button)", g, false, ""});
         c.push_back({p == 1 ? "1 Player Start" : "2 Players Start", "Start", g, false, p == 1 ? "key:1, joy0:button8" : "key:2"});
     }
     c.push_back({"Effect", "Effect", "Cabinet", false, "key:E, joy0:button9"});

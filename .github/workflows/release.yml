@@ -306,5 +306,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # the notes are the release's own news, written when it's published
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --title "HIRAKU $GITHUB_REF_NAME" --notes ""
+          # the notes are the release's own news, written when it's published. A tag with a "-" in it
+          # (v1.1.0-beta.2) is a beta: a pre-release, which GitHub's latest release never is, so only
+          # those who asked for beta versions are offered it (tools/update.py --channel; PLAN.md section 59)
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $pre --title "HIRAKU $GITHUB_REF_NAME" --notes ""

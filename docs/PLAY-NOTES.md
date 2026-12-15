@@ -70,6 +70,15 @@ the new files in and starts the launcher again. It never touches `dumps/`, `user
 **Help > Check for updates** looks again at any time. `user/update.log` keeps a line per update.
 A checkout or a build by hand has no `VERSION` file and doesn't offer updates: use git.
 
+**Beta versions.** Options > Settings, under **Get beta versions** (off at first): new features go
+out first as beta versions (`1.1.0 beta 1`, `1.1.0 beta 2`, ...), less tested than the stable
+releases, and only those who turn this on are offered them. With it on, the launcher offers the
+highest version there is, beta or stable: once 1.1.0 itself comes out, a 1.1.0 beta is updated to
+it. Turning it off never takes you back: the beta you have stays until a stable release higher
+than it comes out, which is then offered as usual. To go back sooner, unpack a stable release's
+package over HIRAKU's folder (your games, saves and settings stay). Changing it looks again at
+once; the games' own notice follows the same choice.
+
 The new files are first copied into `update-new/`, beside the old ones. Then each old file goes
 to `update-old/` and the new one into its place, which takes a moment; a file that can't be
 moved (still in use) sends everything back, and the launcher says the update didn't go in. The

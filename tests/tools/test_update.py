@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """tools/update.py download: a package is unpacked only when it matches the SHA-256 the release
-gives for it; one the release gives none for, or another's, is refused and nothing of it is left.
-A made-up release in a folder (HK_UPDATE_API a file: URL), no network.
+gives for it; one the release gives none for, or another's, is refused and nothing of it is left;
+--channel beta takes the beta a list of releases offers. A made-up release in a folder (HK_UPDATE_API a file: URL), no network.
 
     test_update.py      exit 0 when all hold
 """
@@ -44,17 +44,23 @@ def package(path: str) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def download(tmp: str, name: str, digest) -> tuple[int, str, str]:
-    """update.py download against a release whose asset has that digest (None: no digest field)"""
+def download(tmp: str, name: str, digest, channel: str = "") -> tuple[int, str, str]:
+    """update.py download against a release whose asset has that digest (None: no digest field).
+    channel: a list of releases instead (PLAN.md section 59), that one a beta, beside a stable
+    release whose package isn't this one, and download --channel CHANNEL"""
     pkg = os.path.join(tmp, ASSET)
     asset = {"name": ASSET, "browser_download_url": "file://" + pkg.replace(os.sep, "/"), "size": os.path.getsize(pkg)}
     if digest is not None:
         asset["digest"] = digest
     api = os.path.join(tmp, name + ".json")
     with open(api, "w") as f:
-        json.dump({"tag_name": "v9.9.9", "name": "HIRAKU v9.9.9", "html_url": "https://example.invalid/release", "assets": [asset]}, f)
+        rel = {"tag_name": "v9.9.9", "name": "HIRAKU v9.9.9", "html_url": "https://example.invalid/release", "assets": [asset]}
+        if channel:
+            rel = [{**rel, "tag_name": "v9.9.9-beta.1", "prerelease": True},
+                   {**rel, "tag_name": "v9.9.8", "assets": [{**asset, "digest": "sha256:" + "0" * 64}]}]
+        json.dump(rel, f)
     dest = os.path.join(tmp, name)
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "update.py"), "download", dest],
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "update.py"), "download", dest] + (["--channel", channel] if channel else []),
                        env={**os.environ, "HK_UPDATE_API": "file://" + api.replace(os.sep, "/")}, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr, dest
 
@@ -86,6 +92,12 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out, dest = download(tmp, "wrong", "sha256:" + "0" * 64)
     check(code != 0 and "doesn't match" in out, "another package's SHA-256: refused")
     check(nothing_left(dest), "... nothing unpacked, the download removed")
+
+    # the beta channel downloads the beta it offers; the stable channel, over the same list, the stable release
+    code, out, dest = download(tmp, "beta", "sha256:" + sha, "beta")
+    check(code == 0 and "ready v9.9.9-beta.1" in out, "download --channel beta: the beta's package")
+    code, out, dest = download(tmp, "stable", "sha256:" + sha, "stable")
+    check(code != 0 and "doesn't match" in out and nothing_left(dest), "download --channel stable: the stable release's (here another package)")
 
 print(f"{failed} failed" if failed else "all hold")
 sys.exit(1 if failed else 0)

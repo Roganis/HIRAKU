@@ -1278,3 +1278,25 @@ Checked (headless, scratch): the music part at -12 dB from a frame of the sound 
 - A later pop'n on this board (pop'n music 8 from a blank save) made no sound in the rig run: nothing measured there.
 - Whether a dense song's keys' sounds ever reach voice 30 (seen up to 18): the rule doesn't depend on it.
 - Never heard by ear.
+
+## 59. Beta versions, an opt-in for the updater
+
+Asked for 1.0 (2026-12-15): from 1.0 on, new features go out first as beta versions that a player opts into from HIRAKU itself; everyone else stays on stable releases. The opt-in ships inside 1.0, so 1.0's users can take part from its first beta.
+
+**Versions.** Stable tags stay `vX.Y.Z`; a beta's is `vX.Y.Z-beta.N` (N from 1). A package's `VERSION` is the tag less its v (`tools/package.sh`, `tools/package-win.sh`: `1.1.0-beta.2`, whole). Order (`tools/update.py` `version_of`): `1.0.3 < 1.1.0-beta.1 < 1.1.0-beta.2 < 1.1.0`; "1.0" is 1.0.0; any other text (`1.1.0-rc.1`, `1.1.0-beta`) sorts first, as before. Shown, a beta reads "1.1.0 beta 2" (`runtime/shell/version.h`: the launcher's title, its update bar and dialog, "This is the latest version", "HIRAKU is now", the games' notice). Logs and the problem report keep the `VERSION` text as it is. The Windows version resource (`CMakeLists.txt`, `cmake/windows/utf8.rc`) has four numbers: `v1.1.0-beta.2` is 1.1.0.2 with the text "1.1.0-beta.2", a stable `v1.1.0` 1.1.0.0 as before (so a beta's four numbers are higher than its release's: nothing here compares them).
+
+**Channels.** `tools/update.py check|download ... --channel stable|beta`. stable, the default, is the request it always was (GitHub's `releases/latest`, which is never a pre-release or a draft). beta asks for the list (`releases?per_page=30`), drops drafts, and takes the highest version with this system's package, pre-release or not: a beta's user gets 1.1.0 when it comes out, and a stable 1.0.1 if it is higher than what they run. `HK_UPDATE_API` (tests): a JSON list is taken as the releases' list on either channel (stable: the highest that isn't a pre-release), an object as the one release. The JSON printed and `update-check.json` gain `prerelease` and `channel`. The launcher's setting is `updates/channel` ("stable"/"beta"), **Get beta versions** in Settings' Launcher box under "Look for a new version", off at first; changing it looks again at once. The games' notice (`runtime/host/notice.cpp`) reads the same setting from `launcher.ini`, passes `--channel` to its own check, and takes a saved answer only if it is the same channel's (a file from before channels counts as stable).
+
+**No going back by itself.** A beta's user who turns it off keeps the beta: the stable channel's latest is lower, so `newer` is false, until a higher stable release. No downgrade is built; the setting's text says so, and docs/PLAY-NOTES.md says how to go back by hand (a stable package unpacked over the folder).
+
+**Releasing a beta.** Tag `vX.Y.Z-beta.N` and push it: `.github/workflows/release.yml` makes the draft with `--prerelease` (any tag with a "-" in it). Look it over and publish it as a pre-release, without "Set as the latest release": GitHub's latest stays the last stable one, which is all 0.17.0 and older and the stable channel ever see. A stable release afterwards as today (`vX.Y.Z`, a draft, published as the latest).
+
+**0.17.0 and older.** They ask `releases/latest` alone, and read "v1.0.0" as (1, 0, 0) and "v1.1.0" as (1, 1, 0): a 0.17.0 install is offered 1.0.0 and later stable releases as before, and never a beta. The update itself is run by the new package's own script (apply), so 1.0's script puts 1.0 in.
+
+Checked: `tests/tools/test_update_channels.py` (ctest `update_channels`: the order with betas, unreadable texts, the stable channel's one-release answer unchanged, both channels over a made-up list with drafts, pre-releases, a release without this system's package and a beta lower than the stable in use, a beta in use with the channel back on stable, the saved file's fields), `tests/tools/test_update.py` (ctest `update_download`: `download --channel beta` takes the beta's package), `tests/sys/test_version_text.cpp` (ctest `update_version_text`: the shown text; also under Wine from the mingw build). The launcher and the games' library build for Linux and Windows.
+
+**Not checked**
+- The launcher's **Get beta versions** never seen on screen, nor the bar's "is available" text for a beta, nor the check started again when it changes.
+- Nothing asked of GitHub: the releases' list, its `prerelease` and `draft` fields and its order are as GitHub documents them, tried only with made-up `file:` JSON. A list longer than 30 releases is cut there (the newest are first).
+- The workflow's `--prerelease` path never run (no beta tag pushed yet); nor a beta package built (its `VERSION`, the Windows version resource from a beta tag: the CMake lines were tried on their own).
+- The games' notice with the beta channel never run in a game.

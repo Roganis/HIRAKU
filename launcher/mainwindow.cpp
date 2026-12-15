@@ -241,7 +241,7 @@ static QString mainTitle() {
     const bool mix = cfg::settings().value("ui/pc64").toBool();
     QGuiApplication::setApplicationDisplayName(mix ? "HIRAKU ~completeMIX~" : "HIRAKU");
     if (mix) return "HIRAKU ~completeMIX~";
-    return upd::currentVersion().isEmpty() ? QString("HIRAKU") : "HIRAKU " + upd::currentVersion();
+    return upd::currentVersion().isEmpty() ? QString("HIRAKU") : "HIRAKU " + upd::versionText(upd::currentVersion());
 }
 
 MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
@@ -308,8 +308,16 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     m_settingsAct = settings;
     connect(settings, &QAction::triggered, this, [this] {
         SettingsDialog d(this);
+        const QString channel = upd::channel();
         if (d.exec() == QDialog::Accepted) {
             refresh();
+            // beta versions turned on or off: what is offered asked again at once (nothing offered
+            // meanwhile: a beta must not stay on offer once they are turned off)
+            if (upd::channel() != channel && upd::available() && !m_updateBegun) {
+                m_release = {};
+                m_updateBar->hide();
+                checkForUpdate(false);
+            }
             m_music->settingsChanged();
             if (d.look() != theme::current() && d.look() < m_looks.size()) m_looks[d.look()]->trigger();   // (its Look page)
             // a new language: from the next start (language.h); offered now
@@ -2688,13 +2696,17 @@ void MainWindow::checkForUpdate(bool asked) {
             }
             if (!rel["newer"].toBool()) {
                 if (m_checkAsked)
-                    QMessageBox::information(this, "HIRAKU", tr("This is the latest version (%1).").arg(upd::currentVersion()));
+                    QMessageBox::information(this, "HIRAKU", tr("This is the latest version (%1).").arg(upd::versionText(upd::currentVersion())));
                 return;
             }
             m_release = rel;
-            // TR: %1 is the new release's name ("HIRAKU 0.15.0"), %2 this version
-            m_updateText->setText(tr("<b>%1</b> is out (this is %2).")
-                                      .arg(rel["name"].toString().toHtmlEscaped(), upd::currentVersion().toHtmlEscaped()));
+            const QString name = upd::releaseName(rel).toHtmlEscaped(), here = upd::versionText(upd::currentVersion()).toHtmlEscaped();
+            if (upd::isBeta(rel))
+                // TR: a beta version (Settings > Get beta versions): %1 is its name ("HIRAKU 1.1.0 beta 2"), %2 this version
+                m_updateText->setText(tr("<b>%1</b> is available (this is %2).").arg(name, here));
+            else
+                // TR: %1 is the new release's name ("HIRAKU 0.15.0"), %2 this version
+                m_updateText->setText(tr("<b>%1</b> is out (this is %2).").arg(name, here));
             m_updateBar->show();
             if (m_checkAsked) offerUpdate();
         });

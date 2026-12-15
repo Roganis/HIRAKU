@@ -42,6 +42,10 @@ turns that off). **Update and restart** puts it in and starts the launcher again
 `dumps/`, `user/` or `out/`. If an update goes wrong, unpack the release's package over HIRAKU's
 folder: your games, saves and settings stay. A checkout doesn't offer updates: use git.
 
+**Get beta versions** (in the same place, off at first) offers beta versions too: new features
+come there first and are less tested. Turned off again, it keeps the beta you have until a stable
+release higher than it comes out; it never goes back to an older version by itself.
+
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#updating-a-release-package)
 
 ## The PC it needs

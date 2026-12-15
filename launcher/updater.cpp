@@ -24,6 +24,7 @@
 #include "language.h"
 #include "pythonstart.h"
 #include "shell/sys.h"
+#include "shell/version.h"
 
 namespace upd {
 
@@ -32,6 +33,18 @@ QString packageRoot() { return QDir::cleanPath(QCoreApplication::applicationDirP
 QString currentVersion() {
     QFile f(packageRoot() + "/VERSION");
     return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
+QString versionText(const QString &version) { return QString::fromStdString(hk::version::text(version.toStdString())); }
+
+QString channel() { return cfg::settings().value("updates/channel").toString() == "beta" ? "beta" : "stable"; }
+
+bool isBeta(const QJsonObject &rel) {
+    return rel["prerelease"].toBool() || hk::version::beta_of(rel["latest"].toString().toStdString()) > 0;
+}
+
+QString releaseName(const QJsonObject &rel) {
+    return isBeta(rel) ? "HIRAKU " + versionText(rel["latest"].toString()) : rel["name"].toString();
 }
 
 bool available() { return !currentVersion().isEmpty() && QFileInfo::exists(packageRoot() + "/tools/update.py"); }
@@ -162,7 +175,7 @@ void UpdateCheck::start() {
     // doesn't ask GitHub again soon after
     const QString data = cfg::portable() ? upd::packageRoot() + "/user/data"
                                          : QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/hiraku";
-    m_proc.start(py[0], py.mid(1) + QStringList{script(), "check", "--save", data + "/update-check.json"});
+    m_proc.start(py[0], py.mid(1) + QStringList{script(), "check", "--save", data + "/update-check.json", "--channel", upd::channel()});
 }
 
 UpdateDialog::UpdateDialog(const QJsonObject &rel, QWidget *parent) : QDialog(parent), m_rel(rel) {
@@ -172,7 +185,7 @@ UpdateDialog::UpdateDialog(const QJsonObject &rel, QWidget *parent) : QDialog(pa
     // TR: %1 is the new version's name ("HIRAKU 0.15.0"), %2 the version in use ("0.14.0"), %3 the download's size
     auto *head = new QLabel(tr("<b>%1</b> is out: this is %2. The download is %3.<br>Your games, saves and "
                                "settings stay as they are; the launcher restarts once it's in.")
-                                .arg(rel["name"].toString().toHtmlEscaped(), upd::currentVersion().toHtmlEscaped(), size));
+                                .arg(upd::releaseName(rel).toHtmlEscaped(), upd::versionText(upd::currentVersion()).toHtmlEscaped(), size));
     head->setWordWrap(true);
     v->addWidget(head);
     auto *notes = new QTextBrowser;
@@ -244,7 +257,7 @@ void UpdateDialog::download() {
     m_bar->show();
     const QStringList py = cfg::python();
     m_proc.setWorkingDirectory(upd::packageRoot());
-    m_proc.start(py[0], py.mid(1) + QStringList{script(), "download", upd::packageRoot() + "/update"});
+    m_proc.start(py[0], py.mid(1) + QStringList{script(), "download", upd::packageRoot() + "/update", "--channel", upd::channel()});
 }
 
 void UpdateDialog::reject() {

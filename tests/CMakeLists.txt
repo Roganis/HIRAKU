@@ -619,6 +619,10 @@ add_executable(test_utf8_paths sys/test_utf8_paths.cpp)
 target_include_directories(test_utf8_paths PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_link_libraries(test_utf8_paths PRIVATE hiraku_sys)
 add_test(NAME utf8_paths COMMAND test_utf8_paths)
+# A release's number as shown (runtime/shell/version.h): "1.1.0-beta.2" reads "1.1.0 beta 2"
+add_executable(test_version_text sys/test_version_text.cpp)
+target_include_directories(test_version_text PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME update_version_text COMMAND test_version_text)
 
 # The problem report's cleaner (launcher/cleaner.h): names, folders, cards and servers gone from a log
 if(Qt6_FOUND)
@@ -850,6 +854,8 @@ if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
 endif()
 if(Python3_Interpreter_FOUND AND NOT WIN32)
   add_test(NAME update_download COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_update.py)
+  # ... check's channels: versions with betas in order, stable as ever, beta over the releases' list, no going back
+  add_test(NAME update_channels COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_update_channels.py)
   # ... apply and recover: killed at any file, the folder is put right as the old version or the new, never a mix
   add_test(NAME update_apply COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_update_apply.py $<TARGET_FILE:test_file_lock>)
 endif()

@@ -218,7 +218,7 @@ int main(int argc, char **argv) {
         w.setEcho(true);
         QTimer::singleShot(0, &w, [&w, files = args.mid(1)] { w.addGameFiles(files); });
     } else if (args.size() >= 2 && args.first() == "--updated") {   // tools/update.py, once the new files are in
-        QTimer::singleShot(0, &w, [&w, v = args[1]] { QMessageBox::information(&w, "HIRAKU", language::tr("Updater", "HIRAKU is now %1.").arg(v)); });   // TR: %1 is the version, "0.15.0"
+        QTimer::singleShot(0, &w, [&w, v = args[1]] { QMessageBox::information(&w, "HIRAKU", language::tr("Updater", "HIRAKU is now %1.").arg(upd::versionText(v))); });   // TR: %1 is the version, "0.15.0"
     } else if (args.size() >= 2 && args.first() == "--update-failed") {
         if (!upd::cutShort())   // (cut short: said above)
             QTimer::singleShot(0, &w, [&w, why = args[1]] {

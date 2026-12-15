@@ -1187,6 +1187,21 @@ void SettingsDialog::generalPage(QVBoxLayout *v) {
         m_checkUpdates->setToolTip(tr("A release package updates itself; this copy isn't one"));
     }
     fx->addRow("", m_checkUpdates);
+    // the beta channel (tools/update.py --channel beta; PLAN.md section 59)
+    m_betaUpdates = new QCheckBox(tr("Get beta versions"));
+    m_betaUpdates->setChecked(upd::channel() == "beta");
+    auto *betaNote = new QLabel(tr("New features arrive here first and are less tested. Turning this off keeps the version "
+                                   "you have until the next stable release."));
+    betaNote->setWordWrap(true);
+    betaNote->setProperty("hkMuted", true);
+    m_betaUpdates->setToolTip(betaNote->text());
+    if (!upd::available()) {
+        m_betaUpdates->setEnabled(false);
+        betaNote->setEnabled(false);
+        m_betaUpdates->setToolTip(tr("A release package updates itself; this copy isn't one"));
+    }
+    fx->addRow("", m_betaUpdates);
+    fx->addRow("", betaNote);
     m_extra = new QLineEdit(s.value("game/extraArgs").toString());
     m_extra->setPlaceholderText(tr("e.g. --bios-seconds 21.65"));
     m_extra->setToolTip(tr("Command-line options for every game (docs/PLAY.md lists them). For one game alone: Game > "
@@ -1252,6 +1267,7 @@ void SettingsDialog::accept() {
     s.setValue("menu/pictures", m_menuPictures->isChecked());
     s.setValue("ingest/place", m_place->currentData().toString());
     s.setValue("updates/check", m_checkUpdates->isChecked());
+    s.setValue("updates/channel", m_betaUpdates->isChecked() ? "beta" : "stable");
     s.setValue("game/extraArgs", m_extra->text().trimmed());
     if (m_language->currentIndex() != m_language->property("hkStart").toInt()) {
         s.setValue("ui/language", m_language->currentData().toString());

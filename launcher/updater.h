@@ -20,6 +20,15 @@ class QPushButton;
 namespace upd {
 QString packageRoot();      // the folder above the launcher's bin/
 QString currentVersion();   // its VERSION file: "" in a checkout or a build by hand
+// a version as people read it: "1.1.0-beta.2" (or "v1.1.0-beta.2") is "1.1.0 beta 2" (shell/version.h)
+QString versionText(const QString &version);
+// the releases offered: "beta" when Settings' "Get beta versions" is on (updates/channel), else
+// "stable" (tools/update.py --channel; PLAN.md section 59)
+QString channel();
+// what the launcher calls a release update.py check offers: its name on GitHub ("HIRAKU v1.0.0"),
+// a beta's "HIRAKU 1.1.0 beta 2" (its name there is the tag's); isBeta: it is one
+bool isBeta(const QJsonObject &rel);
+QString releaseName(const QJsonObject &rel);
 bool available();           // a release package, which can update itself
 void cleanUp();             // what the last update left: update/ (the download), update-old/;
                             // nothing while an update is going on or was cut short
@@ -36,14 +45,15 @@ bool resume(bool once, QString *error);
 bool offerResume(QWidget *parent, const QString &why);
 }
 
-// One look at the latest release (tools/update.py check)
+// One look at the latest release of the channel (tools/update.py check)
 class UpdateCheck : public QObject {
     Q_OBJECT
 public:
     explicit UpdateCheck(QObject *parent = nullptr);
     void start();
 signals:
-    // ok: rel is the release (current, latest, newer, name, notes, page, size); else error says why
+    // ok: rel is the release (current, latest, newer, name, notes, page, size, prerelease,
+    // channel); else error says why
     void done(bool ok, const QJsonObject &rel, const QString &error);
 private:
     QProcess m_proc;

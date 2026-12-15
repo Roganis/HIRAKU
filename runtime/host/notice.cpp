@@ -16,6 +16,7 @@
 
 #include "../shell/sys.h"
 #include "../shell/userdir.h"
+#include "../shell/version.h"
 #include "lang/fit.h"
 #include "lang/lang.h"
 
@@ -84,27 +85,34 @@ std::string trim(std::string s) {
     return s;
 }
 
-// the launcher's settings (QSettings' ini): [updates] check=false turns the check off
-bool turned_off(const std::string &root) {
+// a value of the launcher's settings (QSettings' ini) in [updates]: "" if it has none
+std::string update_setting(const std::string &root, const std::string &key) {
     std::istringstream in(read_all(hk::user_config_dir(root) + "/launcher.ini"));
     std::string line, section;
     while (std::getline(in, line)) {
         line = trim(line);
         if (!line.empty() && line[0] == '[') section = line;
-        else if (section == "[updates]" && line == "check=false") return true;
+        else if (section == "[updates]" && line.compare(0, key.size() + 1, key + "=") == 0) return line.substr(key.size() + 1);
     }
-    return false;
+    return {};
 }
 
-// the answer in update-check.json, if it is about this version: false if there's none
-bool take(const std::string &json, const std::string &current, long max_age) {
+// [updates] check=false turns the check off
+bool turned_off(const std::string &root) { return update_setting(root, "check") == "false"; }
+
+// [updates] channel=beta: beta versions offered too (Settings' "Get beta versions"; tools/update.py --channel)
+std::string channel_of(const std::string &root) { return update_setting(root, "channel") == "beta" ? "beta" : "stable"; }
+
+// the answer in update-check.json, if it is about this version and channel: false if there's none
+// (a file from before channels has none: the stable one's)
+bool take(const std::string &json, const std::string &current, const std::string &channel, long max_age) {
     if (json.empty() || field(json, "current") != current) return false;
+    if ((field(json, "channel").empty() ? std::string("stable") : field(json, "channel")) != channel) return false;
     const long checked = atol(field(json, "checked").c_str());
     if (max_age && (checked <= 0 || (long)time(nullptr) - checked > max_age)) return false;
     std::lock_guard<std::mutex> lk(g_mu);
     g_newer = field(json, "newer") == "true";
-    g_latest = field(json, "latest");
-    if (!g_latest.empty() && (g_latest[0] == 'v' || g_latest[0] == 'V')) g_latest.erase(0, 1);
+    g_latest = hk::version::text(field(json, "latest"));   // ("v1.1.0-beta.2": "1.1.0 beta 2")
     return true;
 }
 
@@ -173,7 +181,8 @@ void start(const std::string &root) {
     g_start = Clock::now();
     g_state = State::waiting;
     const std::string cache = hk::user_data_dir(root) + "/update-check.json";
-    if (take(read_all(cache), g_current, kFresh)) return;
+    const std::string channel = channel_of(root);
+    if (take(read_all(cache), g_current, channel, kFresh)) return;
 #ifdef _WIN32
     const std::string py = root + "/python/python.exe";
 #else
@@ -181,8 +190,8 @@ void start(const std::string &root) {
     if (!std::ifstream(py)) py = "/usr/bin/python3";
 #endif
     // in the background: the game starts meanwhile (and the process may end before it does)
-    std::thread([py, script, cache, current = g_current] {
-        if (hk::sys::run_quiet({py, script, "check", "--save", cache}) == 0) take(read_all(cache), current, 0);
+    std::thread([py, script, cache, channel, current = g_current] {
+        if (hk::sys::run_quiet({py, script, "check", "--save", cache, "--channel", channel}) == 0) take(read_all(cache), current, channel, 0);
     }).detach();
 }
 
@@ -216,7 +225,8 @@ bool banner(Banner &b) {
         if (secs(g_start) > kWithin) g_state = State::done;   // too late: the game is under way
         else if (newer) {
             g_state = State::done;
-            fprintf(stderr, "HIRAKU %s is out (this is %s): update it from the launcher\n", g_latest.c_str(), g_current.c_str());
+            const std::string here = hk::version::text(g_current);   // ("1.1.0 beta 2" for a beta)
+            fprintf(stderr, "HIRAKU %s is out (this is %s): update it from the launcher\n", g_latest.c_str(), here.c_str());
             // the launcher's own menu words, as its menu has them in the player's language (the
             // same catalogue: they never disagree); in English without the launcher's fonts
             std::string where = "Help > Check for updates";
@@ -225,7 +235,7 @@ bool banner(Banner &b) {
             const std::string update = ui::styled() ? hk::lang::arg(hk::lang::tr("boxes", "Update it from the launcher: %1."), {where})
                                                     : "Update it from the launcher: " + where + ".";
             // TR: %1 the new version, %2 the one running ("0.15.0")
-            g_queue.push_back(Item{{hk::lang::later(HK_N("boxes", "HIRAKU %1 is out (this is %2)."), {g_latest, g_current}), update},
+            g_queue.push_back(Item{{hk::lang::later(HK_N("boxes", "HIRAKU %1 is out (this is %2)."), {g_latest, here}), update},
                                    kShow, 0xe86c18, ui::Icon::update});
         }
     }

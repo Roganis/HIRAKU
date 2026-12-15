@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Updates a HIRAKU package (tools/release.sh's) to the latest GitHub release.
 
-    tools/update.py check [--save FILE]    the latest release, as one line of JSON (--save: also
+    tools/update.py check [--save FILE] [--channel stable|beta]
+                                           the latest release, as one line of JSON (--save: also
                                            into FILE, with the time of the check, for the games)
-    tools/update.py download DIR           its package for this system into DIR, checked against
+    tools/update.py download DIR [--channel stable|beta]
+                                           its package for this system into DIR, checked against
                                            GitHub's SHA-256 and unpacked (DIR/new/hiraku);
                                            prints "progress DONE TOTAL" lines, then "ready VERSION".
                                            A package GitHub gives no SHA-256 for isn't taken
@@ -35,7 +37,14 @@ on putting back. The next apply or recover does it; the launcher starts one when
 journal, and removes nothing of an update while there is one. ROOT/update-lock is held by the
 process doing any of this: one at a time, and the launcher can tell.
 
-HK_UPDATE_API: another URL for the latest release's JSON (testing).
+Channels: stable (the default) asks GitHub for its latest release, which is never a pre-release or
+a draft. beta asks for the list of releases and takes the highest version with this system's
+package, a pre-release or not: a beta's user gets the next stable release too. Versions are
+"1.0.3" and "1.1.0-beta.2" (the tag less its v); 1.0.3 < 1.1.0-beta.1 < 1.1.0-beta.2 < 1.1.0.
+Nothing goes back by itself: from a beta, the stable channel offers only a higher version.
+
+HK_UPDATE_API: another URL for the release's JSON (testing): an object is the one release (as
+GitHub's latest), a list the releases (as GitHub's list) whatever the channel.
 HK_UPDATE_STOP_AT=N, HK_UPDATE_FAIL_AT=N: apply and recover end as killed, or fail, at their Nth
 file (testing).
 """
@@ -43,6 +52,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -53,18 +63,26 @@ import urllib.request
 import zipfile
 
 API = os.environ.get("HK_UPDATE_API") or "https://api.github.com/repos/Roganis/HIRAKU/releases/latest"
+API_LIST = os.environ.get("HK_UPDATE_API") or "https://api.github.com/repos/Roganis/HIRAKU/releases?per_page=30"
+CHANNELS = ("stable", "beta")
 ASSET = "hiraku-windows-x86_64.zip" if sys.platform == "win32" else "hiraku-linux-x86_64.tar.xz"
 OLD, STAGE, JOURNAL, LOCK = "update-old", "update-new", "update-journal", "update-lock"
 KEEP = {"dumps", "user", "out", "update", OLD, STAGE, JOURNAL, LOCK}   # the user's and the updater's, never replaced
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+VERSION = re.compile(r"[vV]?(\d+(?:\.\d+)*)(?:-beta\.(\d+))?")
+
+
 def version_of(text: str) -> tuple:
-    """"v0.1.5" -> (0, 1, 5); anything else sorts first"""
-    try:
-        return tuple(int(p) for p in text.strip().lstrip("vV").split("."))
-    except ValueError:
+    """"v0.1.5" -> ((0, 1, 5), (1,)); "1.1.0-beta.2" -> ((1, 1, 0), (0, 2)): a beta before the
+    release of its number, the betas in their order. Anything else () sorts first"""
+    m = VERSION.fullmatch(text.strip())
+    if not m:
         return ()
+    nums = tuple(int(p) for p in m.group(1).split("."))
+    nums += (0,) * (3 - len(nums))   # ("1.0" is 1.0.0)
+    return (nums, (0, int(m.group(2))) if m.group(2) else (1,))
 
 
 def current_version(root: str) -> str:
@@ -95,14 +113,42 @@ def fetch(url: str):
     return urllib.request.urlopen(req, timeout=30, context=tls())
 
 
-def latest() -> dict:
-    with fetch(API) as r:
-        rel = json.load(r)
+def is_beta(text: str) -> bool:
+    """a beta's version or tag ("1.1.0-beta.2")"""
+    v = version_of(text)
+    return len(v) == 2 and v[1][0] == 0
+
+
+def has_asset(rel: dict) -> bool:
+    return any(a.get("name") == ASSET for a in rel.get("assets") or [])
+
+
+def pick(releases: list, channel: str) -> dict:
+    """The release a channel offers from GitHub's list: never a draft; on the stable channel never a
+    pre-release or a beta's tag; the highest version with this system's package, else the highest without one (said,
+    not offered). {} if there is none"""
+    rels = [r for r in releases if isinstance(r, dict) and not r.get("draft")]
+    if channel != "beta":
+        rels = [r for r in rels if not r.get("prerelease") and not is_beta(r.get("tag_name", ""))]
+    with_asset = [r for r in rels if has_asset(r)]
+    return max(with_asset or rels, key=lambda r: version_of(r.get("tag_name", "")), default={})
+
+
+def latest(channel: str = "stable") -> dict:
+    # stable: GitHub's latest release, as ever; beta: its list (HK_UPDATE_API: whichever it gives)
+    with fetch(API_LIST if channel == "beta" else API) as r:
+        got = json.load(r)
+    rel = pick(got, channel) if isinstance(got, list) else got
     asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
     cur = current_version(ROOT)
     out = {"current": cur, "latest": rel.get("tag_name", ""), "name": rel.get("name") or rel.get("tag_name", ""),
-           "notes": rel.get("body") or "", "page": rel.get("html_url", ""), "asset": ASSET}
+           "notes": rel.get("body") or "", "page": rel.get("html_url", ""), "asset": ASSET,
+           "prerelease": bool(rel.get("prerelease")), "channel": channel}
     out["newer"] = bool(cur) and bool(asset) and version_of(out["latest"]) > version_of(cur)
+    # the stable channel never offers a beta, whatever it was given: one published as a plain
+    # release by mistake (GitHub's latest would then be it) stays with those who asked for betas
+    if channel != "beta" and (out["prerelease"] or is_beta(out["latest"])):
+        out["newer"] = False
     if asset:
         digest = asset.get("digest") or ""
         out.update(url=asset["browser_download_url"], size=asset.get("size", 0),
@@ -110,13 +156,13 @@ def latest() -> dict:
     return out
 
 
-def cmd_check(save: str = "") -> int:
-    rel = latest()
+def cmd_check(save: str = "", channel: str = "stable") -> int:
+    rel = latest(channel)
     print(json.dumps(rel), flush=True)
     if save:
         # what the games read (runtime/host/notice.cpp): a new release, without asking GitHub again
         os.makedirs(os.path.dirname(os.path.abspath(save)), exist_ok=True)
-        keep = {k: rel.get(k) for k in ("current", "latest", "name", "newer")}
+        keep = {k: rel.get(k) for k in ("current", "latest", "name", "newer", "prerelease", "channel")}
         keep["checked"] = int(time.time())
         with open(save + ".tmp", "w", encoding="utf-8") as f:
             json.dump(keep, f)
@@ -124,8 +170,8 @@ def cmd_check(save: str = "") -> int:
     return 0
 
 
-def cmd_download(dest: str) -> int:
-    rel = latest()
+def cmd_download(dest: str, channel: str = "stable") -> int:
+    rel = latest(channel)
     if not rel.get("url"):
         sys.exit(f"the release {rel['latest']} has no {ASSET}")
     if len(rel.get("sha256") or "") != 64:
@@ -552,11 +598,19 @@ def cmd_recover(root: str, wait: int, restart: bool) -> int:
 
 def main() -> int:
     a = sys.argv[1:]
+    channel = "stable"
+    if "--channel" in a[:-1] and a[:1] in (["check"], ["download"]):
+        i = a.index("--channel")
+        channel = a[i + 1]
+        del a[i:i + 2]
+        if channel not in CHANNELS:
+            print(f"error: no channel {channel!r} (stable, beta)", file=sys.stderr)
+            return 2
     try:
         if a[:1] == ["check"]:
-            return cmd_check(a[a.index("--save") + 1] if "--save" in a[:-1] else "")
+            return cmd_check(a[a.index("--save") + 1] if "--save" in a[:-1] else "", channel)
         if a[:1] == ["download"] and len(a) == 2:
-            return cmd_download(a[1])
+            return cmd_download(a[1], channel)
         if a[:1] == ["apply"] and len(a) >= 3:
             wait = int(a[a.index("--wait") + 1]) if "--wait" in a else 0
             return cmd_apply(a[1], a[2], wait, "--restart" in a)

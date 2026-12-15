@@ -547,6 +547,7 @@ static int to_gpu(struct hk_pc_link *l, IDirect3DSurface9 *bb, const D3DSURFACE_
         gpu_off(l, HK_PC_GPU_FAILED_COPY, "StretchRect from the back buffer to the shared texture", hr);
         return 0;
     }
+    const int64_t t0f = gpu_qpc();   // (the copy asked for: the flush from here, link.c's late waits' lines)
     if (FAILED(hr = IDirect3DQuery9_Issue(g_gquery, D3DISSUE_END)) || FAILED(hr = IDirect3DQuery9_GetData(g_gquery, NULL, 0, D3DGETDATA_FLUSH))) {
         gpu_off(l, HK_PC_GPU_FAILED_QUERY, "the event query after the copy", hr);
         return 0;
@@ -554,17 +555,23 @@ static int to_gpu(struct hk_pc_link *l, IDirect3DSurface9 *bb, const D3DSURFACE_
     const int64_t t1 = gpu_qpc();
     static int nowait = -1;
     if (nowait < 0) nowait = getenv("HK_PC64_GPU_NOWAIT") && *getenv("HK_PC64_GPU_NOWAIT") == '1';
+    // (the wait measured as it goes: its polls, SwitchToThread's turns, the thread's cycles, its processors)
+    uint32_t polls = 0, switches = 0, gave = 0;
+    ULONG64 c0 = 0, c1 = 0;
+    QueryThreadCycleTime(GetCurrentThread(), &c0);
+    const DWORD p0 = GetCurrentProcessorNumber();
     if (!nowait && hr == S_FALSE) {   // the card still copying: until it says it's done, 50 ms at most
         const DWORD start = GetTickCount();
         for (int spins = 0;; spins++) {
             hr = IDirect3DQuery9_GetData(g_gquery, NULL, 0, D3DGETDATA_FLUSH);
+            polls++;
             if (hr != S_FALSE) break;
             if (GetTickCount() - start > 50) {
                 l->gpu_wait_late = l->gpu_wait_late + 1;
                 break;
             }
             if (spins < 100) YieldProcessor();
-            else SwitchToThread();
+            else switches++, gave += SwitchToThread() != 0;
         }
         if (FAILED(hr)) {
             gpu_off(l, HK_PC_GPU_FAILED_QUERY, "the event query while waiting for the copy", hr);
@@ -574,6 +581,9 @@ static int to_gpu(struct hk_pc_link *l, IDirect3DSurface9 *bb, const D3DSURFACE_
     const int64_t t2 = gpu_qpc();
     l->gpu_copy_us = gpu_us(t0, t1);
     l->gpu_wait_us = gpu_us(t1, t2);
+    QueryThreadCycleTime(GetCurrentThread(), &c1);
+    pc64_note_gpu_wait(gpu_us(t0, t0f), gpu_us(t0f, t1), l->gpu_wait_us, polls, switches, gave, c1 > c0 ? c1 - c0 : 0, p0,
+                       GetCurrentProcessorNumber());
     l->gpu_frame = (uint32_t)i + 1;
     g_gput = i;
     return 1;
@@ -713,6 +723,7 @@ static HRESULT WINAPI SwapChainPresent_(IDirect3DSwapChain9Ex *s, const RECT *a,
         keep_sub((IDirect3DSwapChain9 *)s);
     } else {
         pc64_frames++;
+        pc64_note_present_enter();
         snapshot();
         present_sub_for_game();
         if (pc64_host_shows() && to_link((IDirect3DSwapChain9 *)s)) { pc64_note_present_span(span_us(t0)); return D3D_OK; }   // not shown by the game's window
@@ -1280,7 +1291,11 @@ static DWORD WINAPI window_log_run(void *arg) {
     return 0;
 }
 
+static BYTE *afp_find_(BYTE *list, const char *name);   // (below)
 void pc64_display_install(HMODULE game) {
+    pc64_holdup_part((const void *)to_link, "its picture to hiraku-pc");   // (the hold-ups' lines: inspect.c)
+    pc64_holdup_part((const void *)to_gpu, "its picture to hiraku-pc");
+    pc64_holdup_part((const void *)afp_find_, "its picture-name answers");
     const char *wl = getenv("HK_PC64_WINDOW_LOG");
     if (wl && atoi(wl) > 0) CloseHandle(CreateThread(NULL, 0, window_log_run, (void *)(ULONG_PTR)atoi(wl), 0, NULL));
     const char *dl = getenv("HK_PC64_DISP_LOG");

@@ -16,7 +16,7 @@
 #include <stdint.h>
 
 #define HK_PC_LINK_MAGIC 0x4b50484bu   // "HKPK"
-#define HK_PC_LINK_VERSION 20u
+#define HK_PC_LINK_VERSION 21u
 #define HK_PC_WATCHES 8u                           // [[rate]]'s words of the game's memory
 
 // The pad's bits, as Konami's ezusb.dll gives them to pop'n music (usbPadRead)
@@ -211,6 +211,11 @@ struct hk_pc_link {
     // 32-bit games' DLLs, which don't, hiraku-pc waits as before
     char picture_event[48], go_event[48];
     volatile uint32_t events_open;
+    // (v21) The go's lateness, measured by the 64-bit loader as it sees a go (runtime/pc64/gowait.h):
+    // microseconds from the later of the go given (go_host_us) and its wait's start to the go seen,
+    // on hiraku-pc's clock (0xffffffff: not seen, the wait given up), and the frame_go it was for
+    // (hiraku-pc's "the game late" lines: picture go_late_seq + 1's). The 32-bit games' DLLs leave both 0
+    volatile uint32_t go_seen_late_us, go_late_seq;
 };
 #define HK_PC_GPU_TEXTURES 3u
 #define HK_PC_GPU_FAILED_MAKE 1u      // the textures couldn't be made (CreateTexture, its surface, the query)

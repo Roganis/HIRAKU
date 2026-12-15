@@ -686,6 +686,51 @@ back, the game menu between two games included. A plan you chose yourself is lef
 PC without that plan (some laptops have only Balanced) is told so in the log. The PC uses more
 power while it is on.
 
+**A PC game's hold-ups and pauses.** A PC game that hasn't drawn its next picture in time has its
+last one shown again, and a moment's hold-up is made up after it (its next frames drawn at once and
+not shown) so that a song's notes stay with its music. A longer one is the game's own pause (its
+next screen loading) and nothing is made up after it: the game's own cabinet shows a pause there,
+then the next screen's animation from its start. For the 64-bit PC games a hold-up over 100 ms is
+a pause (the other PC games: half a second); 0.17.0 and earlier made up the frames of a long pause
+beyond each half second all the same, a jump into the next screen's animation after the wait. The exit
+report's list of `the game's hold-ups` says after which ones frames were made up (`251.1 s: 17 (17
+made up)`). Test switches: `HK_PC_OWED_MS=N` (a pause from N ms on, any PC game), `HK_PC_PAUSE_OWES=1`
+(a long pause's frames beyond the limit made up, as before), `HK_PC_MAKE_UP=0` (nothing ever made
+up). The 64-bit PC games' loader also writes each hold-up of 80 ms or more into `pc.log` with where
+the game's main thread was during it: `hold-up: 640 ms from 251.1 s (picture 30122, scene -1): 160
+samples ...: running 74 %, waiting 20 %, in file calls 6 % ...; Direct3D on the stack 45 %, HIRAKU's
+code 1 %`, then its three commonest places and the game's own calls it was in (a thread of the
+loader's looks at the main thread every 4 ms once no picture has come for 16 ms; under Wine, where
+each look stops it for a millisecond or two, every 20 ms from 40 ms on; a look that stopped it
+longer than 20 ms, 250 under Wine, ends the looks for that hold-up, and the third after the first
+minute for the run; at
+most 400 lines a run, 20,000 with `HK_LOG_ALL_SLOW=1`;
+`HK_PC64_HOLDUP_MS=N`: from N ms, 0: off).
+
+**The 64-bit loader's waits that end late (Windows).** Short hitches between songs (the 64-bit PC
+beatmania IIDX's song list and result screens) came from waits of the game's main thread that ended
+10-28 ms late: its wait for HIRAKU's go, or for the graphics card's copy of its picture. The loader
+now measures every such wait. Its wait for the go: how long after HIRAKU gave the go it was seen, on
+HIRAKU's clock (Windows: both the performance counter's; under Wine, where the two clocks differ, the
+least difference seen stands for their offset), its event waits that ended signalled or by their
+1 ms, the longest of them, `SwitchToThread`'s turns, the thread's CPU cycles in it and its processor
+at its start and end; its wait for the card, the same. A go seen 4 ms or more late, a card's wait or
+copy and flush of 8 ms or more: a `pc.log` line each (`go seen late: the go for picture N (the run's
+second S) seen X ms after it was given (measured); ...`, `GPU wait long: picture N ...`), at most
+300 a run (20,000 with `HK_LOG_ALL_SLOW=1`), and a `late waits:` line with their counts and the time
+from one to the next at the exit. `scheduling: ...` says the process's priority class and affinity,
+the drawing thread's priority, affinity and ideal processor and the processors at the start and
+whenever they change (a look a second, the first 100 changes); `the game's scheduling: thread N
+SetThreadPriority(...)` lists the game's own calls that set its threads' processors and priorities
+(the multimedia class scheduler's too), the first 40 of each, passed on as they are. hiraku-pc's
+`the game late at` lines say the go's lateness `(measured)` from the loader, with how long the go
+took to give; its exit line counts the measured ones. Two switches: `HK_PC_GAME_PRIORITY` (Windows):
+the game's process gets hiraku-pc's own priority class (above normal, unless `--normal-priority`),
+where Windows starts it at normal; on by default for the 64-bit loader's games, `=0` off, `=1` the
+32-bit PC games too; the run log's `the game's process at priority class ...` says which.
+`HK_PC64_GO_SPIN_MS=N` (a test switch, 0 by default, at most 8): the loader's wait for the go polls
+for up to N ms before its event waits, the thread kept on its processor (a busy wait: more CPU).
+
 **Reading a log for breaks in the sound.** A break is a pull of the sound device's that found the
 queue short. Display sync runs each frame as a *burst* (the machine's work, its sound made as it
 runs), then hands the frame's picture over at its commit time, then waits for the next burst's

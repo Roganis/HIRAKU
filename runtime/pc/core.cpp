@@ -723,6 +723,8 @@ public:
         // their cabinet's rate is their own 120 a second (not a 60 Hz cabinet's at a mod's rate: none
         // of the [[rate]] conditions, ghz() > cab_hz(), apply to them)
         cab_hz_ = hz_ = 120.0;
+        printf("hiraku-pc: the game's hold-ups over %.0f ms are its own pauses, nothing made up after them (HK_PC_OWED_MS=N: N ms)\n",
+               owed_ms());
         g_plain_letters = true;   // (win_path)
         contents_ = contents;
         if (contents_.empty() || !hk::sys::is_dir(contents_ + "/modules")) {
@@ -1243,12 +1245,23 @@ public:
                 }
                 shown++;
                 char b[48];
-                snprintf(b, sizeof b, "%s%.1f s: %u", l.empty() ? "" : ", ", r.t, r.n);
+                if (r.made) snprintf(b, sizeof b, "%s%.1f s: %u (%u made up)", l.empty() ? "" : ", ", r.t, r.n, r.made);
+                else snprintf(b, sizeof b, "%s%.1f s: %u", l.empty() ? "" : ", ", r.t, r.n);
                 l += b;
             }
             char first[48] = "";
             if (late_runs_.size() >= kept) snprintf(first, sizeof first, " (the first %zu kept)", kept);
             printf("hiraku-pc: the game's hold-ups (the second of the run: frames shown again): %s%s\n", l.c_str(), first);
+        }
+        if (late_short_) {   // (late_picture_line)
+            static const char *gaps[GAP_BINS] = {"<1", "1-2", "2-2.5", "2.5-3", "3-3.5", "3.5-5", "5-5.5", "5.5-6", "6-8", "8-10", "10-20", "20+"};
+            std::string l;
+            for (int i = 0; i < GAP_BINS; i++)
+                if (late_gaps_[i]) l += (l.empty() ? "" : ", ") + std::string(gaps[i]) + " s: " + std::to_string(late_gaps_[i]);
+            printf("hiraku-pc: the game's moments late once its sound started (1-12 frames shown again): %llu; its go seen late (the loader "
+                   "waiting for it) %llu, its own frame long %llu (the go's lateness measured for %llu of them, inferred for the rest); the "
+                   "time from one to the next: %s\n", (unsigned long long)late_short_, (unsigned long long)late_go_seen_,
+                   (unsigned long long)late_own_, (unsigned long long)late_measured_, l.empty() ? "-" : l.c_str());
         }
         if (feeder_starts_)   // (stop_feeder has run: shutdown comes first)
             printf("hiraku-pc: the sound by a thread of its own: started %llu time%s, %.2f s of CPU in %.0f s (%.2f %% of a core)%s\n",
@@ -1376,6 +1389,8 @@ public:
             const auto now = std::chrono::steady_clock::now();
             if (seq != seen) {
                 std::atomic_thread_fence(std::memory_order_acquire);
+                late_picture_line(seq, now);   // (the log's: a picture after a moment's hold-up, where its time went)
+                in_pause_ = false;
                 noticed_[last_wait_]++;   // (how this picture was noticed, for the report)
                 last_wait_ = 0;
                 seen = seq;
@@ -1398,6 +1413,7 @@ public:
                 if (!owed.show) {
                     owed_--;
                     made_up_++;
+                    if (!late_runs_.empty()) late_runs_.back().made++;   // (the report: after which hold-up)
                     slow_run_ = 0;
                     keep_before_go();
                     go(seq);
@@ -1476,11 +1492,22 @@ public:
                 repeats_++;
                 // once the game's sound has started: owed (above), as long as it's a moment's
                 // hold-up; a longer pause (loading) is the game's own, its frames as they come
-                // (half a second's: MAX_OWED cabinet frames, more pictures at a mod's rate)
-                if (sound_on_ && (owed_ += per_frame_) > MAX_OWED * std::max(1.0, ghz() / (pc64_ ? 60.0 : cab_hz()))) {
+                // (owed_limit: half a second's, MAX_OWED cabinet frames, more pictures at a mod's rate;
+                // a 64-bit PC game's 100 ms)
+                // A pause stays a pause to its end: past that limit nothing more is owed until the game's
+                // next picture (else the rest of a long loading, its length less a multiple of the limit,
+                // was made up after it: the next screen's first frames drawn and never shown, a jump
+                // into its animation after the wait; HK_PC_PAUSE_OWES=1: as before)
+                // (HK_PC_MAKE_UP=0, to compare: nothing ever owed, every picture shown as it comes)
+                static const bool pause_owes = getenv("HK_PC_PAUSE_OWES") && *getenv("HK_PC_PAUSE_OWES") == '1';
+                static const bool never_owe = getenv("HK_PC_MAKE_UP") && *getenv("HK_PC_MAKE_UP") == '0';
+                if ((in_pause_ && !pause_owes) || (never_owe && sound_on_)) {
+                    not_made_up_ += per_frame_;
+                } else if (sound_on_ && (owed_ += per_frame_) > owed_limit()) {
                     not_made_up_ += owed_;
                     if (ghz() > cab_hz() + 0.5) not_made_up_rate_ += owed_;
                     owed_ = 0;
+                    in_pause_ = true;
                 }
                 // when, for the report: a run of frames shown again, from the moment the game was
                 // told to go on (its sound started: not its start-up)
@@ -2481,6 +2508,7 @@ private:
 #ifdef _WIN32
         if (go_event_ && link_->events_open) SetEvent((HANDLE)go_event_);   // (the loader's wait for it ends now)
 #endif
+        go_given_at_ = std::chrono::steady_clock::now();   // (late_picture_line: a hold inside go() shows)
         if (lat_log() && frame_ <= lat_until_)
             fprintf(stderr, "lat: go %u at frame %llu%s, host %u us\n", seq, (unsigned long long)frame_, before_show ? " (before show)" : "",
                     link_->go_host_us);
@@ -3026,13 +3054,39 @@ private:
     bool game_running() { return process_.running(); }
     void stop_game() { process_.stop(); }
 
+    // the run's clock as the game starts, for the loader's lines (runtime/pc64/inspect.c: its hold-ups at
+    // the run's second, as this report's list has them)
+    void run_ms_env() {
+        set_env("HK_PC_RUN_MS", std::to_string((long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                   std::chrono::steady_clock::now() - run_start_).count()));
+        set_env("HK_PC_RUN_US", std::to_string(host_us(run_start_)));   // (the run's start on the link's clock: go_host_us)
+    }
 #ifdef _WIN32
     bool start_game() {
         std::vector<std::string> cmd = {win_path(run_prog_ + "/" + exe_)};
         std::string dir = win_path(run_prog_);
         if (pc64_) cmd = {win_path(loader_), win_path(contents_), exe_}, dir = win_path(save_ + "/run");
         if (pc32_) cmd.push_back("."), dir = win_path(save_ + "/run");   // the loader's game folder: run/, AVS2's root
-        if (process_.start(cmd, dir)) return true;
+        run_ms_env();
+        // HK_PC_GAME_PRIORITY: the game's process given hiraku-pc's own priority class (above normal
+        // unless --normal-priority), where Windows would start it at normal: by default the 64-bit
+        // loader's games; =0 none (as before 2026-12), =1 the 32-bit games too
+        static const char *gp = getenv("HK_PC_GAME_PRIORITY");
+        const int gp_mode = gp && *gp ? atoi(gp) : -1;
+        const bool same_class = gp_mode == 1 || (gp_mode != 0 && pc64_);
+        process_.set_priority_class(same_class ? GetPriorityClass(GetCurrentProcess()) : 0);
+        if (process_.start(cmd, dir)) {
+            auto name = [](unsigned long c) {
+                return c == IDLE_PRIORITY_CLASS ? "idle" : c == BELOW_NORMAL_PRIORITY_CLASS ? "below normal" : c == NORMAL_PRIORITY_CLASS ? "normal"
+                       : c == ABOVE_NORMAL_PRIORITY_CLASS ? "above normal" : c == HIGH_PRIORITY_CLASS ? "high"
+                       : c == REALTIME_PRIORITY_CLASS ? "realtime" : "not known";
+            };
+            printf("hiraku-pc: the game's process at priority class %s (%s)\n", name(process_.priority_class()),
+                   same_class ? "hiraku-pc's own; HK_PC_GAME_PRIORITY=0: Windows' own"
+                   : pc64_    ? "Windows' own: HK_PC_GAME_PRIORITY=0"
+                              : "Windows' own; HK_PC_GAME_PRIORITY=1: hiraku-pc's");
+            return true;
+        }
         fprintf(stderr, "hiraku-pc: can't start %s (error %lu)\n", cmd[0].c_str(), GetLastError());
         return false;
     }
@@ -3196,6 +3250,7 @@ private:
         fflush(stdout);
     }
     bool start_game() {
+        run_ms_env();
         static bool movies_checked;
         if (family_ == "iidx" && !(pc64_ || pc32_) && !movies_checked) {
             movies_checked = true;
@@ -3372,6 +3427,7 @@ private:
     bool sound_on_ = false;
     uint32_t sound_base_ = 0;   // sound_for()
     std::chrono::steady_clock::time_point go_at_{};
+    std::chrono::steady_clock::time_point go_given_at_{};   // go(): its frame_go given and the loader's event set
     std::vector<float> go_to_shell_, pad_read_, drawn_;   // ms, per picture (report)
     std::vector<float> rb_get_, rb_copy_, go_wait_, own_draw_;   // ... the 64-bit loader's parts of it
     std::vector<float> rate_pics_;                          // ... the last 120 at the rate set (picture_ms)
@@ -3412,7 +3468,24 @@ private:
     // frames shown again while the game's sound plays, its pictures for them still to come (run());
     // at most MAX_OWED (half a second at 60 Hz)
     static constexpr int MAX_OWED = 30;
+    // The most frames owed before a hold-up counts as the game's own pause (owed_ above it: nothing made
+    // up). A 64-bit PC game's: 100 ms. Its hold-ups at a scene change (the next screen's pictures
+    // loaded: on a cabinet 13 to 330 frames at 120 Hz, in clusters) are the game's own and its own
+    // cabinet shows them as a pause, then the next screen's animation from its start; made up, that
+    // animation's first frames were drawn and never shown (a jump after the wait) and the catch-up's
+    // own drawing made the wait longer. A moment's hold-up in a song (a cabinet's: 8 frames in four)
+    // is still made up, the notes kept with the music. The other games: half a second, as before.
+    // HK_PC_OWED_MS=N: N milliseconds for any game
+    double owed_ms() const {   // (-1: the other games' MAX_OWED)
+        static const double ms = getenv("HK_PC_OWED_MS") ? atof(getenv("HK_PC_OWED_MS")) : -1;
+        return ms >= 0 ? ms : pc64_ ? 100.0 : -1;
+    }
+    double owed_limit() const {
+        const double ms = owed_ms();
+        return ms >= 0 ? ms * ghz() / 1000.0 : MAX_OWED * std::max(1.0, ghz() / cab_hz());
+    }
     int owed_ = 0;
+    bool in_pause_ = false;   // frames owed past MAX_OWED: a pause, nothing owed until the next picture
     bool slow_said_ = false;   // (the frame loop: the game not keeping its rate, said once)
     int slow_run_ = 0;         // ... its pictures shown while owed since the last one made up
     uint64_t made_up_ = 0, not_made_up_ = 0;
@@ -3420,8 +3493,67 @@ private:
     bool frame_sound_ahead_ = false;                  // this frame's share given ahead of its late picture
     uint64_t not_made_up_rate_ = 0;   // ... of them at a mod's [[rate]] (in a song: the report says so)
     // the game's hold-ups, for the report: from the second `t` of the run, `n` frames shown again
-    struct LateRun { double t; uint64_t first, last; uint32_t n; };
+    struct LateRun { double t; uint64_t first, last; uint32_t n, made = 0; };   // made: its frames made up after it
     std::vector<LateRun> late_runs_;
+    // The log's account of a moment's hold-up once the game's sound has started (a run of 1-12 frames
+    // shown again, not a pause): when its picture came, where its time went - the shell's go to the
+    // picture, the loader's go seen to the picture (its controls read, the GPU's copy and wait), so
+    // how late the loader saw its go -, and the time since the one before (late_gaps_: the exit line)
+    static constexpr int GAP_BINS = 12;
+    size_t late_line_run_ = 0;     // late_runs_' size when the last one was looked at
+    double late_last_t_ = -1;      // the last short one's second
+    uint64_t late_short_ = 0, late_go_seen_ = 0, late_own_ = 0;   // short ones; by where their time went
+    uint64_t late_measured_ = 0;   // ... of them, their go's lateness measured by the loader (link.h v21)
+    uint64_t late_gaps_[GAP_BINS] = {};
+    unsigned late_said_ = 0;
+    static int gap_bin(double s) {
+        static const double edge[GAP_BINS - 1] = {1, 2, 2.5, 3, 3.5, 5, 5.5, 6, 8, 10, 20};
+        int i = 0;
+        while (i < GAP_BINS - 1 && s >= edge[i]) i++;
+        return i;
+    }
+    void late_picture_line(uint32_t seq, std::chrono::steady_clock::time_point now) {
+        // (HK_PC_SLOW_PICTURE_MS=N, a test switch: every picture the loader took N ms or more over, from
+        // its go seen; the first 2000)
+        static const double slow_ms = getenv("HK_PC_SLOW_PICTURE_MS") ? atof(getenv("HK_PC_SLOW_PICTURE_MS")) : 0;
+        const double drawn = link_->drawn_us / 1000.0, go_ms = go_at_ == std::chrono::steady_clock::time_point{} ? -1
+                                                         : std::chrono::duration<double, std::milli>(now - go_at_).count();
+        const double t = std::chrono::duration<double>(now - run_start_).count();
+        static unsigned slow_said;
+        if (slow_ms > 0 && drawn >= slow_ms && slow_said < 2000) {
+            slow_said++;
+            fprintf(stderr, "hiraku-pc: picture %u at %.3f s: %.2f ms from its go seen (the shell's go %.2f ms ago), its controls read at %.2f, "
+                    "the GPU's copy %.2f + wait %.2f ms; its wait for that go %.2f ms\n", seq, t, drawn, go_ms, link_->pad_read_us / 1000.0,
+                    link_->gpu_copy_us / 1000.0, link_->gpu_wait_us / 1000.0, link_->go_wait_us / 1000.0);
+        }
+        if (late_runs_.size() == late_line_run_ || in_pause_ || owed_ <= 0 || !sound_on_) return;
+        late_line_run_ = late_runs_.size();
+        const LateRun &r = late_runs_.back();
+        if (r.n > 12) return;
+        late_short_++;
+        const double gap = late_last_t_ >= 0 ? r.t - late_last_t_ : -1;
+        if (gap >= 0) late_gaps_[gap_bin(gap)]++;
+        late_last_t_ = r.t;
+        // (the loader saw its go this long after it was given: measured by the 64-bit loader on this
+        // clock (link.h v21: the go for this picture, seq - 1); else the shell's go to here, less the
+        // loader's go seen to its picture, which "now" being the main loop's top can put a frame off)
+        const bool measured = link_->go_late_seq == seq - 1 && link_->go_late_seq && link_->go_seen_late_us != 0xffffffffu;
+        const double seen_late = measured ? link_->go_seen_late_us / 1000.0 : go_ms >= 0 ? go_ms - drawn : -1;
+        (seen_late > drawn ? late_go_seen_ : late_own_)++;
+        if (measured) late_measured_++;
+        const double give_ms = go_at_ == std::chrono::steady_clock::time_point{} || go_given_at_ < go_at_ ? -1
+                                   : std::chrono::duration<double, std::milli>(go_given_at_ - go_at_).count();
+        if (late_said_ >= (hk::logall::on() ? (unsigned)hk::logall::kMost : 200u)) return;
+        late_said_++;
+        char g[48] = "";
+        if (gap >= 0) snprintf(g, sizeof g, "; %.2f s after the one before", gap);
+        printf("hiraku-pc: the game late at %.3f s (frame %llu): %u frame%s shown again; its picture %u came %.2f ms after its go was "
+               "given (the go took %.2f ms to give), %.2f ms after the loader saw that go (its controls read at %.2f ms, on the GPU its copy "
+               "%.2f + wait %.2f ms), its go seen %.2f ms late (%s); it had waited %.2f ms for that go%s\n", r.t, (unsigned long long)frame_, r.n,
+               r.n == 1 ? "" : "s", seq, go_ms, give_ms, drawn, link_->pad_read_us / 1000.0, link_->gpu_copy_us / 1000.0,
+               link_->gpu_wait_us / 1000.0, seen_late, measured ? "measured" : "inferred", link_->go_wait_us / 1000.0, g);
+        fflush(stdout);
+    }
     const std::chrono::steady_clock::time_point run_start_ = std::chrono::steady_clock::now();
     uint64_t tick_ = 0;    // the game's time in its frames (ghz())
     // ghz() and where it last changed (a [[rate]]): the tick, the time and the sound samples then

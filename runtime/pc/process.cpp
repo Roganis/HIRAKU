@@ -82,6 +82,8 @@ bool GameProcess::start(const std::vector<std::string> &argv, const std::string 
         if (!said) fprintf(stderr, "hiraku-pc: the game isn't tied to hiraku-pc (error %lu): it would go on if hiraku-pc were killed\n", GetLastError());
         said = true;
     }
+    if (priority_) SetPriorityClass(pi.hProcess, priority_);   // (HK_PC_GAME_PRIORITY: before its first instruction)
+    priority_got_ = GetPriorityClass(pi.hProcess);
     ResumeThread(pi.hThread);
     process_ = pi.hProcess, thread_ = pi.hThread;
     return true;

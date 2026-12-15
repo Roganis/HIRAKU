@@ -240,6 +240,10 @@ add_test(NAME pc_wintitle COMMAND test_wintitle)
 add_executable(test_winplace pc/test_winplace.c)
 target_include_directories(test_winplace PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
 add_test(NAME pc_winplace COMMAND test_winplace)
+# ... and its wait for the go measured on hiraku-pc's clock, one clock or two apart (runtime/pc64/gowait.h)
+add_executable(test_gowait pc/test_gowait.c)
+target_include_directories(test_gowait PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
+add_test(NAME pc_gowait COMMAND test_gowait)
 
 # The picture's shader engine: FrameCount, frame history, feedback (needs a display and OpenGL
 # 3.3; skipped without them)

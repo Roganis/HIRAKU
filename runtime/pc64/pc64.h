@@ -101,6 +101,18 @@ void pc64_note_pace(uint32_t us);   // link.c: the rig pacer's own hold (HK_PC64
 void pc64_note_devwait(int which, uint32_t us);   // display.c: WaitForVBlank(0)/GetRasterStatus(1) took us
 void pc64_waits_install(HMODULE game);   // waits.c: the game's main-thread waits from its DLL (HK_PC64_FRAME_LOG)
 void pc64_waits_window(void);   // waits.c: link.c's per-window top three wait sites
+// waits.c: the main thread's waits from the game's DLL since the last call (link.c's slow frame lines): their total, count and the
+// longest site; 0 when not counted (HK_PC64_SLOW_WAITS=1 or the frame log counts them)
+int pc64_waits_frame(uint32_t *sum_us, uint32_t *n, uint32_t *top_rva, const char **top_name, uint32_t *top_us);
+void pc64_note_present_enter(void);   // display.c: the game called its main screen's Present (link.c's slow frame lines)
+// display.c -> link.c: the GPU's copy of a picture handed over on the card (StretchRect, the query's issue and flush) and the wait
+// for it: its polls, SwitchToThread's turns and those that gave way, the thread's cycles in it, its processor at its start and end
+void pc64_note_gpu_wait(uint32_t copy_us, uint32_t flush_us, uint32_t wait_us, uint32_t polls, uint32_t switches, uint32_t gave,
+                        uint64_t cycles, DWORD p0, DWORD p1);
+// waits.c: the scheduling's state (the process's priority class and affinity, the drawing thread's priority, affinity and ideal
+// processor, the processors): a pc.log line at the first call and whenever it changed, looked at once a second (force: now)
+void pc64_sched_look(int force);
+double pc64_run_second(uint32_t go_host);   // inspect.c: the second of hiraku-pc's run of a go given at go_host (the hold-up lines' clock)
 
 // touch.c: a touch on the sub screen at (x, y) of its 1280x800: down, held 160 ms, up
 void pc64_touch(int x, int y);
@@ -154,6 +166,7 @@ void pc64_patches_install(HMODULE game);
 void pc64_patches_apply(void);
 void pc64_songs_install(HMODULE game);   // songs.c: songs the game left out, back from the mods' music data   // crt.c: its play screen's characters, scaled to the 4:3 picture
 void pc64_inspect_install(HMODULE game); // inspect.c: the debug switches' logs (HK_PC64_FILE/WIN/DISP/THREAD_LOG, off by default)
+void pc64_holdup_part(const void *fn, const char *name); // inspect.c: one of HIRAKU's functions, named in the hold-ups' lines
 // link.c: a fifth of a millisecond's nap
 void pc64_nap(void);
 void pc64_frame_log_exit(void);   // link.c: HK_PC64_FRAME_LOG's exit line + thread table (main.c calls it)

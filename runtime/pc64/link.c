@@ -6,6 +6,7 @@
 #include "pc64.h"
 #include "../pc/link.h"
 #include "../shell/wintimer.h"
+#include "gowait.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -673,6 +674,155 @@ void pc64_link_pixels_writing(int begin) {   // display.c: around each write of 
     if (begin) MemoryBarrier();   // (odd before the first pixel is written)
 }
 
+// A frame the game took long over, from its go seen to its picture (HK_PC64_SLOW_MS, 8 by default; 0:
+// off), a line each, the first 600: its controls read, its Present called, the GPU's copy and the
+// wait for it, the game's main thread's CPU cycles in it (much less than the time at 3 GHz: it waited,
+// or wasn't run), its waits from the game's DLL (with HK_PC64_SLOW_WAITS=1 or the frame log: their
+// time and the longest site), and how long it had waited for that go. hiraku-pc's "the game late"
+// lines name the same picture number
+static ULONG64 g_go_cycles;
+static int64_t g_present_qpc;
+void pc64_note_present_enter(void) {   // display.c: the game called its main screen's Present
+    LARGE_INTEGER q;
+    g_present_qpc = QueryPerformanceCounter(&q) ? q.QuadPart : 0;
+}
+static void slow_frame_line(struct hk_pc_link *l) {
+    static int thr_us = -1;
+    static unsigned said;
+    if (thr_us < 0) {
+        const char *v = getenv("HK_PC64_SLOW_MS");
+        thr_us = (int)((v ? atof(v) : 8.0) * 1000);
+        if (thr_us > 0) pc64_log("frame log: frames of %.1f ms or more from their go seen to their picture said, the first 600 (HK_PC64_SLOW_MS=0: off)",
+                                 thr_us / 1000.0);
+    }
+    uint32_t wsum = 0, wn = 0, wtop_rva = 0, wtop_us = 0;
+    const char *wtop = NULL;
+    const int waits = pc64_waits_frame(&wsum, &wn, &wtop_rva, &wtop, &wtop_us);   // (and starts the next frame's)
+    if (thr_us <= 0 || !l->go_count || l->drawn_us < (uint32_t)thr_us || said >= 600) return;
+    said++;
+    ULONG64 cyc = 0;
+    QueryThreadCycleTime(GetCurrentThread(), &cyc);
+    const double pre = g_present_qpc && fl_fhz() ? (double)(uint32_t)((uint32_t)g_present_qpc - l->go_qpc) * 1000.0 / (double)fl_fhz() : -1;
+    char w[160] = "";
+    if (waits)
+        snprintf(w, sizeof w, "; its waits from the game %.2f ms in %u calls, the longest site %s game+%lx %.2f ms", wsum / 1000.0, wn,
+                 wtop ? wtop : "-", (unsigned long)wtop_rva, wtop_us / 1000.0);
+    pc64_log("frame log: picture %u took %.2f ms from its go seen: its controls read at %.2f ms, its Present called at %.2f ms, the GPU's "
+             "copy %.2f + wait %.2f ms; its thread ran %.2f M cycles%s; it had waited %.2f ms for that go", l->frame_seq + 1, l->drawn_us / 1000.0,
+             l->pad_read_us <= l->drawn_us ? l->pad_read_us / 1000.0 : -1.0, pre <= l->drawn_us / 1000.0 ? pre : -1.0,
+             l->gpu_frame ? l->gpu_copy_us / 1000.0 : 0.0, l->gpu_frame ? l->gpu_wait_us / 1000.0 : 0.0,
+             g_go_cycles && cyc > g_go_cycles ? (double)(cyc - g_go_cycles) / 1e6 : -1.0, w, l->go_wait_us / 1000.0);
+}
+
+// The waits that end late, measured for every picture (link.h v21, gowait.h): the wait for the go -
+// how long after the go was given it was seen, its event waits (ended signalled, or by their 1 ms),
+// the longest of them, SwitchToThread's turns, the thread's CPU cycles in it, its processor at its
+// start and end - and the wait for the GPU's copy (display.c: pc64_note_gpu_wait). A go seen 4 ms or
+// more late, a GPU wait (or its copy and flush) of 8 ms or more: a pc.log line each, the first 300
+// (HK_LOG_ALL_SLOW=1: 20,000), written once the next picture is counted, never inside a timed part;
+// their counts and spacing at the exit (and every 10th, a run may be ended without one).
+// HK_PC64_GO_SPIN_MS=N (a test switch, 0-8, 0 by default): the wait polls frame_go for up to N ms
+// before its event waits, the thread kept on its processor
+struct go_wait {
+    uint32_t sig, tout, naps, switches, gave;
+    int64_t longest;   // the longest event wait (QPC ticks)
+    DWORD p0, p1;      // the processor at the wait's start and end
+};
+static struct pc64_go_clock g_go_clock;
+static int g_clock_said;   // 1: the clock's line due (late_waits_flush), 2: said
+static int g_go_spin = -1;
+static int64_t g_go_spin_ticks;
+static unsigned g_lw_max;
+static struct {
+    int pending;
+    uint32_t pic, go_host, late_us, wait_us;
+    struct go_wait w;
+    double mcyc;
+} g_go_note;
+static struct {
+    int pending;
+    uint32_t pic, go_host, copy_us, flush_us, wait_us, polls, switches, gave;
+    DWORD p0, p1;
+    double mcyc;
+} g_gpu_note;
+static unsigned g_go_late_n, g_go_late_logged, g_gpu_late_n, g_gpu_copy_n, g_gpu_late_logged;
+static uint32_t g_go_late_worst, g_gpu_late_worst;
+static unsigned g_go_gaps[PC64_GAP_BINS], g_gpu_gaps[PC64_GAP_BINS];
+static int64_t g_go_late_last, g_gpu_late_last;   // (QPC: the one before)
+static int g_lw_exit_due;
+static void gaps_text(const unsigned *g, char *out, size_t n) {
+    size_t k = 0;
+    out[0] = 0;
+    for (int i = 0; i < PC64_GAP_BINS && k < n; i++)
+        if (g[i]) k += (size_t)snprintf(out + k, n - k, "%s%s s: %u", k ? ", " : "", pc64_gap_names[i], g[i]);
+    if (!out[0]) snprintf(out, n, "-");
+}
+static void late_waits_exit(void) {
+    char a[256], b[256];
+    gaps_text(g_go_gaps, a, sizeof a), gaps_text(g_gpu_gaps, b, sizeof b);
+    pc64_log("late waits: go's seen 4 ms or more late %u (%u logged, the latest %.2f ms), the time from one to the next: %s; GPU waits of 8 ms "
+             "or more %u, copies and flushes of 8 ms or more %u (%u logged, the longest wait %.2f ms), the time from one to the next: %s",
+             g_go_late_n, g_go_late_logged, g_go_late_worst / 1000.0, a, g_gpu_late_n, g_gpu_copy_n, g_gpu_late_logged,
+             g_gpu_late_worst / 1000.0, b);
+}
+static void late_counted(int64_t now, int64_t *last, unsigned *gaps, unsigned n) {
+    if (*last && fl_fhz()) gaps[pc64_gap_bin((double)(now - *last) / (double)fl_fhz())]++;
+    *last = now;
+    if (n % 10 == 0) g_lw_exit_due = 1;   // (the exit line every 10th, at late_waits_flush: a run may be ended without an exit)
+}
+// display.c: the GPU's copy of this picture (StretchRect, then the query's issue and flush) and the
+// wait for it: its polls, SwitchToThread's turns, the thread's cycles in it, its processors
+void pc64_note_gpu_wait(uint32_t copy_us, uint32_t flush_us, uint32_t wait_us, uint32_t polls, uint32_t switches, uint32_t gave,
+                        uint64_t cycles, DWORD p0, DWORD p1) {
+    const int waited = wait_us >= 8000, copied = copy_us + flush_us >= 8000;
+    if (!waited && !copied) return;
+    struct hk_pc_link *l = pc64_link();
+    LARGE_INTEGER q;
+    if (waited) {
+        g_gpu_late_n++;
+        if (wait_us > g_gpu_late_worst) g_gpu_late_worst = wait_us;
+        if (QueryPerformanceCounter(&q)) late_counted(q.QuadPart, &g_gpu_late_last, g_gpu_gaps, g_gpu_late_n);
+    }
+    if (copied) g_gpu_copy_n++;
+    if (g_gpu_late_logged >= g_lw_max || !l) return;
+    g_gpu_note.pending = 1;
+    g_gpu_note.pic = l->frame_seq + 1, g_gpu_note.go_host = l->go_host_us;
+    g_gpu_note.copy_us = copy_us, g_gpu_note.flush_us = flush_us, g_gpu_note.wait_us = wait_us;
+    g_gpu_note.polls = polls, g_gpu_note.switches = switches, g_gpu_note.gave = gave;
+    g_gpu_note.p0 = p0, g_gpu_note.p1 = p1, g_gpu_note.mcyc = cycles / 1e6;
+}
+static void late_waits_flush(void) {   // the lines kept from the last frame: between a picture counted and the next wait
+    if (g_clock_said == 1) {
+        g_clock_said = 2;
+        if (g_go_clock.mode == PC64_CLOCK_SAME)
+            pc64_log("the go's lateness: measured on hiraku-pc's clock (the performance counter's microseconds; the first go seen %.2f ms after "
+                     "it was given)", g_go_clock.first / 1000.0);
+        else
+            pc64_log("the go's lateness: hiraku-pc's clock isn't the loader's (the first go %.0f ms apart, as under Wine): measured against "
+                     "the least difference seen", g_go_clock.first / 1000.0);
+    }
+    if (g_go_note.pending) {
+        g_go_note.pending = 0, g_go_late_logged++;
+        const struct go_wait *w = &g_go_note.w;
+        pc64_log("go seen late: the go for picture %u (the run's second %.3f) seen %.2f ms after it was given (measured); its wait %.2f ms: %u "
+                 "event waits ended signalled, %u by their 1 ms, the longest %.2f ms; SwitchToThread %u times, %u gave way; %u naps; its thread "
+                 "ran %.3f M cycles; processor %lu at its start, %lu at its end",
+                 g_go_note.pic, pc64_run_second(g_go_note.go_host), g_go_note.late_us / 1000.0, g_go_note.wait_us / 1000.0, w->sig, w->tout,
+                 fl_fhz() ? (double)w->longest * 1000.0 / (double)fl_fhz() : 0.0, w->switches, w->gave, w->naps, g_go_note.mcyc,
+                 (unsigned long)w->p0, (unsigned long)w->p1);
+    }
+    if (g_gpu_note.pending) {
+        g_gpu_note.pending = 0, g_gpu_late_logged++;
+        pc64_log("GPU wait long: picture %u (the run's second %.3f): the wait for the card %.2f ms after its copy %.2f and flush %.2f ms: %u polls, "
+                 "SwitchToThread %u times, %u gave way; its thread ran %.3f M cycles; processor %lu at its start, %lu at its end",
+                 g_gpu_note.pic, pc64_run_second(g_gpu_note.go_host), g_gpu_note.wait_us / 1000.0, g_gpu_note.copy_us / 1000.0,
+                 g_gpu_note.flush_us / 1000.0, g_gpu_note.polls, g_gpu_note.switches, g_gpu_note.gave, g_gpu_note.mcyc,
+                 (unsigned long)g_gpu_note.p0, (unsigned long)g_gpu_note.p1);
+    }
+    if (g_lw_exit_due) g_lw_exit_due = 0, late_waits_exit();
+    pc64_sched_look(0);   // waits.c: the scheduling's state, once a second, a line when it changed
+}
+
 void pc64_link_picture(unsigned w, unsigned h) {
     pc64_patches_apply();   // (the mods' patches: each frame, as the 32-bit games' DLL)
     struct hk_pc_link *l = pc64_link();
@@ -684,6 +834,7 @@ void pc64_link_picture(unsigned w, unsigned h) {
         if (QueryPerformanceCounter(&q))
             l->drawn_us = (uint32_t)((uint64_t)((uint32_t)q.QuadPart - l->go_qpc) * 1000000 / (uint64_t)fl_fhz());
     }
+    slow_frame_line(l);   // (the log's: a frame the game took long over, by part)
     l->frame_w = w, l->frame_h = h;
     MemoryBarrier();
     if (lat_on() && l->go_count <= g_lat_until)
@@ -710,16 +861,40 @@ void pc64_link_picture(unsigned w, unsigned h) {
                  pc64_frames, gf, gf && rate > 0 ? gf * 1000.0 / (double)rate : 0.0, (double)rate, dr, sw, sp,
                  HK_PC_AUDIO_RATE ? (unsigned long long)sp * 1000ull / HK_PC_AUDIO_RATE : 0ull);
     }
+    if (g_go_spin < 0) {   // (once: the switches of the waits' measure)
+        g_go_spin = pc64_go_spin_ms(getenv("HK_PC64_GO_SPIN_MS"));
+        g_go_spin_ticks = g_go_spin * fl_fhz() / 1000;
+        g_lw_max = pc64_late_lines_max(getenv("HK_LOG_ALL_SLOW"));
+        atexit(late_waits_exit);
+        if (g_go_spin)
+            pc64_log("HK_PC64_GO_SPIN_MS=%d: the wait for the go polls for up to %d ms before its event waits (a test switch)", g_go_spin, g_go_spin);
+    }
+    late_waits_flush();   // (the last frame's lines: before this wait is timed)
     const uint32_t seq = l->frame_seq;
     LARGE_INTEGER qw;   // the wait for the go, timed for every picture (go_wait_us)
     const int64_t tw = (fl_fhz() && QueryPerformanceCounter(&qw)) ? qw.QuadPart : 0;
     const DWORD t0g = GetTickCount();
+    struct go_wait gw = {0};
+    ULONG64 gw_c0 = 0;
+    QueryThreadCycleTime(GetCurrentThread(), &gw_c0);
+    gw.p0 = GetCurrentProcessorNumber();
+    if (g_go_spin_ticks && tw) {   // HK_PC64_GO_SPIN_MS: polled on this processor first
+        LARGE_INTEGER qs;
+        while (l->frame_go != seq && QueryPerformanceCounter(&qs) && qs.QuadPart - tw < g_go_spin_ticks) YieldProcessor();
+    }
     for (int spins = 0; l->frame_go != seq; spins++) {
         if (GetTickCount() - t0g > 250) break;
         if (spins < 200) YieldProcessor();
-        else if (spins < 400) SwitchToThread();
-        else if (g_go_event && l->events_open) WaitForSingleObject(g_go_event, 1);   // (ended by hiraku-pc's go)
-        else pc64_nap();
+        else if (spins < 400) gw.switches++, gw.gave += SwitchToThread() != 0;
+        else if (g_go_event && l->events_open) {   // (ended by hiraku-pc's go)
+            LARGE_INTEGER a, b;
+            QueryPerformanceCounter(&a);
+            const DWORD r = WaitForSingleObject(g_go_event, 1);
+            QueryPerformanceCounter(&b);
+            if (r == WAIT_OBJECT_0) gw.sig++;
+            else gw.tout++;
+            if (b.QuadPart - a.QuadPart > gw.longest) gw.longest = b.QuadPart - a.QuadPart;
+        } else pc64_nap(), gw.naps++;
     }
     l->go_count = l->go_count + 1;
     int late = 0;
@@ -727,7 +902,25 @@ void pc64_link_picture(unsigned w, unsigned h) {
         LARGE_INTEGER q;
         if (fl_fhz() && QueryPerformanceCounter(&q)) {
             l->go_qpc = (uint32_t)q.QuadPart;   // the go seen now
+            QueryThreadCycleTime(GetCurrentThread(), &g_go_cycles);   // (slow_frame_line)
+            gw.p1 = GetCurrentProcessorNumber();
             if (tw) l->go_wait_us = (uint32_t)((q.QuadPart - tw) * 1000000 / fl_fhz());
+            // the go's lateness on hiraku-pc's clock (link.h v21), and a line for a late one (late_waits_flush)
+            const uint32_t go_host = l->go_host_us;
+            const uint32_t late_us = tw ? pc64_go_late(&g_go_clock, pc64_qpc_us(q.QuadPart, fl_fhz()), pc64_qpc_us(tw, fl_fhz()), go_host) : 0;
+            if (!g_clock_said && tw) g_clock_said = 1;
+            l->go_seen_late_us = late_us, l->go_late_seq = seq;
+            if (late_us >= 4000) {
+                g_go_late_n++;
+                if (late_us > g_go_late_worst) g_go_late_worst = late_us;
+                late_counted(q.QuadPart, &g_go_late_last, g_go_gaps, g_go_late_n);
+                if (g_go_late_logged < g_lw_max) {
+                    g_go_note.pending = 1;
+                    g_go_note.pic = seq + 1, g_go_note.go_host = go_host, g_go_note.late_us = late_us, g_go_note.wait_us = l->go_wait_us;
+                    g_go_note.w = gw;
+                    g_go_note.mcyc = g_go_cycles > gw_c0 ? (double)(g_go_cycles - gw_c0) / 1e6 : 0;
+                }
+            }
             g_lat_go_host = l->go_host_us;
             if (pc64_game_is_iidx() && (pace_120_on() || (g_span && mon_mode() == 2))) {
                 pace_frame_120();   // the rig switch, or the span's grid in the =real mode only
@@ -737,6 +930,7 @@ void pc64_link_picture(unsigned w, unsigned h) {
     } else {
         late = 1;
         if (tw) l->go_wait_us = fl_us_since(tw);   // (gone on without it, after a quarter of a second)
+        l->go_seen_late_us = 0xffffffffu, l->go_late_seq = seq;
     }
     if (frame_log_on()) {
         const uint32_t wait_us = t0 ? fl_us_since(t0) : 0;

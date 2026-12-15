@@ -29,6 +29,10 @@ public:
     // nullptr-ended; nullptr: this process's. A game still running is stopped first. False: not started
     // (Linux: errno says why; Windows: GetLastError())
     bool start(const std::vector<std::string> &argv, const std::string &dir, char *const *env = nullptr);
+    // Windows: the priority class the next start() gives the game's process (0: Windows' own, normal),
+    // and the class it has after that start (0: not known)
+    void set_priority_class(unsigned long cls) { priority_ = cls; }
+    unsigned long priority_class() const { return priority_got_; }
     bool running();   // the program started is (not: what it started)
     void stop();      // the group ended, and waited for; nothing to do when none was started
     // Windows: the program's exit code once it has ended (0xc0000005 a fault...); false: not known
@@ -36,6 +40,7 @@ public:
 
 private:
     std::string remove_;
+    unsigned long priority_ = 0, priority_got_ = 0;
 #ifdef _WIN32
     void *job_ = nullptr, *process_ = nullptr, *thread_ = nullptr;   // (HANDLEs: <windows.h> stays out of headers)
 #else

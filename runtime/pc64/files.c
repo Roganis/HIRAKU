@@ -482,6 +482,13 @@ static int set_texture_(int clip, const void *texture, char fit) {
 }
 
 void pc64_files_install(HMODULE game, const char *game_dir) {
+    {   // (the hold-ups' lines: inspect.c)
+        const void *hooks[] = {(const void *)CreateFileA_, (const void *)CreateFileW_, (const void *)FindFirstFileA_, (const void *)FindFirstFileExW_,
+                               (const void *)FindFirstFileExA_, (const void *)GetFileAttributesA_, (const void *)GetFileAttributesW_,
+                               (const void *)GetFileAttributesExW_, (const void *)avs_open_, (const void *)avs_stat_, (const void *)data_stat_,
+                               (const void *)avs_fs_mount_};
+        for (size_t i = 0; i < sizeof hooks / sizeof *hooks; i++) pc64_holdup_part(hooks[i], "its file hooks");
+    }
     if (game_dir) snprintf(g_game, sizeof g_game, "%s", game_dir);
     const char *fl = getenv("HK_PC64_FILE_LOG");
     g_file_log = fl && *fl && *fl != '0';

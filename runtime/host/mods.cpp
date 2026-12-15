@@ -55,6 +55,10 @@ struct Patch {
     uint32_t address = 0;
     std::string module;   // the PC games' (a module of the program's, address an offset in it): not frame()'s
     std::vector<uint8_t> original, replace;
+    // empty: every byte of 'original' carried; else one a byte, 1 carried and 0 not (a `??`: not
+    // compared, and its byte, once the patch went in, the one read there: original's, kept)
+    std::vector<uint8_t> mask;
+    bool kept = false;   // (a mask's bytes read in as the patch went in: the original can go back)
     bool once = false, done = false, logged = false;
     bool under = false;   // left out: written every frame (no 'original') where a mod before it in the list patches
     bool while_rate = false;   // in place only while a [[rate]] is on; the original bytes otherwise
@@ -860,9 +864,36 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                         if (!std::isspace((unsigned char)c)) h += c;
                     if (h.size() % 2) fail(std::string("'") + k + "' has an odd number of hex digits");
                     for (size_t i = 0; i < h.size(); i += 2) {
+                        if (h[i] == '?' || h[i + 1] == '?')
+                            fail(std::string("'") + k + "' has a ?: only a [[patch]]'s 'original' leaves bytes out (\"??\")");
                         if (!std::isxdigit((unsigned char)h[i]) || !std::isxdigit((unsigned char)h[i + 1])) fail(std::string("'") + k + "' isn't hex");
                         b.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
                     }
+                    return b;
+                };
+                // ... a [[patch]]'s 'original': "??" a byte not carried (not compared; mask 0 there, and
+                // the byte 0). mask empty when every byte is carried; with a "??", at least 4 carried
+                auto hex_masked = [&](const char *k, std::vector<uint8_t> &mask) {
+                    std::vector<uint8_t> b;
+                    std::string h;
+                    for (char c : str(k, true))
+                        if (!std::isspace((unsigned char)c)) h += c;
+                    if (h.size() % 2) fail(std::string("'") + k + "' has an odd number of hex digits");
+                    mask.clear();
+                    size_t carried = 0;
+                    for (size_t i = 0; i < h.size(); i += 2) {
+                        if (h[i] == '?' && h[i + 1] == '?') {
+                            b.push_back(0), mask.push_back(0);
+                            continue;
+                        }
+                        if (!std::isxdigit((unsigned char)h[i]) || !std::isxdigit((unsigned char)h[i + 1]))
+                            fail(std::string("'") + k + "' isn't hex (and \"??\" for a byte not carried)");
+                        b.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16)), mask.push_back(1), carried++;
+                    }
+                    if (carried == b.size()) mask.clear();
+                    else if (carried < 4)
+                        fail(std::string("'") + k + "' carries " + std::to_string(carried) +
+                             " of its bytes: with \"??\" in it, at least 4 (the bytes that recognise its place)");
                     return b;
                 };
                 auto known = [&](std::initializer_list<const char *> keys) {
@@ -1143,7 +1174,7 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                     p.module = str("module", false);
                     if (!p.module.empty() && (p.while_rate || flag("while_rate") || flag("between_ticks") || flag("per_picture")))
                         fail("a patch in a module (the PC games) can't be tied to a [[rate]]");
-                    if (t.values.count("original")) p.original = hex("original");   // none: written every frame (a cheat)
+                    if (t.values.count("original")) p.original = hex_masked("original", p.mask);   // none: written every frame (a cheat)
                     p.per_picture = flag("per_picture");
                     if (t.values.count("value")) {   // its bytes a setting's value (the machine's order)
                         const std::string v = t.values.at("value");
@@ -1159,13 +1190,14 @@ bool load(const std::vector<std::string> &dirs, const std::string &game, const s
                             if (!std::isfinite(p.scale)) fail("'scale' is a number");
                         }
                         if (p.original.size() != (size_t)p.vsize) fail("a value patch has its 'original', as many bytes as its 'size'");
+                        if (!p.mask.empty()) fail("a value patch's 'original' is every byte (no \"??\")");
                         p.replace = p.original;   // (made from the setting once the mod's settings are known)
                         used.try_emplace("settings", "a patch's value = \"setting:\"");
                     } else if (t.values.count("size") || t.values.count("scale")) {
                         fail("'size' and 'scale' go with 'value'");
                     } else if (p.per_picture) {   // its replace is the rate's: made as the rate comes on
-                        if (p.original.size() != 4 || t.values.count("replace") || flag("between_ticks"))
-                            fail("a per_picture patch is a float (4 bytes of 'original'), without 'replace' or between_ticks");
+                        if (p.original.size() != 4 || !p.mask.empty() || t.values.count("replace") || flag("between_ticks"))
+                            fail("a per_picture patch is a float (4 bytes of 'original', no \"??\"), without 'replace' or between_ticks");
                         p.replace = p.original;
                     } else
                         p.replace = hex("replace");
@@ -1683,6 +1715,15 @@ void display_rate(double hz) { g_display_hz = hz; }
 
 namespace {
 
+// A patch's 'original' at m, its carried bytes (mask: docs/MODS.md, "??")
+bool carried_match(const uint8_t *m, const Patch &p) {
+    const size_t n = p.original.size();
+    if (p.mask.empty()) return memcmp(m, p.original.data(), n) == 0;
+    for (size_t k = 0; k < n; k++)
+        if (p.mask[k] && m[k] != p.original[k]) return false;
+    return true;
+}
+
 // A mod waiting to go in whole (Gate): nothing of it in place yet
 bool held(const std::string &mod) {
     if (g_gates.empty()) return false;
@@ -1719,7 +1760,7 @@ void gates_frame() {
             if (!p.fits && look && p.module.empty()) {
                 const size_t k = p.original.size();
                 const uint8_t *m = core().mem(p.address, (uint32_t)k);
-                p.fits = m && (memcmp(m, p.original.data(), k) == 0 || memcmp(m, p.replace.data(), k) == 0);
+                p.fits = m && (carried_match(m, p) || memcmp(m, p.replace.data(), k) == 0);
             }
             fit += p.fits;
         }
@@ -1868,7 +1909,8 @@ void frame() {
         if (p.while_rate && (!rate_on || (p.between_ticks && g_tick))) {   // the original back, if the patch is there
             const size_t n = p.original.size();
             auto *m = const_cast<uint8_t *>(core().mem(p.address, (uint32_t)n));
-            if (m && memcmp(m, p.replace.data(), n) == 0) {
+            // (with "??": only once it went in here, those bytes kept as they were; never the pattern's 0s)
+            if (m && memcmp(m, p.replace.data(), n) == 0 && (p.mask.empty() || p.kept)) {
                 memcpy(m, p.original.data(), n);
                 core().code_changed(p.address, (uint32_t)n);
             }
@@ -1877,7 +1919,9 @@ void frame() {
         const size_t n = p.replace.size();
         auto *m = const_cast<uint8_t *>(core().mem(p.address, (uint32_t)n));
         if (!m || memcmp(m, p.replace.data(), n) == 0) continue;   // not mapped, or in place
-        if (!p.original.empty() && memcmp(m, p.original.data(), n) != 0) continue;   // not loaded (yet): wait
+        if (!p.original.empty() && !carried_match(m, p)) continue;   // not loaded (yet): wait
+        for (size_t k = 0; k < p.mask.size(); k++)   // the bytes at its "??" as they are: what goes back
+            if (!p.mask[k]) p.original[k] = m[k], p.kept = true;
         memcpy(m, p.replace.data(), n);
         core().code_changed(p.address, (uint32_t)n);
         if (!p.logged) {
@@ -1898,7 +1942,7 @@ int gate_group(const std::string &mod) {
 std::vector<MemoryPatch> memory_patches() {
     std::vector<MemoryPatch> out;
     for (const Patch &p : g_patches)
-        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once, gate_group(p.mod), p.find, p.value});
+        if (!p.while_rate && !p.under) out.push_back({p.mod, p.address, p.module, p.original, p.replace, p.once, gate_group(p.mod), p.find, p.value, p.mask});
     return out;
 }
 
@@ -1906,7 +1950,7 @@ std::vector<RatePatch> rate_patches() {
     std::vector<RatePatch> out;
     for (const Patch &p : g_patches)
         if (p.while_rate && p.module.empty() && !p.under)
-            out.push_back({{p.mod, p.address, p.module, p.original, p.replace, false, gate_group(p.mod)}, p.between_ticks, p.per_picture});
+            out.push_back({{p.mod, p.address, p.module, p.original, p.replace, false, gate_group(p.mod), -1, -1, p.mask}, p.between_ticks, p.per_picture});
     return out;
 }
 

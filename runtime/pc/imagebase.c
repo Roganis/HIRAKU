@@ -3,6 +3,7 @@
 #include "imagebase.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static uint32_t u16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
@@ -59,18 +60,20 @@ uint64_t hk_image_unmove(const struct hk_image *im, uint64_t addr) {
 // whole: its value at the preferred base, the patch's bytes where they cover it (the rest the
 // mapped image's, un-relocated), relocated as the loader would (original: always; replace: only an
 // address in the image), its bytes in the range written back
-static void fix_field(const struct hk_image *im, uint32_t f, int w, uint32_t rva, size_t n, uint8_t *bytes, int always) {
+// (mask: the patch's carried bytes, NULL all; a byte not carried is taken as one outside the range)
+static void fix_field(const struct hk_image *im, uint32_t f, int w, uint32_t rva, size_t n, uint8_t *bytes, const uint8_t *mask, int always) {
     const uint64_t delta = im->real - im->preferred;
     uint64_t v = 0;
     int outside = 0;
-    for (int k = 0; k < w; k++) outside |= f + (uint32_t)k < rva || f + (uint32_t)k - rva >= n;
+#define HK_CARRIED(k) (f + (uint32_t)(k) >= rva && f + (uint32_t)(k) - rva < n && (!mask || mask[f + (uint32_t)(k) - rva]))
+    for (int k = 0; k < w; k++) outside |= !HK_CARRIED(k);
     if (outside) {   // the mapped field less the move, the patch's bytes over it below
         for (int k = w; k-- > 0;) v = v << 8 | im->map[f + (uint32_t)k];
         v -= delta;
     }
     for (int k = 0; k < w; k++)
-        if (f + (uint32_t)k >= rva && f + (uint32_t)k - rva < n)
-            v = (v & ~((uint64_t)0xff << 8 * k)) | (uint64_t)bytes[f + (uint32_t)k - rva] << 8 * k;
+        if (HK_CARRIED(k)) v = (v & ~((uint64_t)0xff << 8 * k)) | (uint64_t)bytes[f + (uint32_t)k - rva] << 8 * k;
+#undef HK_CARRIED
     if (w == 4) v &= 0xffffffffu;
     if (!always && !(v >= im->preferred && v - im->preferred < im->size)) return;   // not an address: as the mod wrote it
     v += delta;
@@ -79,6 +82,11 @@ static void fix_field(const struct hk_image *im, uint32_t f, int w, uint32_t rva
 }
 
 int hk_image_fix_patch(const struct hk_image *im, uint32_t rva, size_t n, uint8_t *original, uint8_t *replace) {
+    return hk_image_fix_patch_masked(im, rva, n, original, NULL, replace);
+}
+
+int hk_image_fix_patch_masked(const struct hk_image *im, uint32_t rva, size_t n, uint8_t *original, const uint8_t *mask,
+                              uint8_t *replace) {
     if (!im->relocs || im->real == im->preferred || !n) return 0;
     int fields = 0;
     for (uint32_t at = im->relocs, end = im->relocs + im->relocs_size; at + 8 <= end;) {
@@ -90,11 +98,57 @@ int hk_image_fix_patch(const struct hk_image *im, uint32_t rva, size_t n, uint8_
                 const uint32_t entry = u16(im->map + e), type = entry >> 12, f = page + (entry & 0xfff);
                 const int w = type == 3 ? 4 : type == 10 ? 8 : 0;   // HIGHLOW, DIR64 (ABSOLUTE: padding)
                 if (!w || f + (uint32_t)w <= rva || f >= rva + n || f + (uint32_t)w > im->size) continue;
-                if (original) fix_field(im, f, w, rva, n, original, 1);
-                if (replace) fix_field(im, f, w, rva, n, replace, 0);
+                if (original) fix_field(im, f, w, rva, n, original, mask, 1);
+                if (replace) fix_field(im, f, w, rva, n, replace, NULL, 0);
                 fields++;
             }
         at += block;
     }
     return fields;
+}
+
+// --- a patch's bytes with "??" (imagebase.h)
+
+static int hexval(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+
+int hk_patch_unhex(const char *h, uint8_t **bytes, uint8_t **mask) {
+    const size_t len = strlen(h), n = len / 2;
+    *bytes = (uint8_t *)malloc(n ? n : 1);
+    uint8_t *m = mask ? (uint8_t *)malloc(n ? n : 1) : NULL;
+    int any = 0, ok = *bytes && (!mask || m) && len % 2 == 0;
+    for (size_t i = 0; ok && i < n; i++) {
+        const char a = h[2 * i], b = h[2 * i + 1];
+        if (a == '?' && b == '?' && m) {
+            (*bytes)[i] = 0, m[i] = 0, any = 1;
+            continue;
+        }
+        const int x = hexval(a), y = hexval(b);
+        if (x < 0 || y < 0) ok = 0;
+        else (*bytes)[i] = (uint8_t)(x << 4 | y);
+        if (m) m[i] = 1;
+    }
+    if (!ok) {
+        free(*bytes), free(m);
+        *bytes = NULL;
+        if (mask) *mask = NULL;
+        return -1;
+    }
+    if (mask) {
+        if (!any) free(m), m = NULL;
+        *mask = m;
+    }
+    return (int)n;
+}
+
+int hk_patch_match(const uint8_t *mem, const uint8_t *want, const uint8_t *mask, size_t n) {
+    if (!mask) return !memcmp(mem, want, n);
+    for (size_t k = 0; k < n; k++)
+        if (mask[k] && mem[k] != want[k]) return 0;
+    return 1;
+}
+
+void hk_patch_keep(uint8_t *original, const uint8_t *mask, const uint8_t *mem, size_t n) {
+    if (!mask) return;
+    for (size_t k = 0; k < n; k++)
+        if (!mask[k]) original[k] = mem[k];
 }

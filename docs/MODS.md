@@ -237,7 +237,7 @@ description = "What it does, in a line or two."
 [[patch]]                       # bytes in the game's memory
 address = 0x0191cdb8            # where, as the core's mem() takes it (the main CPU's address)
 # module = "popn.dll"           # the PC games: address is an offset in this module of the game's
-original = "46524545 20504c41 59"   # hex: what must be there (spaces are ignored)
+original = "46524545 20504c41 59"   # hex: what must be there (spaces are ignored); ?? a byte not carried (below)
 replace  = "4d4f4444 45442120 21"   # hex: what goes there (as long as original)
 # once = true                   # apply the first time only (default: whenever original is there again)
 # while_rate = true             # in place only while a [[rate]] is on, original back otherwise
@@ -301,6 +301,43 @@ level_db = 1                    # dB, -20 to 20: in place of game.toml's [sound]
 Numbers are decimal or `0x` hex. A mod is checked when it's loaded: an unknown key, a `game` other
 than the one being started, a patch whose `original` and `replace` differ in length, or a
 missing `from` file stops the game with a message saying which.
+
+### Bytes a patch doesn't carry (`??` in `original`)
+
+A patch's `original` is as long as its `replace`, so a long patch (a function of the game's
+rewritten) would carry as many of the game's bytes as it writes. It needn't: `original` only has to
+recognise the place, and in `original` a `??` stands for a byte that **isn't carried and isn't
+compared**. The patch is there to be made when every byte it carries is there (the `??` ones may
+be anything); already made when its `replace` is there, as before:
+
+```toml
+[[patch]]
+module = "game.dll"
+address = 0x123450
+original = "e8 ?? ?? ?? ?? 84 c0 ?? ?? ?? ?? ?? ?? ?? ?? ?? 48 8d 0d ?? ?? ?? ??"   # 23 bytes, 8 carried
+replace  = "b0 01 90 90 90 84 c0 ..."                                            # still 23 bytes
+```
+
+- `original` and `replace` stay as long as each other; `replace` has no `??` (every byte it
+  writes is the mod's).
+- Where the original is put back (a `while_rate` or `between_ticks` patch as its [[rate]] goes off;
+  the emulated cores and the 32-bit PC games), the bytes at the `??` are the ones read from the
+  game's memory as the patch went in (kept with the patch), never the pattern's. A patch HIRAKU
+  didn't put in itself (its `replace` found there already) isn't taken out.
+- With a `??`, at least **4** bytes are carried, or the mod is refused ("carries 3 of its bytes: ...
+  at least 4"). A patch with no `original` (a cheat) is unchanged. A `value` or `per_picture`
+  patch's `original` is its value: no `??` there. A [[hook]]'s `original` keeps every byte (its code
+  is moved and run elsewhere: no `??`, refused with a message); [[find]] already has its own `??`.
+- Which bytes to carry: the ones most particular to the program's build. A call's or jump's
+  4-byte displacement (`e8 xx xx xx xx`) and a rip-relative operand's (`48 8d 0d xx xx xx xx`)
+  change with almost every build, so 8 to 12 of them, spread over the region, rarely match
+  another version of the program at the same address; a function's prologue (`48 89 5c 24 08`),
+  padding (`cc cc`) or a `ret` match nearly anywhere. Check on each version you have that the
+  pattern matches the one it's for and not the others (the full bytes guaranteed that by length).
+- Everywhere patches are put in: the emulated cores, the 32-bit PC games' DLL (with a DLL moved
+  away from its base, a relocated field partly under a `??` is compared as the loader relocated
+  it) and the 64-bit loader (a `module` patch there is never taken out).
+- HIRAKU 0.17.0 and before refuse such a mod ("'original' isn't hex").
 
 ## Hooks, settings and actions (the mod API)
 
@@ -2547,9 +2584,11 @@ VIP PASS BLACK used without the pass screen. Two settings, both on by default:
 
 Three patches in the game's own code (the payment window's opening state, the STANDARD flow's
 choice of the screen after the mode select, and the mode select's "does a pass screen follow?" for
-its music fade), made for the program of data version 2026081900. Each carries the game's bytes it
-replaces: on another program they aren't there, the patch never goes in (the run log lacks its
-`patch at ... in place` line) and the game is as it is. The rewritten function keeps its own
+its music fade), made for the program of data version 2026081900. Each recognises its place by a
+few of the game's bytes there (0.2: the two long ones carry 12 of theirs, mostly calls' and
+rip-relative operands' displacements, the rest `??`: "Bytes a patch doesn't carry" above): on
+another program they aren't there, the patch never goes in (the run log lacks its `patch at ... in
+place` line) and the game is as it is. The rewritten function keeps its own
 prologue and stack frame, as its unwind entries describe it.
 
 What the player sees: STANDARD, the payment window's frame for a moment as it opens, the "PASELI
@@ -2792,9 +2831,11 @@ so their memory and files are the game's own process's, not an emulated machine'
 - **Texts** (`[[text]]`) are looked for in the program file at the start and become patches.
 - **Patches** go to HIRAKU's DLL in the game (a list in the save folder, `mods-patches.txt`),
   which looks at each one as the program is loaded (before any of its code runs) and before each
-  picture, with the same rules: `original` there, `replace` goes in (read-only pages too: code,
-  constant text); `once`; no `original`, written every time (a cheat). The log (`mods: ... patch
-  at ... in place`) says when the game's process has put one in.
+  picture, with the same rules: `original` there (its carried bytes: `??` above), `replace` goes in
+  (read-only pages too: code, constant text); `once`; no `original`, written every time (a cheat).
+  The log (`mods: ... patch at ... in place`) says when the game's process has put one in. In
+  `mods-patches.txt` a byte not carried is `??` in ORIGINAL; a DLL older than this (0.17.0 and
+  before) can't read such a line and leaves that patch out ("couldn't be read: left out").
 - **`[[rate]]`** (the 32-bit PC games, 2026-10-27): the words it watches are the game's own, which
   HIRAKU's DLL copies out before each picture; while it is on, hiraku-pc lets the game draw `hz`
   pictures a second (its clock, its sound and the window's pacing go on without a jump; on a

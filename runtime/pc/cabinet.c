@@ -798,7 +798,17 @@ static void waits_report(void);
 // group: its mod's, when that mod goes in whole (one that changes the game's rate: mods.h
 // MemoryPatch::group), else -1; fits: its original bytes (or its replace) seen at its place
 // value: its bytes the link's patch_value[line] (a value patch, made again as its setting moves)
-static struct patch { uint8_t *at, *original, *replace; size_t n; int once, done, rate, line; uint32_t mod_at; int group, fits, value; } *g_patches;
+// mask: NULL, or its original's bytes carried (1) and not (0: a `??`, not compared); kept: those
+// bytes read from the program as the patch went in (into `original`), so they are what's put back
+static struct patch {
+    uint8_t *at, *original, *replace;
+    size_t n;
+    int once, done, rate, line;
+    uint32_t mod_at;
+    int group, fits, value;
+    uint8_t *mask;
+    int kept;
+} *g_patches;
 static int g_npatches;
 // A group's patches go in only once each of those with original bytes has been seen fitting (a mod
 // made for another revision of the program: none of it, rather than its [[rate]]'s side alone)
@@ -830,17 +840,6 @@ const struct hk_image *hk_program_image(void) {
 static uintptr_t moved(uint32_t addr) { return (uintptr_t)hk_image_move(&g_img, addr); }
 static uint32_t unmoved(uintptr_t addr) { return (uint32_t)hk_image_unmove(&g_img, addr); }
 
-static int unhex(const char *h, uint8_t **out) {
-    const size_t n = strlen(h) / 2;
-    *out = (uint8_t *)malloc(n ? n : 1);
-    for (size_t i = 0; i < n; i++) {
-        unsigned v;
-        if (sscanf(h + 2 * i, "%2x", &v) != 1) return -1;
-        (*out)[i] = (uint8_t)v;
-    }
-    return (int)n;
-}
-
 // A line's next word, cut out in place (a patch's bytes are as long as the mod made them: no
 // buffer of a fixed size to fit); NULL at the line's end
 static char *word(char **at) {
@@ -871,17 +870,19 @@ static void read_patches(void) {
         struct patch p = {(uint8_t *)(uintptr_t)where, NULL, NULL, 0, atoi(once), 0,
                           !strcmp(kind, "rate") ? 1 : !strcmp(kind, "ticks") ? 2 : !strcmp(kind, "picture") ? 3 : 0, line_no, 0,
                           group && atoi(group) >= 0 && atoi(group) < HK_GROUPS ? atoi(group) : -1, 0, !strcmp(kind, "value")};
-        const int n = unhex(repl, &p.replace);
-        if (n <= 0 || (strcmp(orig, "-") && unhex(orig, &p.original) != n)) { unread++; continue; }
+        const int n = hk_patch_unhex(repl, &p.replace, NULL);
+        if (n <= 0 || (strcmp(orig, "-") && hk_patch_unhex(orig, &p.original, &p.mask) != n)) { unread++; continue; }
         if (p.rate && (!p.original || p.once)) continue;   // (mods.cpp refuses these)
-        if (p.rate == 3 && n != 4) continue;
+        if (p.rate == 3 && (n != 4 || p.mask)) continue;
+        if (p.value && p.mask) { unread++; continue; }   // (mods.cpp refuses these: a value's bytes are whole)
         p.n = (size_t)n;
         // where the program is now; its bytes at the fields it relocated as relocated
         p.mod_at = (uint32_t)(uintptr_t)p.at;
         p.at = (uint8_t *)moved(p.mod_at);
         if ((uintptr_t)p.at != p.mod_at) {
             moves++;
-            fixed += hk_image_fix_patch(&g_img, p.mod_at - (uint32_t)g_img.preferred, p.n, p.original, p.rate == 3 ? NULL : p.replace) > 0;
+            fixed += hk_image_fix_patch_masked(&g_img, p.mod_at - (uint32_t)g_img.preferred, p.n, p.original, p.mask,
+                                               p.rate == 3 ? NULL : p.replace) > 0;
         }
         g_patches = realloc(g_patches, sizeof *g_patches * (size_t)(g_npatches + 1));
         g_patches[g_npatches++] = p;
@@ -964,7 +965,7 @@ static void groups_check(void) {
         for (int i = 0; i < g_npatches; i++) {
             struct patch *p = &g_patches[i];
             if (p->group != g || !p->original) continue;
-            if (!p->fits && present(p->at, p->n) && (!memcmp(p->at, p->original, p->n) || !memcmp(p->at, p->replace, p->n))) {
+            if (!p->fits && present(p->at, p->n) && (hk_patch_match(p->at, p->original, p->mask, p->n) || !memcmp(p->at, p->replace, p->n))) {
                 p->fits = 1;
                 hk_link()->patch_done[p->line] |= 2;
             }
@@ -1024,11 +1025,13 @@ static void apply_patches(void) {
             }
         }
         if (p->rate && (!g_rate_on || (p->rate == 2 && g_tick))) {   // the original back, if the patch is there
-            if (present(p->at, p->n) && !memcmp(p->at, p->replace, p->n)) put(p->at, p->original, p->n);
+            // (with `??`: only once it went in here, its bytes there kept; never the pattern's zeros)
+            if (present(p->at, p->n) && !memcmp(p->at, p->replace, p->n) && (!p->mask || p->kept)) put(p->at, p->original, p->n);
             continue;
         }
         if (p->done || !present(p->at, p->n) || !memcmp(p->at, p->replace, p->n)) continue;   // gone, not there, in place
-        if (p->original && memcmp(p->at, p->original, p->n)) continue;   // not loaded (yet): wait
+        if (p->original && !hk_patch_match(p->at, p->original, p->mask, p->n)) continue;   // not loaded (yet): wait
+        if (p->mask) hk_patch_keep(p->original, p->mask, p->at, p->n), p->kept = 1;   // (the bytes at its ?? as they were)
         put(p->at, p->replace, p->n);
         if (!(hk_link()->patch_done[p->line] & 1) && (uintptr_t)p->at == p->mod_at)   // (2: its bytes seen, groups_check)
             hk_log("hiraku-pc: mods: patch at %p (%u bytes) in place", (void *)p->at, (unsigned)p->n);

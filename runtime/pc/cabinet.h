@@ -16,7 +16,7 @@
 //   HK_PC_FILES   mods: a file of "GAME'S PATH<tab>MOD'S FILE" lines, the game's files a mod's take
 //                 the place of (whole)
 //   HK_PC_PATCHES mods: a file of "ADDRESS ONCE ORIGINAL REPLACE [KIND [GROUP]]" lines (hex; ORIGINAL
-//                 "-": none), memory patches put in place as docs/MODS.md says, before each picture; a
+//                 "-": none, "??" in it a byte not carried), memory patches put in place as docs/MODS.md says, before each picture; a
 //                 GROUP's (a mod with a [[rate]]) only once all of them fit (mods.h MemoryPatch::group)
 //   HK_PC_HOOKS   mods: a file of a line a [[hook]] (runtime/pc/hooks.c has the words), put into the
 //                 program's code as it's loaded, after the patches; none over a patch's bytes

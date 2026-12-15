@@ -1415,35 +1415,48 @@ void pc64_afp_names_install(void) {
     g_afp_log = lg && *lg == '1';
     HMODULE m = GetModuleHandleA("afp-utils.dll");
     if (!m) return;
-    // the search's code (afp-utils of 2026: list in rcx, name in rdx; the compare's import at +80)
-    static const BYTE shape[] = {
-        0x48, 0x89, 0x74, 0x24, 0x20, 0x41, 0x54, 0x48, 0x83, 0xec, 0x20, 0x4c, 0x8b, 0xe2, 0x48, 0x8b, 0xf1, 0x48, 0x85, 0xc9,
-        0x75, 0x0e, 0x33, 0xc0, 0x48, 0x8b, 0x74, 0x24, 0x48, 0x48, 0x83, 0xc4, 0x20, 0x41, 0x5c, 0xc3, 0x48, 0x89, 0x5c, 0x24,
-        0x30, 0x33, 0xdb, 0x48, 0x89, 0x6c, 0x24, 0x38, 0x48, 0x89, 0x7c, 0x24, 0x40, 0x66, 0x3b, 0x59, 0x0e, 0x73, 0x2d, 0x8b,
-        0xfb, 0x0f, 0x1f, 0x00, 0x48, 0x8b, 0x46, 0x40, 0x49, 0x8b, 0xd4, 0x48, 0x8b, 0x4c, 0x07, 0x18, 0x48, 0x8d, 0x2c, 0x07,
-        0xff, 0x15, 0, 0, 0, 0, 0x85, 0xc0, 0x74, 0x2b, 0x0f, 0xb7, 0x46, 0x0e, 0xff, 0xc3, 0x48, 0x83, 0xc7, 0x20,
-        0x3b, 0xd8, 0x7c, 0xd8, 0x33, 0xc0, 0x48, 0x8b, 0x6c, 0x24, 0x38, 0x48, 0x8b, 0x5c, 0x24, 0x30, 0x48, 0x8b, 0x7c, 0x24,
-        0x40, 0x48, 0x8b, 0x74, 0x24, 0x48, 0x48, 0x83, 0xc4, 0x20, 0x41, 0x5c, 0xc3, 0x48, 0x8b, 0xc5, 0xeb, 0xe0};
+    // the search's code (list in rcx, name in rdx; the compare's import at +disp), as each afp-utils
+    // builds it: the same search, its registers chosen otherwise. Known by a few anchors (offset from
+    // its first byte, bytes there): its prologue, the list's count compare (cmp bx,[rcx+0xe]), the
+    // compare's call through the import (ff 15, the displacement after it) and what follows; `span`
+    // the bytes from its start the anchors and the displacement need (each shape found exactly where
+    // the whole function's bytes were, in each afp-utils.dll this was made with)
+    struct anchor { unsigned char at, n; BYTE b[8]; };
+    static const struct anchor shape_a[] = {   // (afp-utils of 2026: the compare's import at +82)
+        {0, 7, {0x48, 0x89, 0x74, 0x24, 0x20, 0x41, 0x54}},   // mov [rsp+20],rsi; push r12
+        {53, 4, {0x66, 0x3b, 0x59, 0x0e}},                     // cmp bx,[rcx+0xe]
+        {80, 2, {0xff, 0x15}},                                 // call [rip+disp]
+        {86, 3, {0x85, 0xc0, 0x74}}};                          // test eax,eax; je
+    static const struct anchor shape_b[] = {   // (a later afp-utils: the compare's import at +64)
+        {20, 2, {0x41, 0x56}},                                 // push r14
+        {26, 3, {0x4c, 0x8b, 0xf2}},                           // mov r14,rdx
+        {39, 4, {0x66, 0x3b, 0x59, 0x0e}},                     // cmp bx,[rcx+0xe]
+        {58, 6, {0x48, 0x8b, 0x4d, 0x18, 0xff, 0x15}}};        // mov rcx,[rbp+0x18]; call [rip+disp]
+    static const struct { const struct anchor *a; size_t na, span, disp; } shapes[] = {
+        {shape_a, sizeof shape_a / sizeof shape_a[0], 89, 82}, {shape_b, sizeof shape_b / sizeof shape_b[0], 68, 64}};
     BYTE *base = (BYTE *)m;
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
-    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
     BYTE *at = NULL;
+    size_t disp = 0;
     int found = 0;
-    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
-        if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-        BYTE *p = base + s->VirtualAddress, *end = p + s->Misc.VirtualSize;
-        for (; p + sizeof shape <= end; p++) {
-            size_t j = 0;
-            while (j < sizeof shape && (p[j] == shape[j] || (j >= 82 && j < 86))) j++;
-            if (j == sizeof shape) at = p, found++;
+    for (size_t k = 0; k < sizeof shapes / sizeof shapes[0]; k++) {
+        IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+        for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, s++) {
+            if (!(s->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            BYTE *p = base + s->VirtualAddress, *end = p + s->Misc.VirtualSize;
+            for (; p + shapes[k].span <= end; p++) {
+                size_t j = 0;
+                while (j < shapes[k].na && !memcmp(p + shapes[k].a[j].at, shapes[k].a[j].b, shapes[k].a[j].n)) j++;
+                if (j == shapes[k].na) at = p, disp = shapes[k].disp, found++;
+            }
         }
     }
     if (found != 1) {
         pc64_log("afp names: the layouts' search not found (%d places of its shape): their own search", found);
         return;
     }
-    g_afp_cmp_slot = (void **)(at + 86 + *(int32_t *)(at + 82));
-    // its first 14 bytes (whole instructions: mov [rsp+20],rsi; push r12; sub rsp,20; mov r12,rdx) -> jmp [rip]; here
+    g_afp_cmp_slot = (void **)(at + disp + 4 + *(int32_t *)(at + disp));
+    // its first 14 bytes -> jmp [rip]; here (the search is answered whole: its code is never run again)
     BYTE jump[14] = {0xff, 0x25, 0, 0, 0, 0};
     void *to = (void *)afp_find_;
     memcpy(jump + 6, &to, 8);

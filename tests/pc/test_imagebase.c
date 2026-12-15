@@ -181,10 +181,58 @@ static void exe(void) {
     CHECK(hk_image_move(&im, 0x401234) == 0x401234);
 }
 
+// A patch's original with "??" (docs/MODS.md [[patch]]): read from the list's hex, matched at its
+// carried bytes only, the bytes at its ?? kept as the patch goes in, and a relocated field it shares
+// with a ?? relocated with the right carry. Made-up bytes
+static void masked(void) {
+    uint8_t *b, *m;
+    CHECK(hk_patch_unhex("01??0304??06", &b, &m) == 6 && m);
+    CHECK(b[0] == 1 && b[1] == 0 && b[2] == 3 && b[4] == 0 && b[5] == 6);
+    CHECK(m[0] == 1 && m[1] == 0 && m[2] == 1 && m[3] == 1 && m[4] == 0 && m[5] == 1);
+    // match: any byte at a ??, the carried ones exactly
+    const uint8_t mem[6] = {1, 0x77, 3, 4, 0x88, 6}, wrong[6] = {1, 0x77, 3, 5, 0x88, 6};
+    CHECK(hk_patch_match(mem, b, m, 6));
+    CHECK(!hk_patch_match(wrong, b, m, 6));
+    // kept: the bytes found at the ?? (what goes back), the carried ones as they were
+    hk_patch_keep(b, m, mem, 6);
+    CHECK(b[1] == 0x77 && b[4] == 0x88 && b[0] == 1 && b[3] == 4);
+    free(b), free(m);
+    // every byte carried: no mask, compared whole (as before)
+    CHECK(hk_patch_unhex("a1b2", &b, &m) == 2 && !m && b[0] == 0xa1 && b[1] == 0xb2);
+    const uint8_t ab[2] = {0xa1, 0xb2}, ac[2] = {0xa1, 0xb3};
+    CHECK(hk_patch_match(ab, b, NULL, 2) && !hk_patch_match(ac, b, NULL, 2));
+    hk_patch_keep(b, NULL, ac, 2);
+    CHECK(b[1] == 0xb2);
+    free(b);
+    // ?? where no mask is taken (a REPLACE), and not hex: refused
+    CHECK(hk_patch_unhex("01??", &b, NULL) == -1);
+    CHECK(hk_patch_unhex("0g", &b, &m) == -1);
+    CHECK(hk_patch_unhex("0?1", &b, &m) == -1);
+    CHECK(hk_patch_unhex("?1", &b, &m) == -1);
+
+    // a PE32 moved: a pointer 0x12ff0000 at 0x1200 (moved, its byte 2 carries into byte 3); the
+    // patch's original leaves byte 2 out: the carried bytes still as the loader made them
+    const uint64_t base = 0x10000000, real = 0x07b30000;
+    static uint8_t file[SIZE], map[SIZE];
+    const uint16_t entries[] = {0x3000 | 0x200};
+    make(file, 0, base, entries, 1, 0);
+    put32(file + 0x1200, 0x12ff0000);
+    memcpy(map, file, SIZE);
+    load(map, base, real);
+    struct hk_image im;
+    CHECK(hk_image_open(&im, map, real));
+    CHECK(hk_patch_unhex("0000??12", &b, &m) == 4 && m);
+    CHECK(hk_image_fix_patch_masked(&im, 0x1200, 4, b, m, NULL) == 1);
+    CHECK(b[0] == map[0x1200] && b[1] == map[0x1201] && b[3] == map[0x1203]);
+    CHECK(hk_patch_match(map + 0x1200, b, m, 4));
+    free(b), free(m);
+}
+
 int main(void) {
     pe32();
     pe32plus();
     exe();
+    masked();
     printf("imagebase: %d of %d checks passed\n", checks - failed, checks);
     return failed ? 1 : 0;
 }

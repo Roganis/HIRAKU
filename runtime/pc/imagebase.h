@@ -40,3 +40,19 @@ uint64_t hk_image_unmove(const struct hk_image *im, uint64_t addr);
 // written over one stays as it is). A field partly outside the range takes its other bytes from the
 // mapped image. Returns how many relocated fields the range covers (0: the bytes are as they were)
 int hk_image_fix_patch(const struct hk_image *im, uint32_t rva, size_t n, uint8_t *original, uint8_t *replace);
+// ... `original` with bytes not carried (mask[k] 0: a `??` of the mod's; mask NULL: every byte
+// carried): those take the mapped image's, as a field's bytes outside the range do, so the carried
+// bytes of a relocated field the `??` share are relocated with the right carry
+int hk_image_fix_patch_masked(const struct hk_image *im, uint32_t rva, size_t n, uint8_t *original, const uint8_t *mask,
+                              uint8_t *replace);
+
+// A patch's bytes as hiraku-pc's list (HK_PC_PATCHES) has them (docs/MODS.md, [[patch]]): hex, and in
+// an ORIGINAL "??" for a byte the mod doesn't carry (not compared; put back as it was found).
+// *bytes: n bytes (0 at a "??"); *mask: NULL when every byte is carried, else n bytes, 1 carried and
+// 0 not (mask NULL: "??" refused, as in a REPLACE). Returns n, or -1 (not hex; *bytes, *mask freed)
+int hk_patch_unhex(const char *h, uint8_t **bytes, uint8_t **mask);
+// Whether mem holds `want` at each carried byte (mask NULL: every byte)
+int hk_patch_match(const uint8_t *mem, const uint8_t *want, const uint8_t *mask, size_t n);
+// The patch going in: the bytes at its "??" as they are in mem now, kept in `original`, so the
+// original put back (a [[rate]]'s patch taken out) is the program's own bytes there, never the pattern's
+void hk_patch_keep(uint8_t *original, const uint8_t *mask, const uint8_t *mem, size_t n);

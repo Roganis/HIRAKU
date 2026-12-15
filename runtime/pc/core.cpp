@@ -940,7 +940,9 @@ public:
             snprintf(a, sizeof a, "%s%s%08x %d ", p.module.c_str(), p.module.empty() ? "" : "+", p.address, p.once ? 1 : 0);
             std::string o, r;
             char x[3];
-            for (uint8_t v : p.original) snprintf(x, sizeof x, "%02x", v), o += x;
+            for (size_t k = 0; k < p.original.size(); k++)   // ("??": a byte the mod doesn't carry, patches.c)
+                if (!p.mask.empty() && !p.mask[k]) o += "??";
+                else snprintf(x, sizeof x, "%02x", p.original[k]), o += x;
             for (uint8_t v : p.replace) snprintf(x, sizeof x, "%02x", v), r += x;
             plist += a + (o.empty() ? std::string("-") : o) + " " + r + "\n";
         }
@@ -2346,7 +2348,8 @@ private:
     // The mods' memory patches and [[rate]]s' patches to the game's process (HK_PC_PATCHES: cabinet.c
     // puts them in place at the program's own addresses; the 32-bit loader's game, in its DLL's)
     bool hand_patches() {
-        // the patches: "ADDRESS ONCE ORIGINAL REPLACE" (hex; "-": no original, a cheat); those in a
+        // the patches: "ADDRESS ONCE ORIGINAL REPLACE" (hex; "-": no original, a cheat; "??" in ORIGINAL a
+        // byte the mod doesn't carry: cabinet.c's hk_patch_unhex, an older DLL leaves the line out); those in a
         // module (the 64-bit loader's) aren't this DLL's
         patches_ = hk::mods::memory_patches();
         for (size_t i = patches_.size(); i-- > 0;)
@@ -2365,10 +2368,12 @@ private:
             return false;
         }
         std::string text;
-        auto hex = [](const std::vector<uint8_t> &b) {
+        auto hex = [](const std::vector<uint8_t> &b, const std::vector<uint8_t> &mask = {}) {
             std::string h;
             char x[3];
-            for (uint8_t v : b) snprintf(x, sizeof x, "%02x", v), h += x;
+            for (size_t k = 0; k < b.size(); k++)
+                if (!mask.empty() && !mask[k]) h += "??";
+                else snprintf(x, sizeof x, "%02x", b[k]), h += x;
             return h.empty() ? std::string("-") : h;
         };
         for (size_t i = 0; i < patches_.size(); i++) {
@@ -2383,7 +2388,7 @@ private:
                                      : rated[i - plain].per_picture   ? " picture"   // (cabinet.c: the rate's share of the float)
                                      : rated[i - plain].between_ticks ? " ticks"
                                                                       : " rate";
-            text += a + hex(p.original) + " " + hex(p.replace) + kind + (p.group >= 0 ? " " + std::to_string(p.group) : "") + "\n";
+            text += a + hex(p.original, p.mask) + " " + hex(p.replace) + kind + (p.group >= 0 ? " " + std::to_string(p.group) : "") + "\n";
         }
         std::ofstream(save_ + "/mods-patches.txt", std::ios::trunc) << text;
         set_env("HK_PC_PATCHES", text.empty() ? "" : win_path(save_ + "/mods-patches.txt"));

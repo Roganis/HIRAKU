@@ -813,6 +813,10 @@ add_test(NAME mods_text COMMAND test_find_text)
 add_executable(test_patch_order mods/test_patch_order.cpp)
 target_link_libraries(test_patch_order PRIVATE hiraku_shell)
 add_test(NAME mods_patch_order COMMAND test_patch_order)
+# ... and "??" in a [[patch]]'s original: bytes not carried, not compared, put back as found
+add_executable(test_patch_mask mods/test_patch_mask.cpp)
+target_link_libraries(test_patch_mask PRIVATE hiraku_shell)
+add_test(NAME mods_patch_mask COMMAND test_patch_mask)
 # ... and their files over a folder medium (the PC games' data): replaced, added, left out, the
 # first mod winning
 add_executable(test_mod_files mods/test_mod_files.cpp)

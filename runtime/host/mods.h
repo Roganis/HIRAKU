@@ -53,6 +53,10 @@ struct MemoryPatch {
     // a value patch ([[patch]] value = "setting:NAME"): its bytes are patch_value(value)'s, `replace`
     // as they are at the start; -1 none
     int value = -1;
+    // empty: every byte of `original` carried; else one a byte, 1 carried, 0 not (a "??" of the
+    // mod's: not compared, 0 in `original`; the process keeps the byte it finds there as it puts the
+    // patch in, and puts that back)
+    std::vector<uint8_t> mask;
 };
 std::vector<MemoryPatch> memory_patches();
 // A value patch's number now (its setting times its scale, rounded): its bytes, in the machine's order

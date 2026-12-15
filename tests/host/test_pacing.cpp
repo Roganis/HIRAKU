@@ -14,6 +14,8 @@
 // own speed: after a hold-up or the compositor's own miss the pictures come back to the first refresh
 // they can make within a window, the lead isn't raised for a miss of the compositor's, and each
 // frame's moment is on its first refresh (HK_PACING_EXACT_CATCHUP); locked, as it was.
+// Smooth motion through DWM's vblank (Windows' way, its reading made up: g_test_vblank) with a core that
+// makes no in-between pictures (drift()): held for whole refreshes, not drifting across them.
 //
 //   test_pacing    exit 0 when all hold (HK_PACING_DRAIN=0: the old catch-up, the grid moved a
 //                  refresh, checked instead of the next commit dropped; HK_PACING_EXACT_CATCHUP=0:
@@ -23,6 +25,7 @@
 #include "host/pacing.cpp"
 
 #include <cstdio>
+#include <string>
 
 using namespace hk::host::pacing;
 
@@ -282,6 +285,77 @@ Loop loop(double hz, double game_hz, bool exact, double seconds, double work_ms,
     return m;
 }
 
+// Smooth motion asked for on Windows' way (DWM's vblank read each frame, the grid put on it), with a
+// core that makes no in-between pictures (the 64-bit PC loader's games): a 120.000 Hz game on a display
+// at 119.985 Hz whose vblank reads +-0.2 ms off (a fixed-seed generator), `seconds` of the game loop on
+// the made-up clock. `no_between`: the core says so (set_no_in_between); without it, as before the
+// fix. Each frame's refreshes counted, and the frames given none or 2 and more, in stretches (one less
+// than a second after the last: the same stretch)
+struct Drift {
+    uint64_t frames = 0, none = 0, more = 0, ones = 0, stretches = 0, resyncs = 0;
+    double longest_s = 0;
+    uint64_t exact = 0, rep_none = 0, rep_more = 0, rep_stretches = 0;   // pacing's own count (the exit report's)
+    double rep_longest_s = 0;
+    int said = 0;   // the "not used" line, times said
+    std::string line;   // ... and as said
+};
+Drift drift(bool no_between, double seconds, double display_hz = 119.985) {
+    static int64_t P;
+    P = (int64_t)(1e9 / display_hz + 0.5);
+    static uint32_t rnd;
+    static auto uniform = [](double a, double b) { rnd = rnd * 1664525u + 1013904223u; return a + (b - a) * (rnd >> 8) / 16777216.0; };
+    rnd = 4242;
+    static int said;
+    static std::string line;
+    said = 0, line.clear();
+    g_test_log = [](const char *s) {
+        if (strstr(s, "makes no in-between pictures")) said++, line = s;
+    };
+    g_test_now = [] { return g_clock; };
+    g_test_sleep = [](int64_t ns) { g_clock += ns; };
+    g_test_vblank = [](int64_t &v, int64_t &p) {
+        v = g_clock / P * P + (int64_t)(uniform(-0.2, 0.2) * MS);   // the latest vblank, as read
+        p = P;
+        return true;
+    };
+    g_clock = 1'000'000'000 / P * P + P / 3;
+    g_enabled = true, g_active = false, g_fresh = true, g_T = P, g_T_exact = true, g_k = 1;
+    g_fifo_on = false, g_dxgi = false, g_dwm = true, g_exact = false, g_whole = false, g_sweep = false;
+    g_smooth_motion = true, g_smooth_asked = true, g_no_between = no_between, g_no_between_said = false;
+    g_lead_set = false, g_settled = false, g_streak = 0, g_quiet = 0;
+    g_skip = 5, g_prev_t = 0, g_best = 0, g_best_late = 0, g_overrun_seen = false, g_drop = false;
+    g_window.clear(), g_late.clear();
+    g_target = 0, g_frame_at = 0, g_game_hz = 0, g_budget = 4 * MS, g_burst_start = 0;
+    g_samples.assign(512, 0), g_sample_at = 0;
+    n_moved = 0, n_frames = 0, n_overrun = 0, n_resync = 0;
+    n_exact_frames = 0, n_off_none = 0, n_off_more = 0, n_off_stretches = 0, g_off_last = -1, g_off_start = 0, g_off_longest = 0;
+    Drift d;
+    int64_t last = -1, first = 0;
+    const int frames = (int)(seconds * 120);
+    for (int i = 0; i < frames; i++) {
+        wait_next();
+        g_clock += (int64_t)(1.0 * uniform(0.9, 1.1) * MS);   // the burst
+        if (!frame(1.0 / 120)) continue;
+        d.frames++;
+        const int k = refreshes_per_frame();
+        if (k > 0) wait_commit();
+        if (k == 1) {
+            d.ones++;
+            continue;
+        }
+        d.none += k == 0, d.more += k >= 2;
+        if (last < 0 || g_clock - last >= 1'000'000'000) d.stretches++, first = g_clock;
+        last = g_clock;
+        d.longest_s = std::max(d.longest_s, (double)(g_clock - first) / 1e9);
+    }
+    d.resyncs = n_resync;
+    d.exact = n_exact_frames, d.rep_none = n_off_none, d.rep_more = n_off_more, d.rep_stretches = n_off_stretches, d.rep_longest_s = g_off_longest;
+    d.said = said, d.line = line;
+    g_test_now = nullptr, g_test_sleep = nullptr, g_test_vblank = nullptr, g_test_log = nullptr;
+    g_dwm = false, g_no_between = false, g_smooth_motion = false, g_smooth_asked = false, g_exact = false;
+    return d;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -470,6 +544,166 @@ int main(int argc, char **argv) {
         g_exact_catch = was;
         show("locked, 240 Hz, 120 Hz game, hold-ups, compositor misses", on);
         CHECK(on.to_screen_ms == off.to_screen_ms && on.commit_ms == off.commit_ms && on.lead_ms == off.lead_ms && on.moved == off.moved);
+    }
+
+    // A long hold-up, then steady frames (the 64-bit PC beatmania IIDX's scene changes on a 120 Hz
+    // cabinet, 2026-12-11): the log's account (Said) of what it does to the schedule. The game at its
+    // own 120 Hz on a display a little slower (119.996 Hz), a 700 ms hold-up 30 s in: one re-sync,
+    // said with its cause; the frames' first refresh put on their moments (0 after it) and then
+    // drifting later by the display's slowness, a frame at a time (the room from the burst's start to
+    // the commit time grows with it); every picture counted once by its room and by the time since the re-sync; a picture shown
+    // a refresh late said with its room. And HK_PACING_ROOM_MS: the room never under its least
+    {
+        static std::vector<std::string> said;
+        g_test_log = [](const char *s) { said.push_back(s); };
+        auto fresh = [] {
+            said.clear();
+            std::fill(std::begin(g_said), std::end(g_said), 0);
+            std::fill(std::begin(n_room), std::end(n_room), 0), std::fill(std::begin(n_room_late), std::end(n_room_late), 0);
+            std::fill(std::begin(n_since), std::end(n_since), 0), std::fill(std::begin(n_since_late), std::end(n_since_late), 0);
+            g_commit_n = 0, g_resync_at = 0, g_resync_frame = 0, g_burst_began = 0;
+        };
+        auto has = [](const char *what) {
+            for (const std::string &s : said)
+                if (s.find(what) != std::string::npos) return true;
+            return false;
+        };
+        // the commits' room and first refresh after the moment, n frames after the re-sync (from the ring)
+        auto at = [](uint64_t frame, double &room, double &delta) {
+            for (const Commit &c : g_commits)
+                if (c.frame == frame && c.target) {
+                    room = (double)(c.at - c.burst) / 1e6, delta = c.delta / 1e6;
+                    return true;
+                }
+            return false;
+        };
+        const double hz = 119.996, game = 120;
+        const int64_t P = (int64_t)(1e9 / hz + 0.5);
+        const double drift_ms = ((double)P - 1e9 / game) / 1e6;   // a frame's drift of the first refresh after the moment
+        // (the ring keeps the last 64 commits: the frames looked at are run to, the rest after)
+        // (as through DXGI: no fifo catch-up, so the moments aren't snapped onto the refreshes as they drift)
+        const bool catch_was = g_exact_catch;
+        g_exact_catch = false;
+        fresh();
+        g_room_floor = 0;
+        Loop m = loop(hz, game, true, 30.0 + 0.7 + 1.0, 0.7, 3600, 700, 0);
+        CHECK(n_resync == 1 && has("re-synced") && has("the frame came") && has("now 0 (the moments put on the refreshes)"));
+        const uint64_t resync = g_resync_frame;
+        double room = 0, d0 = 0, d1 = 0;
+        CHECK(at(n_frames - 1, room, d1));
+        const uint64_t after = n_frames - 1 - resync;
+        CHECK(after > 60 && after < 400);
+        // (its frame's first refresh after its moment: the display's slowness, a frame at a time)
+        CHECK(std::fabs(d1 - (double)after * drift_ms) < 0.05);
+        uint64_t counted = 0;
+        for (int i = 0; i < ROOM_BINS; i++) counted += n_room[i];
+        uint64_t counted_since = 0;
+        for (int i = 0; i < SINCE_BINS; i++) counted_since += n_since[i];
+        CHECK(counted > 3000 && counted_since == counted);
+        printf("pacing hold-up: re-sync at frame %llu, %llu frames later the first refresh %.3f ms after the moment (%.4f ms a frame), "
+               "room %.2f ms, budget %.2f ms; %llu pictures counted, start to screen %.2f ms\n", (unsigned long long)resync,
+               (unsigned long long)after, d1, drift_ms, room, (double)g_budget / 1e6, (unsigned long long)counted, m.to_screen_ms);
+        (void)d0;
+        // a picture shown a refresh after the one meant: said with its room and time since the re-sync
+        said.clear();
+        g_said[SAID_LATE] = 0;
+        const Commit c = g_commits[(g_commit_n - 1) % 64];
+        const uint64_t late_before = n_room_late[room_bin(c.at - c.burst)];
+        presented(c.target + P, c.at, c.target, false, P, 1);
+        CHECK(has("shown 1 refresh after the one meant: its burst started") && has("after the last re-sync"));
+        CHECK(n_room_late[room_bin(c.at - c.burst)] == late_before + 1);
+        // HK_PACING_ROOM_MS=6: after the hold-up's bursts have left the budget's count, the room at least 6 ms
+        fresh();
+        g_room_floor = 6 * MS;
+        loop(hz, game, true, 30.0 + 0.7 + 10.0, 0.7, 3600, 700, 0);
+        CHECK(at(n_frames - 1, room, d1) && room >= 6.0 - 0.01);
+        CHECK(g_budget >= 6 * MS);
+        printf("pacing hold-up, HK_PACING_ROOM_MS=6: room %.2f ms, budget %.2f ms at the end\n", room, (double)g_budget / 1e6);
+        // ... and without it, the same run: the budget back at the burst's own (the 0.7 ms work + 1 ms)
+        fresh();
+        g_room_floor = 0;
+        loop(hz, game, true, 30.0 + 0.7 + 10.0, 0.7, 3600, 700, 0);
+        CHECK(at(n_frames - 1, room, d1) && room < 6.0 && g_budget < 3 * MS);
+        printf("pacing hold-up, as by default: room %.2f ms, budget %.2f ms at the end\n", room, (double)g_budget / 1e6);
+        g_exact_catch = catch_was;
+        g_test_log = nullptr;
+    }
+
+    // DXGI, settled, a deadline that stays (3.2 ms before the vblank, +-0.3 ms from picture to picture):
+    // a quiet minute lets the lead down a step; it used to come down again to the lead it had missed
+    // at and miss there again, every few minutes (a cabinet: 141 let-downs and 48 raises in 80
+    // minutes). With the lead floor it stays above the lead last missed at, until ten quiet minutes
+    // forget it: fewer pictures late. HK_PACING_LEAD_FLOOR=0's way: as before
+    {
+        auto dxgi_run = [](bool floor_on, int minutes, uint64_t &late_pictures, uint64_t &raises, double &lead_ms) {
+            const int64_t P = 8'333'333;
+            g_active = true, g_T = P, g_T_exact = true, g_k = 1;
+            g_fifo_on = false, g_dxgi = true, g_exact = true, g_sweep = false;
+            g_lead = 6 * MS, g_lead_set = true, g_settled = true, g_streak = 0, g_quiet = 0, g_missed_once = false;
+            g_skip = 0, g_prev_t = 0, g_best = 0, g_best_late = 0, g_overrun_seen = false;
+            g_window.clear(), g_late.clear();
+            g_lead_floor_on = floor_on, g_lead_floor = INT64_MIN, g_lead_floor_quiet = 0;
+            n_moved = 0;
+            uint32_t rnd = 777;
+            auto uniform = [&](double a, double b) { rnd = rnd * 1664525u + 1013904223u; return a + (b - a) * (rnd >> 8) / 16777216.0; };
+            int64_t target = 1'000'000'000;
+            late_pictures = 0;
+            const bool catch_was = g_exact_catch;
+            g_exact_catch = false;
+            for (int64_t i = 0; i < (int64_t)minutes * 60 * 120; i++) {
+                target += P;
+                const int64_t c = target - g_lead;
+                const double need = 3.2 + uniform(-0.3, 0.3);
+                const bool late = g_lead < (int64_t)(need * MS);
+                late_pictures += late;
+                presented(target + (late ? P : 0) + 2 * MS, c, target, false, P, 1);
+            }
+            g_exact_catch = catch_was;
+            raises = n_moved, lead_ms = (double)g_lead / MS;
+        };
+        uint64_t late_on = 0, late_off = 0, up_on = 0, up_off = 0;
+        double lead_on = 0, lead_off = 0;
+        dxgi_run(true, 80, late_on, up_on, lead_on);
+        dxgi_run(false, 80, late_off, up_off, lead_off);
+        printf("pacing lead floor (DXGI, 80 minutes, the deadline 3.2 +-0.3 ms): %llu pictures late, %llu raises, lead %.2f ms; "
+               "without it (HK_PACING_LEAD_FLOOR=0): %llu late, %llu raises, lead %.2f ms\n", (unsigned long long)late_on,
+               (unsigned long long)up_on, lead_on, (unsigned long long)late_off, (unsigned long long)up_off, lead_off);
+        CHECK(late_on * 2 < late_off && up_on < up_off);
+        CHECK(lead_on >= 3.2);
+        g_lead_floor_on = true, g_lead_floor = INT64_MIN, g_lead_floor_quiet = 0, g_dxgi = false;
+    }
+
+    // Smooth motion with no in-between pictures (drift()), 4 minutes: at the game's exact rate (before the
+    // fix) frames given no refresh (not shown, the frame before shown twice), in stretches of seconds
+    // each time a frame's moment drifts across a refresh within the vblank reading's jitter (a refresh
+    // every 67 s; the frame's first refresh is the first at or after its moment, so here it's 0s, not
+    // 2s, that the jitter makes); held for their whole refreshes (the fix), every frame 1 refresh, and
+    // the log says why once
+    {
+        const Drift before = drift(false, 240), after = drift(true, 240);
+        // (and a display a little faster, 120.015 Hz: the same)
+        const Drift before_f = drift(false, 240, 120.015), after_f = drift(true, 240, 120.015);
+        printf("pacing drift (120 Hz game, 119.985 Hz display, vblank read +-0.2 ms, 240 s, no in-between pictures): at the exact rate "
+               "%llu frames given none, %llu given 2+, of %llu, in %llu stretches, the longest %.1f s (the exit report's: %llu, %llu, "
+               "%llu, %.1f s); held for their refreshes %llu of %llu given 1, %llu none, %llu 2+\n",
+               (unsigned long long)before.none, (unsigned long long)before.more, (unsigned long long)before.frames,
+               (unsigned long long)before.stretches, before.longest_s, (unsigned long long)before.rep_none, (unsigned long long)before.rep_more,
+               (unsigned long long)before.rep_stretches, before.rep_longest_s, (unsigned long long)after.ones, (unsigned long long)after.frames,
+               (unsigned long long)after.none, (unsigned long long)after.more);
+        printf("pacing drift, the display at 120.015 Hz: at the exact rate %llu frames given none, %llu given 2+, in %llu stretches, "
+               "the longest %.1f s; held for their refreshes %llu of %llu given 1\n", (unsigned long long)before_f.none,
+               (unsigned long long)before_f.more, (unsigned long long)before_f.stretches, before_f.longest_s,
+               (unsigned long long)after_f.ones, (unsigned long long)after_f.frames);
+        printf("pacing drift: the log's line: %s\n", after.line.c_str());
+        CHECK(before.none > 10 && before_f.none > 10);
+        CHECK(before_f.stretches >= 2 && before_f.stretches <= 6 && before_f.longest_s >= 1.0 && before_f.rep_none == before_f.none);
+        CHECK(after_f.ones == after_f.frames && after_f.said == 1);
+        CHECK(before.stretches >= 2 && before.stretches <= 6 && before.longest_s >= 1.0);
+        CHECK(before.rep_none == before.none && before.rep_more == before.more && before.rep_stretches == before.stretches);
+        CHECK(before.exact == before.frames && before.said == 0);
+        CHECK(after.frames > 28000 && after.ones == after.frames && after.none == 0 && after.more == 0);
+        CHECK(after.exact == 0 && after.said == 1 && after.resyncs == 0);
+        // (Linux's own paths, Wayland's fifo or none, aren't DWM's: their g_exact is decided as before)
     }
 
     if (g_failed) fprintf(stderr, "%d failed\n", g_failed);

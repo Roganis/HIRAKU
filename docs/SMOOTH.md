@@ -87,6 +87,19 @@ exact speed and pitch (without smooth motion, display sync speeds pop'n 4-8 up 2
 smoother; at 60 Hz it mostly evens out the frame that would be held twice every 30 frames.
 `HK_PACING_DEBUG` prints each frame's refreshes and their moments.
 
+Games without in-between pictures keep each frame on its refreshes. Where the core makes none for a
+game (the PC games that make no in-between pictures, such as the 64-bit PC loader's, and any PC game
+with `--game-ahead`: `Core::makes_in_between`), the exact speed would only move the game's frames
+against the display's refreshes: a 120 Hz game on a display at 119.985 Hz drifts a refresh every
+67 s, and while a frame's moment is within the vblank reading's jitter of a refresh, frames are
+dropped and the ones before them shown twice for a few seconds. So where locking changes the game's
+speed by 0.5 % or less, display pacing holds each frame for its whole refreshes, as without smooth
+motion, and the log says so once (`smooth motion asked for, its pacing not used: this game makes no
+in-between pictures, ...`); further off, the exact speed as before. The option is still taken. At the
+game's own speed the exit report counts the frames given no refresh, or more than the rate's whole
+number, and the stretches they came in (`video: at the game's own speed, frames off their usual
+refreshes: ...`).
+
 ### In songs only (`--smooth-motion songs`, the default)
 
 The in-between pictures are a guess one frame ahead, and menus are where it guesses worst: text

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "../core/prof.h"
+#include "../shell/logall.h"
 #include "../shell/smoothgate.h"
 #ifdef _WIN32
 #include "dwm.h"
@@ -43,6 +45,22 @@ bool g_smooth_asked = false;   // set_smooth_asked: --smooth-motion songs (g_smo
 bool g_far = false;            // ... locking would change the game's speed more than 0.5 % (smoothgate.h): exact outside songs too
 double g_lock_change = 0;      // ... that change, the last frame's
 uint64_t n_outside_exact = 0, n_outside_locked = 0;   // frames outside songs at exact speed, locked
+// set_no_in_between: smooth motion asked for, but the core makes no in-between pictures for this game
+// (shell/core.h makes_in_between). At its own exact rate each frame's picture would stand for its
+// moment alone, on whichever refreshes the moments fall: a game a few tens of ppm off the display (120
+// Hz on a display at 119.985) drifts across the refreshes, and while a frame's moment is within the
+// vblank reading's jitter of a refresh, the frames' refreshes flip between 1 and 0 for seconds (a
+// frame not shown, the one before it shown twice: the notes' motion uneven, then steady again;
+// modelled in tests/host/test_pacing.cpp, drift()). Where the rate fits (locking
+// changes it 0.5 % or less, smoothgate.h) each frame is held for its whole refreshes instead, as
+// without smooth motion; where it doesn't (the far case), the exact rate as before
+bool g_no_between = false;
+bool g_no_between_said = false;
+// exact speed: the frames given no refresh, and (the game's rate within the skew of a whole number n of
+// refreshes) those given more than n (or than the rate's ceiling), and the stretches they came in (one
+// less than a second after the last: the same stretch), for the exit report
+uint64_t n_exact_frames = 0, n_off_none = 0, n_off_more = 0, n_off_stretches = 0;
+double g_off_last = -1, g_off_start = 0, g_off_longest = 0;   // (frame moments, ns)
 constexpr int64_t MS = 1'000'000;
 
 SDL_Window *g_win = nullptr;
@@ -59,6 +77,16 @@ bool g_lead_set = false;
 bool g_settled = false;        // a frame came late while the lead was coming down: keep it
 int g_streak = 0;              // frames on time since the lead last changed
 int g_quiet = 0;               // (DXGI) frames since the lead last went up
+// (DXGI) The lead a window of ten was last missed at, and the quiet minutes it stays the least the
+// lead is let down to: with real misses the let-down crept back to the lead that had missed and
+// missed there again (a cabinet, 2026-12-12: 141 let-downs, 48 raises in 80 minutes, a quarter of
+// the late pictures ready and presented on time at a lead let down too far). Forgotten after
+// LEAD_FLOOR_KEEP quiet minutes (a stall's miss doesn't hold the lead up for good).
+// HK_PACING_LEAD_FLOOR=0: as before
+int64_t g_lead_floor = INT64_MIN;
+int g_lead_floor_quiet = 0;
+bool g_lead_floor_on = true;
+constexpr int LEAD_FLOOR_KEEP = 10;
 int64_t g_budget = 4 * MS;     // the burst starts this long before its commit
 std::vector<int64_t> g_samples;   // recent burst + draw times
 size_t g_sample_at = 0;
@@ -123,6 +151,80 @@ void handed(int64_t at, int64_t late) {
     std::copy(g_waited_by, g_waited_by + NWAIT, g_handed_waits);
 }
 
+// The log's account of the schedule (2026-12-11: the 64-bit PC beatmania IIDX on a 120 Hz cabinet,
+// 1.3 % of its pictures shown a refresh late, in stretches of 20-60 s after each scene change and
+// none for the rest of a song, the frames' own work on time). What moves the commit point and what
+// a late picture had of room: each move of the lead (why, before and after), each re-sync and fresh
+// start (why, how far behind, the frames' moments put on their refresh), each change of the burst
+// budget, and each picture shown a refresh or more after the one meant, with the room from its
+// burst's start to its commit time (with --game-ahead the game draws its next picture in it: the
+// GPU's too), its frame's first refresh after its moment, how long after the last re-sync, when its
+// picture was handed over against its commit time, and when it was presented. A few of each (all,
+// up to logall::kMost, with HK_LOG_ALL_SLOW=1); at exit the frames shown late by that room and by
+// the time since the last re-sync (describe())
+enum Said { SAID_LEAD, SAID_SEARCH, SAID_RESYNC, SAID_BUDGET, SAID_LATE, NSAID };
+int g_said[NSAID] = {};
+void (*g_test_log)(const char *) = nullptr;   // (testing: the lines here instead of stderr)
+int64_t g_log_t0 = 0;                         // init(): the log's seconds are from there
+bool say(Said kind) {
+    const int most = logall::on() ? logall::kMost : kind == SAID_SEARCH ? 8 : 30;
+    if (g_said[kind] >= most) return false;
+    g_said[kind]++;
+    return true;
+}
+void line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int64_t now_ns();
+void line(const char *fmt, ...) {
+    char b[600];
+    const int n = snprintf(b, sizeof b, "display sync (%.1f s): ", g_log_t0 ? (double)(now_ns() - g_log_t0) / 1e9 : 0.0);
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(b + n, sizeof b - (size_t)n, fmt, a);
+    va_end(a);
+    if (g_test_log) g_test_log(b);
+    else fprintf(stderr, "%s\n", b);
+}
+const char *g_fresh_why = "the start";        // why g_fresh was set (the next fresh start's line)
+uint64_t g_resync_frame = 0;                  // n_frames at the last re-sync or fresh start
+int64_t g_resync_at = 0;                      // ... and when (0: none yet)
+int64_t g_burst_began = 0;                    // the latest burst's start (wait_next; g_burst_start goes to 0 at its end)
+// HK_PACING_ROOM_MS=N (a test switch for an A/B on a cabinet, off by default): the burst budget never
+// under N ms, so a frame's burst, and with --game-ahead the game's next picture, starts at least that
+// long before its commit time
+int64_t g_room_floor = 0;
+// Each frame's own picture as committed (wait_commit, commit_queued), for its late line and the exit's
+// counts when its refresh's feedback comes: found by its target
+struct Commit {
+    int64_t target = 0, burst = 0, at = 0, handed_late = 0;
+    int64_t present_late = INT64_MIN;   // (Windows, queued) presented this long after its time
+    int64_t since_ns = -1;              // after the last re-sync (-1: none)
+    double delta = -1;                  // at the game's own speed: its first refresh after its moment, ns (-1: locked)
+    uint64_t frame = 0;
+    int64_t budget = 0, lead = 0;
+};
+Commit g_commits[64];
+size_t g_commit_n = 0;
+Commit *commit_of(int64_t target) {
+    for (size_t i = 0; i < 64 && i < g_commit_n; i++) {
+        Commit &c = g_commits[(g_commit_n - 1 - i) % 64];
+        if (c.target == target) return &c;
+    }
+    return nullptr;
+}
+// the frames presented, and those shown a refresh or more late, by the room from their burst's start
+// to their commit time (ms: under 1, 1-2, 2-3, 3-4, 4-5, 5-6, 6-8, 8 and more) and by the time since
+// the last re-sync (s: under 5, 5-15, 15-30, 30-60, 60-120, 120 and more)
+constexpr int ROOM_BINS = 8, SINCE_BINS = 6;
+uint64_t n_room[ROOM_BINS] = {}, n_room_late[ROOM_BINS] = {}, n_since[SINCE_BINS] = {}, n_since_late[SINCE_BINS] = {};
+int room_bin(int64_t room) {
+    const double ms = (double)room / 1e6;
+    return ms < 1 ? 0 : ms < 2 ? 1 : ms < 3 ? 2 : ms < 4 ? 3 : ms < 5 ? 4 : ms < 6 ? 5 : ms < 8 ? 6 : 7;
+}
+int since_bin(int64_t ns) {
+    const double s = (double)ns / 1e9;
+    return s < 5 ? 0 : s < 15 ? 1 : s < 30 ? 2 : s < 60 ? 3 : s < 120 ? 4 : 5;
+}
+
 }  // namespace
 
 void waited(uint64_t ticks, Wait kind) {
@@ -140,6 +242,8 @@ namespace {
 // so a whole game loop (wait_next, frame, wait_commit, commit) runs against a modelled compositor
 int64_t (*g_test_now)() = nullptr;
 void (*g_test_sleep)(int64_t ns) = nullptr;
+// (and, with g_dwm set, a made-up DWM vblank reading in place of dwm::vblank's: its time and period)
+[[maybe_unused]] bool (*g_test_vblank)(int64_t &v, int64_t &p) = nullptr;
 int64_t now_ns() { return g_test_now ? g_test_now() : (int64_t)prof::now_ns(); }
 void delay(int64_t ns) {
     if (g_test_sleep) g_test_sleep(ns);
@@ -174,6 +278,14 @@ int64_t mode_period() {
 
 void refresh_from_mode() {
     if (const int64_t t = mode_period(); t > 0) g_T = t;
+}
+
+// DWM's vblank at `v`, the refresh period `p` (Windows; or the test's): the period, and the grid's
+// phase (the commits' targets on it)
+[[maybe_unused]] void vblank_seen(int64_t v, int64_t p) {
+    g_T = p;
+    if (g_target > 0) g_target -= (g_target - v) - std::llround((double)(g_target - v) / (double)p) * p;
+    else g_target = v;
 }
 
 #ifdef _WIN32
@@ -261,6 +373,25 @@ bool g_missed_once = false;    // exact speed: the last window judged was a miss
     if (!g_active || g_T <= 0) return;
     int64_t e = t - target;
     count_off(n_frame_off, e);
+    // (the log's: its room and time since the last re-sync; a late one's line)
+    if (const Commit *c = target ? commit_of(target) : nullptr) {
+        const long off = std::lround((double)e / (double)g_T);
+        const int rb = room_bin(c->at - c->burst), sb = c->since_ns >= 0 ? since_bin(c->since_ns) : -1;
+        n_room[rb]++, n_room_late[rb] += off >= 1;
+        if (sb >= 0) n_since[sb]++, n_since_late[sb] += off >= 1;
+        if (off >= 1 && now_ns() - g_log_t0 >= 10'000'000'000 && say(SAID_LATE)) {   // (not the start-up's, as the slow-frame lines)
+            char handed[96] = "", present[96] = "", delta[96] = "";
+            if (c->handed_late) snprintf(handed, sizeof handed, "; its picture handed over %.2f ms %s its commit time", std::fabs((double)c->handed_late) / 1e6,
+                                         c->handed_late > 0 ? "after" : "before");
+            if (c->present_late != INT64_MIN) snprintf(present, sizeof present, ", presented %.2f ms after it", (double)c->present_late / 1e6);
+            if (c->delta >= 0) snprintf(delta, sizeof delta, " + the frame's first refresh %.2f ms after its moment", c->delta / 1e6);
+            line("frame %llu's picture shown %ld refresh%s after the one meant%s: its burst started %.2f ms before its commit time (the "
+                 "budget %.2f%s), %.1f s after the last re-sync%s%s; lead %.2f ms, commit to screen %.2f ms",
+                 (unsigned long long)c->frame, off, off == 1 ? "" : "es", overrun ? " (not ready in time)" : "", (double)(c->at - c->burst) / 1e6,
+                 (double)c->budget / 1e6, delta, c->since_ns >= 0 ? (double)c->since_ns / 1e9 : -1.0, handed, present, (double)c->lead / 1e6,
+                 (double)(t - committed) / 1e6);
+        }
+    }
     const int64_t on_grid = (e - std::llround((double)e / (double)g_T) * g_T) / 8;
     g_target += on_grid;   // keep the grid on the real vblanks
     if (g_align > 0 && exact_catch()) g_frame_at += (double)on_grid, g_align--;
@@ -335,6 +466,9 @@ bool g_missed_once = false;    // exact speed: the last window judged was a miss
         // 240 Hz display: 38 raises in 226 s, a lead of 29.9 ms, the pictures' commit a refresh and
         // more before the compositor needed them; modelled with a miss of the compositor's every
         // 500 commits: 5 raises in 120 s, commit to screen 9.6 ms where 5.0 would do)
+        if (missed && !g_sweep && exact_catch() && g_settled && !g_missed_once && say(SAID_LEAD))
+            line("a window of ten missed (its median picture %.2f ms after the refresh meant): caught up, the lead %.2f ms left (a second miss in a "
+                 "row raises it)", (double)late / 1e6, (double)g_lead / 1e6);
         if (missed && !g_sweep && exact_catch() && g_settled && !g_missed_once) {
             g_target += g_T;
             g_missed_once = true;
@@ -346,10 +480,16 @@ bool g_missed_once = false;    // exact speed: the last window judged was a miss
             // Wayland fifo: the next commit taken with the late one; the machine keeps its time
             if (draining()) g_drop = true;
             else g_target += g_T;
+            const int64_t was = g_lead;
+            if (g_dxgi && g_settled && g_lead_floor_on) g_lead_floor = was + g_T / 32, g_lead_floor_quiet = 0;   // (the lead floor)
             g_lead += g_settled ? MARGIN / 2 : g_T / 32 + MARGIN;
             // DXGI: under a refresh. Earlier, each picture would wait in the swap chain's queue
             // behind the last, two deep, and a present that found it full waited a refresh
             if (g_dxgi) g_lead = std::min(g_lead, g_T - MS);
+            if (say(SAID_LEAD))
+                line("lead %.2f -> %.2f ms%s: a window of ten missed (its median picture %.2f ms after the refresh meant, commit to screen %.2f ms; "
+                     "the best %.2f), caught up a refresh", (double)was / 1e6, (double)g_lead / 1e6, g_settled ? "" : ", settled",
+                     (double)late / 1e6, (double)median / 1e6, (double)g_best / 1e6);
             g_settled = true;
             g_skip = 6;
             g_quiet = 0;
@@ -361,12 +501,22 @@ bool g_missed_once = false;    // exact speed: the last window judged was a miss
     }
     if ((!g_settled || g_sweep) && ++g_streak >= 20) {
         g_lead -= g_T / 32, g_streak = 0;
+        if (say(SAID_SEARCH)) line("lead %.2f -> %.2f ms: twenty pictures on time while the deadline is looked for", (double)(g_lead + g_T / 32) / 1e6, (double)g_lead / 1e6);
         if (g_lead < -g_T * 2) g_settled = true;   // no deadline found in two refreshes: stay
     }
     // DXGI, settled: a minute of frames without a miss lets the lead down a little, so a miss the
     // lead was raised for that wasn't the deadline's (a stall's) doesn't keep it up for good
     if (g_dxgi && g_settled && !g_sweep && ++g_quiet >= 3600) {
-        g_lead = std::max(g_lead - g_T / 32, (int64_t)0);
+        // (the lead floor: not under the lead last missed at, until it is forgotten)
+        if (g_lead_floor != INT64_MIN && ++g_lead_floor_quiet > LEAD_FLOOR_KEEP) {
+            if (say(SAID_LEAD)) line("the lead's least %.2f ms forgotten: %d minutes' pictures without a miss", (double)g_lead_floor / 1e6, LEAD_FLOOR_KEEP);
+            g_lead_floor = INT64_MIN;
+        }
+        const int64_t down = std::max(std::max(g_lead - g_T / 32, (int64_t)0), std::min(g_lead, g_lead_floor));
+        if (down != g_lead && say(SAID_LEAD))
+            line("lead %.2f -> %.2f ms: 3600 pictures without a miss%s", (double)g_lead / 1e6, (double)down / 1e6,
+                 g_lead_floor != INT64_MIN && down == g_lead_floor ? " (to its least: the lead last missed at, and a little)" : "");
+        g_lead = down;
         g_quiet = 0;
     }
 }
@@ -582,8 +732,13 @@ void dxgi_feedback() {
         for (size_t i = 0; i < n; i++) {
             const auto e = std::find_if(g_sent.begin(), g_sent.end(), [&](const Sent &p) { return !p.id && p.ticket == w[i].ticket; });
             if (e == g_sent.end()) continue;
-            if (w[i].id) e->id = w[i].id;
-            else g_sent.erase(e);   // left out
+            if (w[i].id) {
+                e->id = w[i].id;
+                if (e->k >= 0)   // (the log's: a frame's own picture, presented so long after its time)
+                    if (Commit *c = commit_of(e->target)) c->present_late = w[i].late_ns;
+            } else {
+                g_sent.erase(e);   // left out
+            }
         }
     dxgi::Shown s[32];
     for (size_t n; (n = dxgi::seen(s, 32)) > 0;)   // what the queue's thread read, then now
@@ -625,6 +780,13 @@ void init(SDL_Window *win, bool enabled) {
     g_enabled = enabled;
     g_samples.assign(512, 0);
     if (const char *s = getenv("HK_DISPLAY_SYNC_SKEW")) g_max_skew = atof(s);
+    if (const char *s = getenv("HK_PACING_LEAD_FLOOR"); s && *s == '0') g_lead_floor_on = false;
+    if (const char *s = getenv("HK_PACING_ROOM_MS"); s && atof(s) > 0) {
+        g_room_floor = (int64_t)(atof(s) * 1e6);
+        g_budget = std::max(g_budget, g_room_floor);
+        fprintf(stderr, "display sync: HK_PACING_ROOM_MS=%s (a test switch): the burst budget at least %.2f ms\n", s, (double)g_room_floor / 1e6);
+    }
+    g_log_t0 = now_ns();
     if (const char *s = getenv("HK_PACING_STALL")) {
         g_stall_every = atoi(s);
         if (const char *c = strchr(s, ',')) g_stall_ms = atof(c + 1);
@@ -658,7 +820,10 @@ void display_changed() {
     g_T_exact = false;
     refresh_from_mode();
     g_fresh = true;
+    g_fresh_why = "the display changed: its deadline looked for again";
+    if (say(SAID_LEAD)) line("lead %.2f ms let go: the display changed (found again from half a refresh)", (double)g_lead / 1e6);
     g_lead_set = false;   // find this display's deadline again
+    g_lead_floor = INT64_MIN, g_lead_floor_quiet = 0;
     g_settled = false;
     g_skip = 5, g_prev_t = 0, g_best = 0, g_overrun_seen = false;
     g_window.clear();
@@ -685,10 +850,13 @@ void pump() {
 // song gave its refreshes to the past, none shown)
 void set_smooth_motion(bool on) {
     // (from exact speed with its pictures to exact speed without, or back: the frames' moments go on)
-    if (on != g_smooth_motion && !(g_smooth_asked && g_far && g_exact)) g_fresh = true;
+    // (... and with no in-between pictures where the rate fits: locked either way, the grid goes on)
+    if (on != g_smooth_motion && !(g_smooth_asked && g_far && g_exact) && !(g_no_between && !g_far && !g_exact))
+        g_fresh = true, g_fresh_why = on ? "smooth motion on" : "smooth motion off";
     g_smooth_motion = on;
 }
 void set_smooth_asked(bool on) { g_smooth_asked = on; }
+void set_no_in_between(bool on) { g_no_between = on; }
 void outside_songs(uint64_t &exact, uint64_t &locked, double &change) {
     exact = n_outside_exact, locked = n_outside_locked, change = g_lock_change;
 }
@@ -717,10 +885,21 @@ static bool frame_exact(double period, double hz) {
     int64_t first = now + MS + g_lead;
     if (g_fresh || g_target + (int64_t)g_k * g_T - g_lead < now - g_T / 2) {   // a start, or far behind: rejoin
         if (!g_fresh) n_resync++;
+        const int64_t behind = now - (g_target + (int64_t)g_k * g_T - g_lead);
+        const double was = g_target > 0 ? (double)(g_target + (int64_t)g_k * g_T) - (g_frame_at + g_period_ns) : -1;
         int64_t t = g_target > 0 ? g_target : now;
         if (t < first) t += ((first - t + g_T - 1) / g_T) * g_T;
         g_target = t;
         g_frame_at = (double)t;   // this frame's moment: its first refresh
+        if (say(SAID_RESYNC)) {
+            if (g_fresh) line("frame %llu: started afresh (%s); the frames' moments on their first refresh", (unsigned long long)n_frames, g_fresh_why);
+            else
+                line("frame %llu: re-synced, %llu frames after the last: the frame came %.2f ms after its commit time (more than half a refresh); "
+                     "its first refresh was %.2f ms after its moment, now 0 (the moments put on the refreshes); budget %.2f, lead %.2f ms",
+                     (unsigned long long)n_frames, (unsigned long long)(n_frames - g_resync_frame), (double)behind / 1e6, was / 1e6,
+                     (double)g_budget / 1e6, (double)g_lead / 1e6);
+        }
+        g_resync_frame = n_frames, g_resync_at = now;
         if (g_fresh) g_align = 64;   // (and on the real vblanks once the grid is: HK_PACING_EXACT_CATCHUP)
         g_fresh = false;
     } else {
@@ -741,6 +920,20 @@ static bool frame_exact(double period, double hz) {
     const double end = g_frame_at + g_period_ns;   // the next frame's moment
     const double over = exact_catch() ? 1e-3 : 1e-9;   // (as above: a thousandth of a refresh over is none)
     g_k = (double)g_target >= end ? 0 : (int)std::ceil((end - (double)g_target) / (double)g_T - over);
+    {   // (the exit report's) a frame off its usual refreshes: none, or more than the rate's whole number
+        const double r = g_period_ns / (double)g_T;
+        const long n = std::lround(r);
+        n_exact_frames++;
+        if (n >= 1 && std::fabs(r / (double)n - 1.0) <= g_max_skew) {
+            const bool none = g_k == 0, more = g_k > std::max((int)n, (int)std::ceil(r - 1e-9));
+            if (none || more) {
+                n_off_none += none, n_off_more += more;
+                if (g_off_last < 0 || g_frame_at - g_off_last >= 1e9) n_off_stretches++, g_off_start = g_frame_at;
+                g_off_last = g_frame_at;
+                g_off_longest = std::max(g_off_longest, (g_frame_at - g_off_start) / 1e9);
+            }
+        }
+    }
     if (g_debug) {
         std::string s;
         for (int i = 0; i < g_k; i++) s += " " + std::to_string(phase(i)).substr(0, 5);
@@ -754,6 +947,7 @@ bool frame(double period) {
     if (!g_enabled) return false;
     pump();
     if (period <= 0.001 || period > 0.2) {   // the first frame, or a pause: keep the decision
+        if (!g_fresh) g_fresh_why = "a pause of the game's";
         g_fresh = true;
         return g_active;
     }
@@ -785,13 +979,27 @@ bool frame(double period) {
 #endif
 #ifdef _WIN32
     // DWM's vblank: the refresh period, and the grid's phase (the commits' targets on it)
-    if (int64_t v, p; g_dwm && dwm::vblank(v, p)) {
-        g_T = p = dwm_period(p);
-        if (g_target > 0) g_target -= (g_target - v) - std::llround((double)(g_target - v) / (double)p) * p;
-        else g_target = v;
-    }
+    if (int64_t v, p; g_dwm && dwm::vblank(v, p)) vblank_seen(v, dwm_period(p));
     g_exact = exact_pacing && g_dwm;
+#else
+    if (g_test_vblank) {   // (testing: DWM's way, its vblank made up)
+        if (int64_t v, p; g_dwm && g_test_vblank(v, p)) vblank_seen(v, p);
+        g_exact = exact_pacing && g_dwm;
+    }
 #endif
+    // smooth motion asked for, but the core makes no in-between pictures for this game (g_no_between):
+    // where locking fits (its rate changed 0.5 % or less, within the skew) each frame is held for its
+    // whole refreshes, as without smooth motion; the far case keeps the game's exact rate
+    if (g_exact && g_no_between && !g_far && std::fabs(f - 1.0) <= g_max_skew) {
+        g_exact = false;
+        if (!g_no_between_said) {
+            g_no_between_said = true;
+            line("smooth motion asked for, its pacing not used: this game makes no in-between pictures, so each frame is held for "
+                 "its %d refresh%s, the game at the display's rate (%+.3f %% speed), as without smooth motion (at its own rate it "
+                 "would drift across the refreshes, frames dropped and shown twice for seconds at a time)",
+                 k, k == 1 ? "" : "es", (f - 1.0) * 100.0);
+        }
+    }
     // the CRT beam: the same refreshes every frame where display sync would (within its skew: 59.94 Hz
     // games 0.1 % faster at 120 or 240 Hz, pop'n music's 58.49 Hz 2.6 %); at exact speed the light's
     // split over the refreshes drifts, and the display's own response (its curve, its slow dark
@@ -803,7 +1011,7 @@ bool frame(double period) {
     }
     if (std::fabs(f - 1.0) > g_max_skew) {
         if (g_active) g_active = false;
-        g_fresh = true;
+        g_fresh = true, g_fresh_why = "display sync back on: the game's rate fits the display again";
         g_speed = 1.0;
         snprintf(b, sizeof b,
                  "off: the %.2f Hz display doesn't fit the game's %.2f Hz, so frames are shown as they come and "
@@ -839,9 +1047,16 @@ bool frame(double period) {
         if (t < first) t += ((first - t + g_T - 1) / g_T) * g_T;
         g_target = t;
         g_fresh = false;
+        if (say(SAID_RESYNC)) line("frame %llu: started afresh (%s)", (unsigned long long)n_frames, g_fresh_why);
+        g_resync_frame = n_frames, g_resync_at = now;
     } else {
         g_target += (int64_t)k * g_T;
         if (g_target - g_lead < now - (int64_t)k * g_T / 2) {   // far behind (a stall): rejoin the grid
+            if (say(SAID_RESYNC))
+                line("frame %llu: re-synced, %llu frames after the last: the frame came %.2f ms after its commit time (more than half "
+                     "its refreshes); budget %.2f, lead %.2f ms", (unsigned long long)n_frames, (unsigned long long)(n_frames - g_resync_frame),
+                     (double)(now - (g_target - g_lead)) / 1e6, (double)g_budget / 1e6, (double)g_lead / 1e6);
+            g_resync_frame = n_frames, g_resync_at = now;
             int64_t first = now + MS + g_lead;
             g_target += ((first - g_target + g_T - 1) / g_T) * g_T;
             n_resync++;
@@ -864,8 +1079,24 @@ static void burst_done(int64_t now) {
     if (g_sample_at % 64 == 0) {   // the burst's budget: the 99th percentile of recent ones, plus 1 ms
         std::vector<int64_t> s(g_samples.begin(), g_samples.begin() + (long)std::min(g_sample_at, g_samples.size()));
         std::nth_element(s.begin(), s.begin() + (long)(s.size() * 99 / 100), s.end());
-        g_budget = std::clamp(s[s.size() * 99 / 100] + MS, MS, (int64_t)std::max(g_k, 1) * g_T);
+        const int64_t was = g_budget, p99 = s[s.size() * 99 / 100];
+        g_budget = std::clamp(std::max(p99 + MS, g_room_floor), MS, (int64_t)std::max(g_k, 1) * g_T);
+        if (std::llabs(g_budget - was) >= MS / 2 && say(SAID_BUDGET))
+            line("burst budget %.2f -> %.2f ms (the 99th percentile of the last %zu bursts %.2f ms, the longest %.2f; %s%s)", (double)was / 1e6,
+                 (double)g_budget / 1e6, s.size(), (double)p99 / 1e6, (double)*std::max_element(s.begin(), s.end()) / 1e6,
+                 g_budget == (int64_t)std::max(g_k, 1) * g_T ? "held to the frame's refreshes" : "plus 1 ms",
+                 g_room_floor > 0 ? ", HK_PACING_ROOM_MS's least" : "");
     }
+}
+
+// (the log's) the frame's own picture committed at `at`, handed over `handed_late` after that time
+static void note_commit(int64_t at, int64_t handed_late) {
+    Commit &c = g_commits[g_commit_n++ % 64];
+    c = Commit{};
+    c.target = g_target, c.burst = g_burst_began ? g_burst_began : at, c.at = at, c.handed_late = handed_late;
+    c.since_ns = g_resync_at ? now_ns() - g_resync_at : -1;
+    c.delta = g_active && g_exact ? (double)g_target - g_frame_at : -1;
+    c.frame = n_frames, c.budget = g_budget, c.lead = g_lead;
 }
 
 void wait_commit() {
@@ -877,6 +1108,7 @@ void wait_commit() {
     if (g_overrun) n_overrun++;
     sleep_until(at, Wait::commit);
     handed(std::max(now, at), now - at);   // (out of the sleep about its time: no clock read for it)
+    note_commit(at, now - at);
 }
 
 // The frame's own picture to the swap chain's own thread (Windows, the DXGI queue), which presents
@@ -901,6 +1133,7 @@ bool commit_queued(int64_t *at_ns) {
     g_overrun = now > at + MS / 5;
     if (g_overrun) n_overrun++;
     handed(now, now - at);
+    note_commit(at, now - at);
     g_sent.push_back({0, g_ticket, g_target, std::max(at, now), g_overrun, g_k});
     if (g_sent.size() > 64) g_sent.erase(g_sent.begin());
     dxgi_feedback();
@@ -1039,6 +1272,7 @@ void wait_next() {
     const int64_t entry = sleep_until(start, Wait::next);
     const int64_t now = now_ns();
     g_burst_start = std::max(start, now);
+    g_burst_began = g_burst_start;
     // the log's (Burst): how late this burst is, and the picture path before it. The waits since
     // the picture was handed over are those up to here, but for this one's own
     Burst &b = g_burst;
@@ -1149,6 +1383,30 @@ std::string describe() {
                  (unsigned long long)f[4], (unsigned long long)x[0], (unsigned long long)x[1], (unsigned long long)x[2],
                  (unsigned long long)x[3], (unsigned long long)x[4]);
         out += b;
+    }
+    if (n_exact_frames) {   // at the game's own speed: frames off their usual refreshes, and in how many stretches
+        snprintf(b, sizeof b, "\nvideo: at the game's own speed, frames off their usual refreshes: %llu given none, %llu given more, of %llu; "
+                 "in %llu stretch%s (the longest %.1f s)",
+                 (unsigned long long)n_off_none, (unsigned long long)n_off_more, (unsigned long long)n_exact_frames,
+                 (unsigned long long)n_off_stretches, n_off_stretches == 1 ? "" : "es", g_off_longest);
+        out += b;
+    }
+    {   // the log's (see Said): frames shown late by their room and by the time since the last re-sync
+        uint64_t n = 0;
+        for (const uint64_t c : n_room) n += c;
+        if (n) {
+            static const char *rooms[ROOM_BINS] = {"under 1", "1-2", "2-3", "3-4", "4-5", "5-6", "6-8", "8+"};
+            static const char *sinces[SINCE_BINS] = {"under 5", "5-15", "15-30", "30-60", "60-120", "120+"};
+            out += "\nvideo: frames shown a refresh or more late, by the room from their burst's start to their commit time (ms):";
+            for (int i = 0; i < ROOM_BINS; i++)
+                if (n_room[i]) snprintf(b, sizeof b, " %s %llu of %llu,", rooms[i], (unsigned long long)n_room_late[i], (unsigned long long)n_room[i]), out += b;
+            out.back() = ';';
+            out += " by the time since the last re-sync (s):";
+            for (int i = 0; i < SINCE_BINS; i++)
+                if (n_since[i]) snprintf(b, sizeof b, " %s %llu of %llu,", sinces[i], (unsigned long long)n_since_late[i], (unsigned long long)n_since[i]), out += b;
+            if (out.back() == ',') out.pop_back();
+            if (g_room_floor > 0) snprintf(b, sizeof b, " (HK_PACING_ROOM_MS: the budget at least %.2f ms)", (double)g_room_floor / 1e6), out += b;
+        }
     }
 #ifdef _WIN32
     if (g_dwm && g_dwm_lo > 0) {   // DWM's own estimates (dwm_period), against the mode's

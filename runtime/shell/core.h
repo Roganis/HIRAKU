@@ -216,6 +216,12 @@ public:
     // whose answers depend on the game (the PC games' 64-bit loader has no hooks yet)
     virtual void mod_for(const std::string &root, const std::string &game) { (void)root, (void)game; }
 
+    // --smooth-motion: whether render_between can give in-between pictures for this game at all. false
+    // where it never will (a PC game whose drawing the core doesn't replay): display pacing then holds
+    // each frame for its whole refreshes where the game's rate fits the display, rather than run the
+    // game at its exact rate with nothing to show between its frames (host/pacing.h set_no_in_between)
+    virtual bool makes_in_between() const { return true; }
+
     // New virtual functions go here, after the others: cores are also built in separate trees (the
     // Python core's), and one built against an older copy of this class keeps the ones it knows in
     // their places rather than a shifted table.

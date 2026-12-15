@@ -86,6 +86,11 @@ void set_smooth_motion(bool on);
 // carried on; else it's locked as without smooth motion. outside_songs() says which the frames
 // outside songs had (exact, locked) and the change locking would make (+0.026: 2.6 % faster)
 void set_smooth_asked(bool on);
+// Smooth motion asked for, but the core makes no in-between pictures for this game (shell/core.h
+// makes_in_between): where locking fits (the game's speed changed 0.5 % or less) each frame is held
+// for its whole refreshes, as without smooth motion, not run at the game's exact rate (which drifts
+// across the refreshes: frames dropped and shown twice); the far case as before. Said once in the log
+void set_no_in_between(bool on);
 void outside_songs(uint64_t &exact, uint64_t &locked, double &change);
 // The CRT beam (window.h): with smooth motion's pacing, a whole number of refreshes a frame instead
 // of the game's exact speed where display sync would (within its skew: the game that much faster)

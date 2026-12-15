@@ -63,6 +63,7 @@ void settle();   // wait until every queued picture has been presented (or left 
 // present number (0: left out, or given up at a resize)
 struct Went {
     uint32_t ticket, id;
+    int64_t late_ns = 0;   // presented so long after its time (display pacing's log)
 };
 size_t went(Went *out, size_t max);
 

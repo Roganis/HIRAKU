@@ -412,6 +412,7 @@ void presenter() {
         q.jobs.pop_front();
         Slot &s = g_slot[j.slot];
         uint32_t id = 0;
+        int64_t present_late = 0;
         Shown st;
         const bool have = shown_locked(st);
         if (have && (q.seen.empty() || q.seen.back().id != st.id)) {
@@ -432,6 +433,7 @@ void presenter() {
             } else {
                 g_still_presents += g_still_since != 0;
                 id = last_present_locked();
+                present_late = late;
                 n_presents++, n_queued++;
                 g_queue_late_sum += late, g_queue_late_worst = std::max(g_queue_late_worst, late);
                 if (late > 1'000'000) n_queue_late++;
@@ -439,7 +441,7 @@ void presenter() {
         }
         s.waiting = false;
         if (q.went.size() >= 256) q.went.erase(q.went.begin());
-        q.went.push_back({j.ticket, id});
+        q.went.push_back({j.ticket, id, present_late});
         if (q.jobs.empty()) SetEvent(q.idle);
     }
     q.gone = true;

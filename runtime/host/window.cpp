@@ -1796,6 +1796,9 @@ static void present_now(const uint32_t *rgb, int w, int h, double vsec, bool bef
             core().render_between(0.0, bw, bh);
         }
     }
+    // ... and a core that makes no in-between pictures for this game: each frame held for its whole
+    // refreshes where the rate fits, not run at the game's exact rate (pacing.h set_no_in_between)
+    pacing::set_no_in_between(g_smooth_motion && !g_beam && !core().makes_in_between());
     g_sf.period = period;
     const bool sync = pacing::frame(period) && !g_fast;
     g_sync = sync;

@@ -994,6 +994,9 @@ public:
         return v[107];
     }
     uint64_t frame_count() const override { return frame_; }
+    // No in-between pictures at all (render_between below): the loaders' games, whose Direct3D the DLL
+    // doesn't replay, and --game-ahead
+    bool makes_in_between() const override { return !(ahead_ || pc64_ || pc32_); }
 
     // In-between pictures for a display faster than the game (--smooth-motion, docs/SMOOTH.md). The
     // PC IIDX games count everything in frames, so their notes can't be drawn more often by the game
@@ -1003,7 +1006,7 @@ public:
     // with the frame before's (the same texture and size, hiraku/scroll_guess.h votes the scroll).
     // Only while the game waits for its next frame (not with --game-ahead).
     const uint32_t *render_between(double t, int &w, int &h) override {
-        if (!link_ || ahead_ || pc64_ || pc32_) return nullptr;
+        if (!link_ || !makes_in_between()) return nullptr;
         if (!link_->smooth) {   // the DLL records from the next frame on
             link_->smooth = 1;
             return nullptr;

@@ -255,7 +255,7 @@ static void ICCA_GetDeviceStatus_(void *self, void *st) {
         g_card_active = 1;
         uint64_t id = 0;
         for (int i = 0; i < 8; i++) id = id << 8 | uid[i];
-        pc64_log("board: ICCA: card %016llx held to the reader (seq %u)", (unsigned long long)id, seq);
+        pc64_log("board: ICCA: card ...%04llx held to the reader (seq %u)", (unsigned long long)(id & 0xffff), seq);   // (its last four digits only)
     }
     if (g_card_active) {
         uint8_t *s = (uint8_t *)st;

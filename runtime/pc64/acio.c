@@ -80,8 +80,8 @@ static void update(int unit) {
             if (!(r->keys_last & bit)) {
                 r->st.key_edge = code[i] << 16 | 0x80 | (uint32_t)r->key_serial << 4 | num[i];
                 r->key_serial = (r->key_serial + 1) & 7;
-                const char digit[2] = {(char)('0' + i), 0};
-                pc64_log("acio: player %d's 10-key: key %s", two ? 2 : 1, i < 10 ? digit : i == 10 ? "correction" : "00");
+                // (never which digit: these keys type a player's PIN, and the log is sent with reports)
+                pc64_log("acio: player %d's 10-key: %s", two ? 2 : 1, i < 10 ? "a digit" : i == 10 ? "correction" : "00");
             }
         } else if (r->st.key_edge >> 16 == code[i]) {
             r->st.key_edge = 0;   // an event left after its key comes up keeps the next page from reading keys
@@ -106,7 +106,8 @@ static void update(int unit) {
         r->taken_at = 0;
         uint64_t id = 0;
         for (int i = 0; i < 8; i++) id = id << 8 | uid[i];
-        pc64_log("acio: a card at player %d's reader (%016llx)", two ? 2 : 1, (unsigned long long)id);
+        // (the number's last four digits only, as the run's log gives it)
+        pc64_log("acio: a card at player %d's reader (...%04llx)", two ? 2 : 1, (unsigned long long)(id & 0xffff));
     }
     if (r->card_at && r->taken_at && !r->ejected_at && GetTickCount() - r->taken_at > TOUCH_MS) {
         // the touch is over: the reader empty, waiting for the next one

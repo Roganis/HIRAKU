@@ -160,7 +160,7 @@ static uint64_t Ami_card(void) {
     g_card_type = uid[0] == 0xe0 && uid[1] == 0x04 ? 1 : 2;
     uint64_t id = 0;
     for (int i = 0; i < 8; i++) id = id << 8 | uid[i];
-    pc64_log("card: %016llx (%s)", (unsigned long long)id, g_card_type == 1 ? "e-AMUSEMENT pass" : "FeliCa");
+    pc64_log("card: ...%04llx (%s)", (unsigned long long)(id & 0xffff), g_card_type == 1 ? "e-AMUSEMENT pass" : "FeliCa");   // (its last four digits only)
     return id;
 }
 

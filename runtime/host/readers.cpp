@@ -61,6 +61,7 @@ std::vector<std::string> g_serial;   // --reader paths, player 1's then 2's
 bool g_scard = false, g_cardio = false;
 
 std::atomic<bool> g_running{false};
+std::atomic<bool> g_felica_as_read{false};   // readers_felica_as_read
 std::vector<std::thread> g_threads;
 
 // What the threads read, for readers_frame
@@ -156,7 +157,7 @@ void card_read(int player, const uint8_t uid[8]) {
     for (int i = 0; i < 8; i++) snprintf(hex + 2 * i, 3, "%02X", uid[i]);
     std::string number = hex;
     if (number == "0000000000000000") return;
-    if (number.compare(0, 4, "E004") != 0) number = "E00401" + number.substr(0, 10);   // spice2x's -scardfix
+    if (number.compare(0, 4, "E004") != 0 && !g_felica_as_read) number = "E00401" + number.substr(0, 10);   // spice2x's -scardfix
     std::lock_guard<std::mutex> l(g_mutex);
     const auto now = Clock::now();
     if (number == g_last[player] && now - g_last_seen[player] < std::chrono::seconds(3)) {
@@ -681,6 +682,8 @@ bool readers_option(const std::string &name0, const std::function<std::string()>
     if (name == "-cardio") return g_cardio = true;
     return false;
 }
+
+void readers_felica_as_read(bool on) { g_felica_as_read = on; }
 
 std::string readers_help() {
     return "  --reader PATH        a Konami e-AMUSEMENT card reader on a serial port (/dev/ttyUSB0); twice: player 2's\n"

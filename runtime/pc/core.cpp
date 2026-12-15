@@ -89,6 +89,7 @@ extern char **environ;
 #include "host/window.h"
 #include "host/gpupicture.h"
 #include "host/popnio.h"
+#include "host/readers.h"
 #include "host/script.h"
 #include "pc/link.h"
 #include "pc/hooklist.h"
@@ -715,6 +716,9 @@ public:
     // folder's run/; the same link. machine.txt: core=pc, loader=pc64, contents=PATH, family=pcpopnhc
     bool init_pc64(const Options &o, std::map<std::string, std::string> &m, const std::string &contents) {
         pc64_ = true;
+        // their readers take FeliCa cards: a card reader's FeliCa number goes to the game as read, so a
+        // server outside HIRAKU finds the card's player (HK_READER_FELICA=fix: made E00401... as before)
+        if (const char *e = getenv("HK_READER_FELICA"); !(e && !strcmp(e, "fix"))) hk::host::readers_felica_as_read(true);
         hk::host::window_set_audio_own_clock(true);   // (its sound: the loader's device, by the PC's clock)
         // their cabinet's rate is their own 120 a second (not a 60 Hz cabinet's at a mod's rate: none
         // of the [[rate]] conditions, ghz() > cab_hz(), apply to them)

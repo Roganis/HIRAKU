@@ -39,6 +39,11 @@ void readers_start();   // the readers asked for, each on a thread
 void readers_frame(const std::function<bool(int, const std::string &)> &card,
                    const std::function<bool(const std::string &, int)> &input);
 void readers_stop();
+// A FeliCa card's number (any that isn't an e-AMUSEMENT pass's E004...): as the reader read it, for a
+// game that takes FeliCa cards itself (the 64-bit PC games: a server outside HIRAKU knows the card by
+// that number), or else made into an E00401... one from its first ten digits (spice2x's -scardfix:
+// the older games take nothing else). HIRAKU's own server knows a card by the made one either way
+void readers_felica_as_read(bool on);
 // The exit report's lines for the serial readers' 10-keys (each ends in a newline; empty with none):
 // how often each was read, the longest gap, the answers that failed; then how long the reader took
 // to answer, answers taken late, key events and presses read, how long a press took from its

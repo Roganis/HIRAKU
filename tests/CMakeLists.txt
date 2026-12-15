@@ -387,6 +387,7 @@ if(Python3_Interpreter_FOUND AND NOT WIN32)
   add_test(NAME eamuse_net_room COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_net_room.py $<TARGET_FILE:hiraku-eamuse>)
   # ... several servers on one data folder, and the bounds on what a server keeps
   add_test(NAME eamuse_shared_folder COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_shared_folder.py $<TARGET_FILE:hiraku-eamuse>)
+  add_test(NAME eamuse_felica COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_felica.py $<TARGET_FILE:hiraku-eamuse>)
   add_test(NAME eamuse_iidx_records COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_iidxrecords.py $<TARGET_FILE:hiraku-eamuse>)
   # ... the ee'MALL station's shop: tools/eemall_catalogue.py on a made-up table, the folder served, a purchase
   add_test(NAME eamuse_eemall_shop COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/eamuse/test_eemall_shop.py $<TARGET_FILE:hiraku-eamuse>)

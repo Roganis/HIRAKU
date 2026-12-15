@@ -130,6 +130,19 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
     }
     if (m == "cardmng") {   // pop'n 13: a card has an id (written on it) and its player a ref id, in "cards"
         const std::string cardtype = attr(r.attrs, "cardtype");
+        // A FeliCa card is kept by the E00401... number made from its first ten digits (spice2x's
+        // -scardfix), the number HIRAKU's readers give the older games: one player whichever game the
+        // card is held to, and for the players kept before the 64-bit games were given it as read.
+        // Only a call that says the card is a FeliCa one (cardtype 2): the older cabinets' cards, the
+        // ee'MALL stations' among them, have numbers of their own that don't start E004 either
+        auto card_key = [&cardtype](const std::string &id) {
+            if (cardtype != "2" || id.size() != 16 || id.compare(0, 4, "E004") == 0) return id;
+            for (char c : id)
+                if (!isxdigit((unsigned char)c)) return id;
+            std::string key = "E00401" + id.substr(0, 10);
+            for (char &c : key) c = (char)toupper((unsigned char)c);
+            return key;
+        };
         std::vector<Record> cards = from_lines(store_->get(tables::cards, {}));
         auto add = [&](const std::string &id) {   // a new card and its player ("": the server keeps no more cards)
             if ((long)cards.size() >= store_->limit("cards", std::strtol(find_setting(nullptr, "limit-cards")->by_default, nullptr, 10))) {
@@ -160,7 +173,7 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
         }
         if (f == "inquire") {   // cardtype cardid update: the card's ref id; newflag 1 when the server didn't
             // know it. pop'n 14 also wants binded (the card has its player, 0x17d51b0) and expired.
-            const std::string id = attr(r.attrs, "cardid");
+            const std::string id = card_key(attr(r.attrs, "cardid"));
             if (!safe_name(id)) return "<cardmng status=\"1\"/>";
             std::string ref = refid_of(id);
             const bool fresh = ref.empty();
@@ -222,7 +235,7 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
             return nullptr;
         };
         if (f == "getrefid") {   // cardtype cardid newflag passwd: a card made a player, with its PIN
-            const std::string id = attr(r.attrs, "cardid");
+            const std::string id = card_key(attr(r.attrs, "cardid"));
             if (!safe_name(id)) return "<cardmng status=\"1\"/>";
             std::string ref = refid_of(id);
             if (ref.empty()) ref = add(id);

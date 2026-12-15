@@ -7,6 +7,7 @@
     tools/ingest.py --exe FIREBEAT.EXE           (a loose program, Firebeat)
     tools/ingest.py SET.py1 [--bios DIR] [--keys DIR]   (Konami Python: Reliquary's descriptor)
     tools/ingest.py SET.py2 [--bios DIR] [--keys DIR]   (Konami Python 2: the same, its retail BIOS)
+    tools/ingest.py --write-py2 FOLDER           (Konami Python 2: its .py2 written from the files there)
 
 Files can be MAME ROM sets (.zip, .7z), MAME CHDs, and disc or disk images
 (.cue/.bin, .iso, .img); a folder stands for the files in it. CHDs are
@@ -31,6 +32,7 @@ import argparse
 import copy
 import glob
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -229,7 +231,18 @@ def disk_names(game: dict) -> list[str]:
         names += [n for n in [game.get("python", {}).get("hdd")] if n]
         if game.get("mame") in mameset.load():
             names += [d[0] for d in mameset.needed_disks(game["mame"])]
+            # (Python 2: the game is told by its disk's partition, so MAME's other revisions of it,
+            # its clones drmnv2ja, drmnv2jb..., are its disks too)
+            names += [d[0] for s in python2_clones(game["mame"]) for d in mameset.needed_disks(s)]
     return names
+
+
+def python2_clones(mame: str) -> list[str]:
+    """MAME's clones of a Konami Python 2 set (its other revisions: each a disk of the same game)"""
+    sets = mameset.load()
+    if sets.get(mame, {}).get("board") != "python2":
+        return []
+    return [s for s, m in sets.items() if s != mame and m.get("board") == "python2" and mame in mameset.chain(s)]
 
 
 def has_set(out: str, gid: str) -> bool:
@@ -739,6 +752,200 @@ PY2_FILES = (   # .py2 key -> machine.txt key; the disk is linked, the rest copi
     ("HddImagePath", "hdd"), ("HddIdPath", "hdd_id"), ("IlinkIdPath", "ilink_id"), ("NvRamPath", "nvram"),
     ("DongleBlackPath", "dongle_black"), ("DongleWhitePath", "dongle_white"))
 
+# A Konami Python 2 game's files by the .py2's key, told by their names and sizes only (never by
+# their contents): MAME's names (ps2_hdd_id, ps2_nvram, ds2430_black_<code>.bin...) and other
+# dumps' (HDD_ID_<x>.bin, ILINK_ID_<x>.bin, dongle_black_<code>.bin, <x>.nvm). PCSX2 Reliquary
+# reads MAME's as they are: the NVRAM whole (the iLink ID is in it, at 0x1e0: no IlinkIdPath
+# needed), the dongles in either order of their two parts (MAME's: the 32-byte payload, then the
+# 8-byte serial; its read_dongle_data tells them by their CRC). (key, size, words in the name,
+# what the file is, its usual name)
+PY2_ROLES = (
+    ("HddIdPath", 128, ("hdd_id", "hddid"), "the disk's ID", "ps2_hdd_id"),
+    ("NvRamPath", 1024, ("nvram", ".nvm"), "the console's NVRAM", "ps2_nvram"),
+    ("DongleBlackPath", 40, ("black",), "the black dongle", "ds2430_black_<game code>.bin"),
+    ("DongleWhitePath", 40, ("white",), "the white dongle", "ds2430_white_<game code>.bin"),
+    ("IlinkIdPath", 8, ("ilink",), "the iLink ID", "ILINK_ID_<x>.bin"),
+)
+PY2_NEEDED = ("HddImagePath", "HddIdPath", "NvRamPath", "DongleBlackPath", "DongleWhitePath")
+PY2_MAME_REGIONS = {"ps2_hdd_id": "HddIdPath", "ps2_nvram": "NvRamPath", "ds2430_black": "DongleBlackPath",
+                    "ds2430_white": "DongleWhitePath"}
+
+
+def python2_mame_names(sets) -> dict[str, str]:
+    """MAME's names for a .py2's files in these sets (key -> file name, the first set's first),
+    the disk's (HddImagePath) as its CHD"""
+    db, names = mameset.load(), {}
+    for s in sets:
+        for f, region in db.get(s, {}).get("regions", {}).items():
+            if region in PY2_MAME_REGIONS:
+                names.setdefault(PY2_MAME_REGIONS[region], f)
+        for d in mameset.needed_disks(s) if s in db else []:
+            names.setdefault("HddImagePath", d[0] + ".chd")
+    return names
+
+
+def python2_roles(files, disks, prefer: dict[str, str]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """The .py2's keys among these files (each told by its name and size) and disks: (key -> file,
+    key -> the files it could be when there are several and none has the name MAME gives it)"""
+    found, several = {}, {}
+
+    def pick(key, cands):
+        cands = list(dict.fromkeys(os.path.abspath(c) for c in cands))
+        mine = [c for c in cands if os.path.basename(c).lower() == prefer.get(key, "").lower()]
+        if mine or len(cands) == 1:
+            found[key] = (mine or cands)[0]
+        elif cands:
+            several[key] = cands
+    for key, size, words, _, _ in PY2_ROLES:
+        pick(key, [f for f in files if os.path.isfile(f) and os.path.getsize(f) == size
+                   and any(w in os.path.basename(f).lower() for w in words)])
+    pick("HddImagePath", disks)
+    return found, several
+
+
+def python2_disk_game(chd: str) -> dict | None:
+    """The Python 2 game whose disk this CHD is, by its last Konami game partition (as
+    ingest_python2_keys tells it): a disk named otherwise than MAME names it; None for any other disk"""
+    import pythonfs
+    try:
+        parts = apa_partitions(pythonfs.open_image(chd))
+    except Exception:   # (any other CHD: a CD, a disk of another kind)
+        return None
+    codes = [n.rsplit(".", 1)[-1] for n in parts if n.startswith("PC.") and not n.endswith(".DOWNLOAD")]
+    return next((x for x in all_games() if codes and x.get("core") == "python"
+                 and x.get("python", {}).get("partition") == codes[-1]), None)
+
+
+def python2_game_code(dongle: str) -> str:
+    """The game's code from its black dongle's name (ds2430_black_gee02jaa.bin: GEE02JAA), or ''"""
+    m = re.fullmatch(r"(?:ds2430_|dongle_)?black_(\w+)\.bin", os.path.basename(dongle), re.I)
+    return m.group(1).upper() if m else ""
+
+
+def python2_example(prefer: dict[str, str], name: str) -> str:
+    """A .py2 for these names, its lines joined by ' | ' (for a one-line message)"""
+    keys = PY2_NEEDED
+    usual = {k: u for k, _, _, _, u in PY2_ROLES} | {"HddImagePath": "<disk>.chd"}
+    return f"{name}.py2 holding the lines: [Game] | " + " | ".join(f"{k}={prefer.get(k, usual[k])}" for k in keys)
+
+
+def python2_from_files(args, hint: dict, inputs: list[str]) -> int:
+    """A Konami Python 2 game given without its .py2: the .py2's files found among MAME's set (its
+    archive or folder, with its parent's and the BIOS's set beside it or given), the CHD and the
+    folders given, each told by its name and size, and the game added from them as from its .py2.
+    Else one ERROR naming each file missing by what it is and its name in MAME's set."""
+    db = mameset.load()
+    staging = os.path.join(args.out, ".py2-" + hint["id"])
+    shutil.rmtree(staging, ignore_errors=True)
+    archives, folders, disks = [], [], []
+    for f in inputs:
+        if os.path.isdir(f):
+            folders.append(os.path.abspath(f))
+            disks += [os.path.join(b, n) for b, _, ns in walk_links(f) for n in ns if n.lower().endswith(".chd")]
+        elif f.lower().endswith(ARCHIVES) and os.path.isfile(f):
+            archives.append(os.path.abspath(f))
+        elif f.lower().endswith(".chd") and os.path.isfile(f):
+            disks.append(f)
+    for c in disks:   # a MAME rompath: the CHD in its set's folder, the set's archive (and its parent's) beside it
+        here = os.path.dirname(os.path.abspath(c))
+        folders.append(here)
+        name = os.path.basename(here)
+        if db.get(name, {}).get("board") == "python2":
+            archives += [p for e in ARCHIVES if os.path.isfile(p := os.path.join(os.path.dirname(here), name + e))]
+    sets = []
+    try:
+        named = {a: set_name_of(a) for a in archives}
+        for a in sorted(named, key=lambda a: bool(db.get(named[a], {}).get("bios"))):   # (the BIOS's set last)
+            name = named[a]
+            if db.get(name, {}).get("board") != "python2" or name in sets:
+                continue   # (not a Python 2 set, or copied in already: another's parent, its BIOS)
+            copy_set_with_parents(a, staging, name, args.out, getattr(args, "sets_given", ()))
+            sets += [s for s in mameset.chain(name) if s not in sets]
+        files = sorted(glob.glob(os.path.join(glob.escape(staging), "*")))
+        for d in dict.fromkeys(folders):
+            if db.get(os.path.basename(d), {}).get("board") == "python2":
+                sets.append(os.path.basename(d))
+            files += [os.path.join(d, n) for n in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, n))]
+        prefer = python2_mame_names(sets + [hint.get("mame", "")] + python2_clones(hint.get("mame", "")))
+        found, several = python2_roles(files, disks, prefer)
+        # the BIOS, when the set (a non-merged one) or the BIOS's set kpython2 holds it: kept for every game
+        bios = [f for f in files if os.path.basename(f).lower().startswith(PY2_BIOS) and f.lower().endswith(".bin")
+                and os.path.getsize(f) == 4 << 20]
+        if bios and "HddImagePath" in found:
+            to = os.path.join(args.out, PY_STORE, "bios", os.path.basename(bios[0]))
+            if not os.path.exists(to):
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copy2(bios[0], to)
+                print(f"KEPT     the BIOS for the Konami Python games: {os.path.basename(bios[0])}")
+        missing = [k for k in PY2_NEEDED if k not in found and k not in several]
+        if missing or several:
+            what = {k: w for k, _, _, w, _ in PY2_ROLES} | {"HddImagePath": "the hard disk (its CHD)"}
+            size = {k: s for k, s, _, _, _ in PY2_ROLES}
+            usual = {k: u for k, _, _, _, u in PY2_ROLES} | {"HddImagePath": "<disk>.chd"}
+            said = [f"{what[k]} ({prefer.get(k, usual[k])}{f', {size[k]} bytes' if k in size else ''})" for k in missing]
+            said += [f"{what[k]}: one of {', '.join(os.path.basename(f) for f in fs)}, not told apart (give the "
+                     "game's own only)" for k, fs in several.items()]
+            mame = hint.get("mame") or hint["id"]
+            disk = prefer.get("HddImagePath", "its CHD")
+            print(f"ERROR    {hint['title']} ({hint['id']}) is a Konami Python 2 game. HIRAKU adds it from MAME's set and its "
+                  f"hard disk CHD given together, or from its .py2 file. Missing: {'; '.join(said)}. Give the set {mame}.zip "
+                  f"with the CHD {disk} (and kpython2.zip, the BIOS's set) at once; or write the {python2_example(prefer, mame)} "
+                  "(one per line, the files beside it: docs/PYTHON.md, \"Making the .py2 file by hand\")")
+            return 1
+        print(f"found    the files of {hint['title']}'s .py2 among those given: the game is added from them, no .py2 needed")
+        for k in PY2_NEEDED + ("IlinkIdPath",):
+            if k in found:
+                print(f"py2      {k}={os.path.basename(found[k])}")
+        g = dict(found, GameId=python2_game_code(found["DongleBlackPath"]))
+        return ingest_python2_keys(args, g, os.path.dirname(os.path.abspath(found["HddImagePath"])))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def write_py2(folder: str) -> int:
+    """--write-py2 FOLDER: a Konami Python 2 game's .py2 written beside its files (each told by its
+    name and size, PY2_ROLES), and what was found or is missing said; an existing .py2 is kept"""
+    folder = os.path.abspath(folder)
+    if not os.path.isdir(folder):
+        print(f"ERROR    {folder}: not a folder")
+        return 1
+    db = mameset.load()
+    files = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if os.path.isfile(os.path.join(folder, n))]
+    disks = [f for f in files if f.lower().endswith((".chd", ".img", ".raw"))]
+    stems = {os.path.splitext(os.path.basename(f))[0] for f in disks}
+    name = os.path.basename(folder)
+    if db.get(name, {}).get("board") != "python2":
+        name = next((s for s, m in db.items() if m.get("board") == "python2"
+                     and any(d[0] in stems for d in m.get("disks", []))), name)
+    found, several = python2_roles(files, disks, python2_mame_names([name]))
+    what = {k: w for k, _, _, w, _ in PY2_ROLES} | {"HddImagePath": "the hard disk (CHD or image)"}
+    for k in PY2_NEEDED + ("IlinkIdPath",):
+        if k in found:
+            print(f"found    {k}={os.path.basename(found[k])} ({what[k]})")
+        elif k in several:
+            print(f"ERROR    {what[k]}: several files could be it ({', '.join(os.path.basename(f) for f in several[k])}): "
+                  "keep the game's own in the folder only")
+        elif k == "IlinkIdPath" and "NvRamPath" in found:
+            print(f"note     no {what[k]} file: not needed, the NVRAM holds it")
+        else:
+            print(f"missing  {k} ({what[k]})")
+    if several or "HddImagePath" not in found or "HddIdPath" not in found:
+        print("ERROR    no .py2 written: it needs the hard disk and the disk's ID at least")
+        return 1
+    py2 = os.path.join(folder, name + ".py2")
+    if os.path.exists(py2):
+        print(f"ERROR    {py2} is there already: not written over (move it away to have it written again)")
+        return 1
+    lines = ["[Game]"] + ([f"GameId={code}"] if (code := python2_game_code(found.get("DongleBlackPath", ""))) else [])
+    lines += [f"{k}={os.path.basename(found[k])}" for k in PY2_NEEDED + ("IlinkIdPath",) if k in found]
+    with open(py2, "w", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print(f"wrote    {py2}")
+    if "NvRamPath" not in found:
+        print("note     without the NVRAM the BIOS stops at its first-time language setup (docs/PYTHON.md)")
+    print("NEXT     add the game from it: drop the .py2 or this folder on HIRAKU's window, with the BIOS and the keys folder")
+    return 0
+
 
 def apa_partitions(img) -> list[str]:
     """The names in a PS2 hard disk's APA partition chain (each header: 'APA\\0' at 4, next at 8, id at 16)."""
@@ -762,7 +969,8 @@ def read_descriptor(path: str) -> dict | None:
     import locale
     ext = os.path.splitext(path)[1].lower() or ".py2"
     looks = (f'a {ext} is a small text file: a line "[Game]", then lines like "HddImagePath=folder/disk.chd" '
-             f'(docs/PLAY.md, "Konami Python"); the files it names are looked for from its own folder')
+             + ('(docs/PYTHON.md, "Making the .py2 file by hand"); ' if ext == ".py2" else '(docs/PLAY.md, "Konami Python"); ')
+             + 'the files it names are looked for from its own folder')
     try:
         raw = open(path, "rb").read()
     except OSError as e:
@@ -812,12 +1020,17 @@ def ingest_python2(args, py2: str) -> int:
     """A Konami Python 2 game, from its .py2 descriptor (PCSX2 Reliquary's format). The disk is
     an ordinary PS2 hard disk; the game is its last Konami game partition (PC.KNAC_<...>.<code>,
     not DOWNLOAD: an update keeps the older game's), matched to games/*/game.toml's partition."""
-    import pythonfs
     PY_TRIED.add(os.path.abspath(py2))
     g = read_descriptor(py2)
     if g is None:
         return 1
-    base = os.path.dirname(os.path.abspath(py2))
+    return ingest_python2_keys(args, g, os.path.dirname(os.path.abspath(py2)))
+
+
+def ingest_python2_keys(args, g: dict, base: str) -> int:
+    """A Konami Python 2 game from a .py2's keys (paths relative to base): a .py2 read, or the
+    keys found among MAME's set and CHD (python2_from_files)"""
+    import pythonfs
     files = {}
     for key, name in PY2_FILES:
         v = g.get(key, "").strip()
@@ -1416,11 +1629,8 @@ def python_from_set(args, hint: dict, inputs: list[str]) -> int:
         print(f"ERROR    {hint['title']} ({hint['id']}): several {ext} files beside the files given "
               f"({', '.join(os.path.basename(f) for f in found)}): give the game's own {ext} file")
         return 1
-    if two:
-        print(f"ERROR    {hint['title']} ({hint['id']}) is a Konami Python 2 game: it is added from its .py2 file, the "
-              "small text file that names its disk image, the disk's ID, the iLink ID, the NVRAM and the two dongles. "
-              "Give that file, or the folder holding it; a MAME set and CHD alone are not enough "
-              "(docs/PLAY.md, Konami Python 2)")
+    if two:   # no .py2: its files told among MAME's set, the CHD and the folders given
+        return python2_from_files(args, hint, inputs)
     else:
         print(f"ERROR    {hint['title']} ({hint['id']}) is a Konami Python game: it is added from its .py1 file, the "
               "small text file that names its disk image, its interface board's ROMs, its dongles and its memory "
@@ -1514,6 +1724,9 @@ def ingest_auto(args, inputs: list[str]) -> int:
         if name in by_set:
             hint = by_set[name]
             romset_for = r
+        elif (parent := next((m for m in by_set if name in python2_clones(m)), None)) is not None:
+            hint = by_set[parent]   # a Konami Python 2 game's other revision (drmnv2ja: DrumMania V2)
+            romset_for = r
     also = []   # other games with the same disks (a parent's clones): named if the set is missing
     if hint is None:
         sets = mameset.load()
@@ -1523,6 +1736,9 @@ def ingest_auto(args, inputs: list[str]) -> int:
             if have:   # the parent rather than a clone
                 hint = next((g for g in have if not sets.get(g.get("mame"), {}).get("parent")), have[-1])
                 also = [g["mame"] for g in have if g is not hint and g.get("mame")]
+    for c in chds if hint is None else []:   # a Python 2 hard disk under another name: told by its game partition
+        if (hint := python2_disk_game(c)) is not None:
+            break
     if hint:
         print(f"game     {hint['id']}: {hint['title']} (from {'the set' if romsets else 'the CHD name'})")
     # Konami Python: added from its descriptor (or a Python 1 set's folder), not from a set and CHD
@@ -1797,7 +2013,11 @@ def main() -> int:
                     "the ROMs are copied either way. Default: linked or copied in")
     ap.add_argument("--nvram-seed", metavar="DIR", help="System 573: a MAME NVRAM folder (nvram/<set>/) with the game "
                     "installed; kept as the game's starting saves (a folder named nvram/<set> is told by itself)")
+    ap.add_argument("--write-py2", metavar="FOLDER", help="Konami Python 2: write the game's .py2 in this folder, "
+                    "naming the files in it (each told by its name and size), and say which are missing")
     args = ap.parse_intermixed_args()   # (a file after an option too, with any Python: before 3.12 only the first run of them was taken)
+    if args.write_py2:
+        return write_py2(args.write_py2)
     # a MAME nvram/<set>/ folder among the inputs is the starting saves, not a set of loose ROMs
     for f in list(args.inputs):
         if os.path.isdir(f) and os.path.basename(os.path.dirname(os.path.normpath(f))) == "nvram":

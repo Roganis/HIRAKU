@@ -450,6 +450,8 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     m_details->setOpenExternalLinks(false);
     connect(m_details, &QLabel::linkActivated, this, [this](const QString &link) {
         if (const Game *g = selected(); g && link == "hash-big") checkFiles(g->id, true);   // filesHtml's link
+        if (link == "docs-python2")   // a Konami Python 2 game not added yet: how to add it (as Help's docs links)
+            QDesktopServices::openUrl(QUrl::fromLocalFile(cfg::rootDir() + "/docs/PYTHON.md"));
         // the ee'MALL station's (eemall.h): its shop made again, card 0's page, its settings, Settings' card 0
         if (link == "eemall-shop") makeShop(true);
         if (link == "eemall-card") webpages::open(this, "admin/cards?card=" + eemall::cardNumber(EemallWatch::card0()));
@@ -1396,7 +1398,10 @@ void MainWindow::showDetails() {
         QString how = g->howTo().toHtmlEscaped();
         int pre = how.indexOf("\n\n", how.indexOf("\n\n") + 2);   // the commands, after the second paragraph break
         h += "<p>" + how.left(pre).replace("\n\n", "</p><p>") + "</p>";
-        if (pre >= 0) h += "<pre>" + how.mid(pre + 2) + "</pre>";   // (a not-installed text has none)
+        if (pre >= 0) h += "<pre>" + how.mid(pre + 2) + "</pre>";   // (a not-installed text has none, but Python 2's .py2)
+        if (g->python2 && g->status == Game::NotInstalled)   // the whole explanation, in the docs packaged with HIRAKU
+            // TR: keep the link (<a href='docs-python2'>...</a>) as it is, its words translated
+            h += tr("<p><a href='docs-python2'>How to add it, and how to make the .py2 file</a> <small>(docs/PYTHON.md)</small></p>");
     } else {
         bool fresh = !QFileInfo::exists(cfg::nvramDir(g->id));
         // Keyboardmania, ParaParaParadise: not set up until test mode has written the sound flash

@@ -8,6 +8,102 @@ Groundwork for a future HIRAKU core (PLAN.md §23). Written 2026-10-13 from:
 
 Working files live outside the repo, in `Python-work/` beside the HIRAKU checkout (`$HK_PYTHON_WORK`): the sources, the Reliquary build, the survey notes (`notes/`), oracle outputs (`oracle/`) and the decoded boot records (`scratch/`). In the repo: `oracle/pcsx2/` (build and run the oracle), `tools/pythonfs.py` (boot records, from a CHD, raw image or CF card) and `tools/chdread.py` (CHD byte ranges; `tools/build-libchdr.sh` builds its library). How sure each fact is: **[V]** checked against the files or by a run; **[S]** taken from a cited source; **[R]** recalled or inferred.
 
+## Adding a Konami Python 2 game (DrumMania V, V2): players start here
+
+### What you need
+
+1. **The game's files.** Either MAME's set with its hard disk, or the files with a `.py2` (below).
+   A Python 2 game has six:
+
+   | What it is | `.py2` key | Usual name in MAME's set | Size |
+   |---|---|---|---|
+   | the hard disk | `HddImagePath` | `e02_jaa_2005050201.chd` (in a folder named like the set) | gigabytes |
+   | the disk's ID | `HddIdPath` | `ps2_hdd_id` | 128 bytes |
+   | the console's NVRAM | `NvRamPath` | `ps2_nvram` | 1,024 bytes |
+   | the black dongle | `DongleBlackPath` | `ds2430_black_gee02jaa.bin` (the game's code in the name) | 40 bytes |
+   | the white dongle | `DongleWhitePath` | `ds2430_white_gee02jaa.bin` | 40 bytes |
+   | the iLink ID (only without the NVRAM, which holds it) | `IlinkIdPath` | not in MAME's set; elsewhere `ILINK_ID_<x>.bin` | 8 bytes |
+
+   Other copies name them otherwise (`HDD_ID_<x>.bin`, `dongle_black_<code>.bin`, `<x>.nvm`): it
+   doesn't matter, HIRAKU goes by what the `.py2` says.
+2. **The PS2 BIOS** `ps2-0190j-20030822.bin` (4 MiB). MAME keeps it in its BIOS set `kpython2.zip`
+   (a "non-merged" set has it inside the game's zip too).
+3. **The MagicGate key files** `civ.bin`, `cks.bin`, `eks.bin`, `kek.bin`, in a folder named
+   `keys`. **No MAME set has them.** pop'n music 9–14 (Python 1) use the same four (and two
+   more), so if you added one of those, HIRAKU has them already.
+
+The BIOS and the keys are asked for once: HIRAKU keeps them for every Python game. A game added
+without them waits, and is finished as soon as you drop them on the window.
+
+### The easy way: MAME's set and its CHD, no `.py2`
+
+Drop them on HIRAKU's window **all at once** (or File > Add game files): the set
+(`drmnvj.zip`, or its unpacked folder), the CHD (or the folder holding it), `kpython2.zip` (or the
+BIOS file) and the `keys` folder. Dropping the whole folder that holds them works too, and so does
+a folder of the game's files named otherwise (`HDD_ID_<x>.bin`, `dongle_black_<code>.bin`...) with
+its disk. HIRAKU finds each file by its name and size, makes what the `.py2` would say itself, and
+adds the game.
+If something is missing it says which file, what it is and its usual name, for example:
+
+    ERROR    DrumMania V (drmnvj) is a Konami Python 2 game. HIRAKU adds it from MAME's set and its hard
+    disk CHD given together, or from its .py2 file. Missing: the disk's ID (ps2_hdd_id, 128 bytes); ...
+
+MAME's own dumps of these games are marked as bad dumps by MAME. HIRAKU's tests booted the game
+from files in MAME's form, but not from MAME's own copies: if a game added this way doesn't start,
+send the log (Help > Report a problem).
+
+### Making the `.py2` file by hand
+
+You need one only when HIRAKU can't find or tell apart the files by itself (it says so: several
+games' files in one folder, names it doesn't know). It is a small text file, made in Notepad (or
+any text editor):
+
+1. Put the `.py2` **in the folder that holds the game's files** (the disk, the ID, the NVRAM, the
+   dongles). The names in it are looked for from its own folder: write just the file name for a
+   file beside it, `subfolder/name` for one in a folder below, or a full path (`D:\games\x.chd`).
+2. Write a line `[Game]`, then one line per file, `Key=file name`, nothing else on the line. With
+   the usual names above, the whole file is:
+
+       [Game]
+       HddImagePath=e02_jaa_2005050201.chd
+       HddIdPath=ps2_hdd_id
+       NvRamPath=ps2_nvram
+       DongleBlackPath=ds2430_black_gee02jaa.bin
+       DongleWhitePath=ds2430_white_gee02jaa.bin
+
+   Write the names exactly as your files are named (Windows hides some endings: in Explorer, View >
+   Show > File name extensions shows them). Add `IlinkIdPath=...` only if you have no NVRAM file.
+   Optional lines: `GameId=GEE02JAA` (the code in the black dongle's name), `Name=DrumMania V`.
+   A line starting with `;` is a note and is skipped.
+3. Save it as `drmnvj.py2` (DrumMania V2: `drmnv2j.py2`; the name itself doesn't matter, the
+   ending does). In Notepad, set **Save as type** to **All files (\*.\*)**, or it is saved as
+   `drmnvj.py2.txt`, which HIRAKU doesn't see as a `.py2`.
+4. Drop the `.py2` (or the folder holding it) on HIRAKU's window, with the BIOS and the `keys`
+   folder if HIRAKU doesn't have them yet.
+
+From a terminal, `tools/ingest.py --write-py2 FOLDER` writes the `.py2` for the files in that
+folder (each told by its name and size) and says which are missing.
+
+### Mistakes seen, and what HIRAKU says
+
+- **A line that isn't `Key=value`** (a sentence, a file name alone, a key with no `=`): `line 4 is
+  not "Key=value": '...'`. Each such line is named: fix or remove it.
+- **No `[Game]` line, or something above it:** `no "[Game]" line` / `line 1 comes before any
+  "[Game]" line`.
+- **The file saved as `drmnvj.py2.txt`:** HIRAKU doesn't find a `.py2` and asks for one. Show the
+  file name extensions (above) and rename it.
+- **A name in the `.py2` that doesn't match a file:** `HddImagePath = x.chd: no such file (looked
+  for ...)`, with the place it looked. A renamed CHD must be renamed in the `.py2` too (its name
+  itself doesn't matter: HIRAKU tells the game from what is on the disk).
+- **No disk or no disk ID named:** `the .py2 names no disk or no HDD ID`.
+- **No NVRAM:** the game is added, but the PS2 BIOS stops at its first-time language setup.
+- **A file that isn't the game's disk:** `no Konami game partition`; another Python 2 game than
+  HIRAKU has: `game unknown`.
+- **No BIOS or no keys yet:** `... needs the BIOS ps2-0190j-20030822.bin` / `the MagicGate key
+  files ...`: drop them and the game is finished, its files needn't be dropped again.
+- **The folder or the file:** both work. A folder is searched at any depth for its `.py2`; without
+  one, for MAME's set and CHD.
+
 ## 1. The boards
 
 ### Python 1 (2002–2005)
@@ -35,7 +131,7 @@ Working files live outside the repo, in `Python-work/` beside the HIRAKU checkou
   - the BIOS MAME names, `ps2-0190j-20030822.bin`, from a PS2 BIOS collection (SHA-1 `0ea98a25…`); no console NVRAM: the core's sets use one made from Reliquary's generated NVRAM and a set-up Japanese console's OSD blocks (PLAN.md §23, PY-6).
 - **The cabinet's I/O** [V] (GuitarFreaks/DrumMania V): the P2IO's inputs as Reliquary maps them; its four lamp banks (DrumMania: bank 3 bits 0-4 the pads, lit by a 0, 6 START, 7 SELECT; bank 2 bit 0 the spot, lit by a 0, 1 the woofer neon, 2 the speaker neons); on its serial port 0 the 573 GuitarFreaks/DrumMania's EXTIO card unit (magnetic card reader/writer and 10-key on Konami's ACIO bus: sync aa aa aa 55, then aa aa 00 00, then packets), not the ICCA Reliquary puts there. e-AMUSEMENT needs a cabinet address outside 192.168.x.x (PLAN.md §23, PY-6).
 - **How they boot** [V]: the BIOS starts the disk's boot program (V: 1.2.0 of 2005-05-11; V2: 2.2.0, which starts a newer 2.2.0 of 2005-11-24 from the disk); it brings up the network, asks a server for updates (these disks name `download.eamuse.konami.fun`), starts the game (`F02-JA 20051128-0`); the game checks the session link to its GuitarFreaks (UDP broadcasts), then attract.
-- **Adding one** [V]: from its **`.py2`**, Reliquary's descriptor: a small text file whose `[Game]` section names the disk image (`HddImagePath`, a raw image or a CHD), the disk's ID (`HddIdPath`), the i.LINK ID (`IlinkIdPath`), the console's NVRAM (`NvRamPath`) and the black and white dongles (`DongleBlackPath`, `DongleWhitePath`), paths relative to the file. Drop the `.py2` on the launcher's window, or a folder holding it (at any depth), or give it to `tools/ingest.py`; the game is told by the disk's last Konami game partition (`games/*/game.toml`'s `partition`). The BIOS `ps2-0190j-20030822.bin` and the four MagicGate key files (`civ`, `cks`, `eks`, `kek`) once, as for Python 1. A MAME set and its CHD given without the `.py2` are not enough: ingest names the game and asks for the `.py2` (one beside them is used).
+- **Adding one** [V]: from its **`.py2`**, Reliquary's descriptor: a small text file whose `[Game]` section names the disk image (`HddImagePath`, a raw image or a CHD), the disk's ID (`HddIdPath`), the i.LINK ID (`IlinkIdPath`), the console's NVRAM (`NvRamPath`) and the black and white dongles (`DongleBlackPath`, `DongleWhitePath`), paths relative to the file. Drop the `.py2` on the launcher's window, or a folder holding it (at any depth), or give it to `tools/ingest.py`; the game is told by the disk's last Konami game partition (`games/*/game.toml`'s `partition`). The BIOS `ps2-0190j-20030822.bin` and the four MagicGate key files (`civ`, `cks`, `eks`, `kek`) once, as for Python 1. **Without a `.py2`**, MAME's set and its CHD given together are enough: ingest (`python2_from_files`) finds each file the `.py2` would name among them by its name and size, never its contents (`PY2_ROLES`), and adds the game as from a `.py2` (a `.py2` beside them is used first). MAME's files need no conversion [V: Reliquary's source]: its NVRAM is read whole, i.LINK ID included at 0x1e0–0x1e8 (`cdvdLoadNVRAM`; `IlinkIdPath` is only read when no NVRAM is given), the HDD ID as it is (`ATA_State.cpp`, up to 128 bytes), and the dongles in MAME's order (32-byte payload, then the 8-byte serial) as well as the old one (`read_dongle_data` tells them by their CRC8). Booted [V, 2026-12-11]: DrumMania V added this way from a set in MAME's form (MAME's file names, dongles in MAME's order, no i.LINK ID file) made from the dumps on hand: the regress case `drmnvj-attract`'s 13,200 frames came out identical, picture and sound, to its baseline from the `.py2`. A disk named otherwise than MAME names it is told by its game partition before any CHD step (`python2_disk_game`), and MAME's other revisions of a game (`drmnv2ja`, `drmnv2jb`) count as that game's set and disk (`python2_clones`): nothing of them is unpacked. Not checked: MAME's own dumps (flagged BAD_DUMP there; their HDD ID and dongles differ from the ones on hand). `tools/ingest.py --write-py2 FOLDER` writes a `.py2` for the files in a folder, the same way.
 
 ## 2. The catalogue (BEMANI first)
 

@@ -147,14 +147,18 @@ QString Game::howTo() const {
     }
     if (core == "python") {   // Konami Python: PCSX2 Reliquary hosted, built in Reliquary's tree
         if (status == NotInstalled && python2)
-            // TR: %1 is the game's title; .py2 is a file kind and keys a folder name (keep them)
-            return tr("HIRAKU has no data for %1 yet. You need your own dumps: the game's .py2 file (PCSX2 "
-                      "Reliquary's descriptor, which names the disk image, the disk's ID, the iLink ID, the NVRAM "
-                      "and the two dongles) with the files it names, the PS2 BIOS ps2-0190j-20030822.bin and the "
-                      "MagicGate key files in a folder named keys. A MAME set and CHD alone are not enough.\n\n"
-                      "Drop the .py2 (or its folder) with the BIOS and the keys folder on this window, or File > "
-                      "Add game files (the BIOS and keys only once: later games find them).")
-                .arg(title);
+            // TR: %1 is the game's title, %2 the MAME set's name; .py2, keys, kpython2.zip and the lines after the blank line are names (keep them); "All files" is Notepad's choice
+            return tr("HIRAKU has no data for %1 yet. You need your own dumps: MAME's set \"%2\" (.zip, .7z or "
+                      "a folder) with its hard disk CHD, or the game's .py2 file with the files it names; the PS2 "
+                      "BIOS ps2-0190j-20030822.bin (MAME keeps it in kpython2.zip); and the MagicGate key files "
+                      "civ.bin, cks.bin, eks.bin and kek.bin in a folder named keys, which no MAME set has.\n\n"
+                      "Drop them on this window all at once, or File > Add game files: HIRAKU finds each file and "
+                      "adds the game, or says which one is missing (the BIOS and keys only once: later games find "
+                      "them). To make the .py2 by hand: a text file beside the game's files, saved as %2.py2 "
+                      "(in Notepad with \"All files\", not as .txt), holding these lines with your files' names:\n\n"
+                      "[Game]\nHddImagePath=<the disk>.chd\nHddIdPath=ps2_hdd_id\nNvRamPath=ps2_nvram\n"
+                      "DongleBlackPath=ds2430_black_<code>.bin\nDongleWhitePath=ds2430_white_<code>.bin")
+                .arg(title, mame);
         if (status == NotInstalled)
             // TR: %1 is the game's title; bios and keys are folder names (keep them)
             return tr("HIRAKU has no data for %1 yet. You need your own dumps: the game's folder (its disk "

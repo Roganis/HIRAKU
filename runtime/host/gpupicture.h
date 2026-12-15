@@ -45,7 +45,7 @@ enum Need : unsigned {
     RECORD = 1u << 3,        // a recording (F6, --record)
     ASKED = 1u << 4,         // F5, F6 or F12 pressed on a frame that came without its pixels
     MENU_PICTURE = 1u << 5,  // the game menu's picture of the game, about to be taken
-    MODS = 1u << 6,          // mods' scripts (their game layer is drawn into a copy of the pixels)
+    MODS = 1u << 6,          // mods' scripts drawing in the game layer (laid over a copy of the pixels): need_mods
     SPLIT = 1u << 7,         // a monitor in a window of its own (the pixels split)
     CORE = 1u << 8,          // the core's own (its latency log's snapshots)
     BENCH = 1u << 9,         // HK_BETWEEN_BENCH
@@ -53,14 +53,26 @@ enum Need : unsigned {
 };
 inline unsigned g_need = 0;
 inline void need(unsigned why, bool on) { g_need = on ? (g_need | why) : (g_need & ~why); }
+// The mods whose scripts draw in the game layer (modscript::game_layer_mods()): MODS while there are
+// any, and their names in need_names (a log's reader sees whose the cost is). The other scripts
+// read no pixels: they don't set it
+inline std::string g_mods_who;
+inline void need_mods(const std::vector<std::string> &mods) {
+    g_mods_who.clear();
+    for (const std::string &m : mods) g_mods_who += (g_mods_who.empty() ? "" : ", ") + m;
+    need(MODS, !mods.empty());
+}
 inline const char *need_names(unsigned n) {
     static std::string s;
     static const char *names[] = {"a digest", "a script", "--snap-every", "a recording", "a key asked for a picture",
-                                  "the game menu's picture", "mods' scripts", "split windows", "the latency log", "HK_BETWEEN_BENCH",
-                                  "HK_SCREENSHOT_FRAMES"};
+                                  "the game menu's picture", "mods' scripts drawing in the game layer", "split windows", "the latency log",
+                                  "HK_BETWEEN_BENCH", "HK_SCREENSHOT_FRAMES"};
     s.clear();
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
-        if (n & (1u << i)) s += (s.empty() ? "" : ", ") + std::string(names[i]);
+        if (n & (1u << i)) {
+            s += (s.empty() ? "" : ", ") + std::string(names[i]);
+            if ((1u << i) == MODS && !g_mods_who.empty()) s += " (" + g_mods_who + ")";
+        }
     return s.c_str();
 }
 

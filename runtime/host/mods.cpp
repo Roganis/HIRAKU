@@ -1933,6 +1933,7 @@ std::vector<std::string> capabilities() {
     c.push_back("choose");     // ... files and patches chosen by a setting (`when`, [[files]], `choices`)
     c.push_back("messages");   // ... a message source read for the mod's script ([[messages]], host/messages.h)
     c.push_back("files");      // ... a script's text files (hk.file: its own folder's, the player's beside its settings)
+    c.push_back("press");      // ... the game's controls pressed by a script (hk.press, as a macro's; hk.controls_read)
     if (core().mod_memory()) c.push_back("memory");   // ... and the machine's memory, where it's its own
     for (const std::string &o : g_offered)
         if (std::find(c.begin(), c.end(), o) == c.end()) {

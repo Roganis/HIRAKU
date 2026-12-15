@@ -809,6 +809,14 @@ add_test(NAME mods_volume COMMAND test_mod_volume ${CMAKE_CURRENT_BINARY_DIR}/mo
 add_executable(test_mod_volume_parts mods/test_mod_volume_parts.cpp)
 target_link_libraries(test_mod_volume_parts PRIVATE hiraku_shell)
 add_test(NAME mods_volume_parts COMMAND test_mod_volume_parts ${CMAKE_CURRENT_BINARY_DIR}/mod-volume-parts-test)
+# ... the game's controls pressed by a script (hk.press, hk.controls_read) and the credits-at-start mod
+add_executable(test_mod_press mods/test_mod_press.cpp)
+target_link_libraries(test_mod_press PRIVATE hiraku_shell)
+add_test(NAME mods_press COMMAND test_mod_press ${CMAKE_CURRENT_BINARY_DIR}/mod-press-test ${CMAKE_SOURCE_DIR}/games/all/mods/credits-at-start)
+# ... which scripts keep the picture's pixels on the CPU (host/gpupicture.h MODS): those drawing in the game layer only
+add_executable(test_mod_pixels mods/test_mod_pixels.cpp)
+target_link_libraries(test_mod_pixels PRIVATE hiraku_shell)
+add_test(NAME mods_pixels COMMAND test_mod_pixels ${CMAKE_CURRENT_BINARY_DIR}/mod-pixels-test ${CMAKE_SOURCE_DIR}/games/all/mods/credits-at-start)
 add_executable(test_mod_script mods/test_mod_script.cpp)
 target_link_libraries(test_mod_script PRIVATE hiraku_shell)
 add_test(NAME mods_script COMMAND test_mod_script ${CMAKE_CURRENT_BINARY_DIR}/mod-script-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-script)

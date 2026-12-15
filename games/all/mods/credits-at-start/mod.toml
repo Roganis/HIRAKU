@@ -1,0 +1,33 @@
+# Credits at start: coins put in for the operator once the game has started reading its controls,
+# so a cabinet without free play comes up with its credits in. A mod for every game; it acts only
+# where the core says when the game reads its controls (the PC games), and does nothing elsewhere.
+# Docs: docs/MODS.md ("Credits at start").
+name = "Credits at start"
+version = "0.1"
+game = "*"
+author = "HIRAKU"
+description = "Puts coins in for you each time the game starts, so it comes up with its credits already in (99 by default): once the game reads its coin slot, one coin every few frames, on the start-up screens, before anyone can play. Set the number of credits, and the coins each credit costs if the game's own settings ask for more than one. For the PC games; on the others it does nothing."
+api = 1
+requires = ["script", "settings", "press"]
+script = "mod.lua"
+
+[[setting]]
+name = "credits"
+label = "Credits at start"
+min = 0
+max = 99
+default = 99
+
+[[setting]]
+name = "coins_per_credit"
+label = "Coins a credit costs (the game's setting)"
+min = 1
+max = 10
+default = 1
+
+[[setting]]
+name = "wait"
+label = "Seconds to wait once the game reads its coin slot"
+min = 0
+max = 120
+default = 10

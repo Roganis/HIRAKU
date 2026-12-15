@@ -414,7 +414,7 @@ byte order and the program's SHA-1, and exits:
 ```
 $ hiraku-firebeat --game bm3final --mod-api
 mod API 1
-capabilities: hook settings script input choose messages memory actions quiet draw fonts
+capabilities: hook volume-parts settings script input choose messages files press memory actions quiet draw fonts volume
 registers: r0 r1 ... r31 cr xer lr ctr
 memory: big-endian
 program: 1b5bd916011107a82f5324558f60c1cbb144c0e3 (.../dumps/bm3final/program.bin)
@@ -577,6 +577,21 @@ ones; a colour is `0xRRGGBB` (opaque), `0xAARRGGBB`, or `hk.rgb(r, g, b [, a])`,
 | `hk.game` | the game's id ("iidx16"): a mod for every game tells them apart by it |
 | `hk.screen()` | the screen the game is on (its game.toml's `[[screen]]`s: below, "Which screen the game is on"), nil when none is known |
 | `hk.has(name)` | true where this core and build have that capability (`--mod-api`'s list), else false: what a mod.toml can't ask. Older builds have no `hk.has`: `hk.has and hk.has("quiet")` |
+| `hk.press(name [, frames])` | (requires `press`) one of the game's controls pressed for the player, by its name in the cabinet's table ("Coin 1", "1 Player Start"), held `frames` frames (1-600, default 8) and let go (below, "Pressing the game's controls"); true when queued |
+| `hk.controls_read()` | how many times the game has read its controls since it started, 0 before its first read; nil where the core can't tell (below) |
+
+**Pressing the game's controls** (`press`, 2026-12-07): `hk.press` gives the game a control as an
+input script or a macro does (`runtime/host/macro.h`): down from the next frame, up after its
+frames, through the core's own controls as a player's, and seen by the mods' `on_input` as one.
+Presses asked one after another run one after another, at least 16 frames apart, after any macro
+already going; a name the game hasn't is said in the log and gives nothing. Every build has it
+(older ones refuse a mod that `requires` it, with the usual message); never while drawing.
+`hk.controls_read()` says when pressing is any use: a PC game's polls of its board (hiraku-pc:
+the 32-bit games' DLL and the 64-bit loader count them), 0 until its first. A coin put in before that
+first poll is lost, as on a cabinet whose PC is still starting: the game takes the board's coin count
+it first reads as its start. The emulated machines read their controls as memory from their first
+frame and can't say when their program starts to look: nil there. The "Credits at start" mod below
+uses both.
 
 **The sandbox**: Lua 5.4's base library less `dofile`, `loadfile` and `require` (`load` takes text
 only; `collectgarbage` only `"count"`; `print` goes to the log), and `string` (less `dump`),
@@ -643,6 +658,10 @@ after frame costs a draw a piece, and only the rows that changed are sent; a scr
 own list for that. `HK_MOD_KEEP=0` (a test switch) sends every piece each time, as before. The
 game layer is laid over a copy of the game's picture on the CPU, once for the frame and once for
 each in-between picture (`--smooth-motion`): a few hundredths of a millisecond each for a few texts.
+So a script with `draw_game` keeps the game's picture on the CPU: where the picture is otherwise
+handed over on the graphics card (the 64-bit PC games' `--gpu-picture`) it is read back every frame
+while that mod is on, and the start-up line names the mod. Scripts without `draw_game` (pressing
+controls, reading memory, drawing in the window only) never read the picture and cost no read-back.
 
 The window's slow-frame lines name its parts when there's something to say: "; of the window's
 work: the picture 0.4 ms (1 drawn), mods' game layer 0.1 ms (2 pictures), mods' window layer 6.1 ms
@@ -1557,6 +1576,27 @@ Bring each song to the quietest one's mean (or to a level you choose): the table
 mean less the song's (for example, a song at -11.0 dBFS where the quietest is -15.5: -4.5). Peaks
 over -1 dBFS and a positive value clip: prefer lowering. The measure is the game's own mix, the same
 whatever volume, so it can be taken with the table in use.
+
+## Credits at start (`games/all/mods/credits-at-start`)
+
+A mod for every game, off until ticked: a cabinet without free play comes up with its credits in,
+rather than the operator pressing the coin switch 99 times. Each time the game starts, once it has
+read its controls (`hk.controls_read()`) and then **Seconds to wait once the game reads its coin
+slot** (default 10), it presses "Coin 1" (`hk.press`) **Credits at start** (0-99, default 99) times
+**Coins a credit costs** (1-10, default 1: set it as the game's own test-mode setting is), one coin
+every 20 frames (99 coins: about 17 s at 120 frames a second), then nothing more for that run. The
+coins come on the start-up screens, minutes before anyone could reach a stage; a game started again
+gets them again. Settings are kept once for all games (`<saves>/mod-settings/all/`).
+
+Where the core can't say when the game reads its controls (the emulated machines: see "Pressing the
+game's controls") it gives nothing and says so in the log; a game without a "Coin 1" control gets
+nothing either (the log's "unknown input"). On the 64-bit PC beatmania IIDX (checked 2026-12-07 in
+the test rig, the older cabinet's board): the game counts coins from the board's count as it first
+reads it (coins put in before were lost, those during the rest of its start-up kept), shows them as
+CREDIT at the bottom right, and holds 99 at most (110 coins showed 99), so the default can't go
+over; a coin put in while the mod's are coming adds to them. Its credits don't outlive the game:
+started again after ending with 99, it showed 0, so each start's coins can't add up past 99.
+The operator's coins-a-credit setting isn't read by the mod: set its own to match.
 
 ## beatmania III's turntable (`games/bm3final/mods/iidx-turntable`)
 

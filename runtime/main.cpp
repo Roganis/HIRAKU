@@ -1270,6 +1270,6 @@ int main(int argc, char **argv) {
     host::gpupic::need(host::gpupic::SNAPS, snap_every != 0);
     host::gpupic::need(host::gpupic::BENCH, between_bench != 0);
     host::gpupic::need(host::gpupic::SHOTS, !screenshot_frames.empty());
-    host::gpupic::need(host::gpupic::MODS, modscript::any());
+    host::gpupic::need_mods(modscript::game_layer_mods());   // (only the scripts drawing in the game layer: draw_game)
     machine.run();
 }

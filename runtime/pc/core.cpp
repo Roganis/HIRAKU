@@ -998,6 +998,10 @@ public:
         return v[107];
     }
     uint64_t frame_count() const override { return frame_; }
+    // the game's polls of its board (link.h's game_alive: the DLL's or the loader's count), 0 before
+    // the game is linked
+    int64_t controls_read() const override { return link_ ? (int64_t)link_->game_alive : 0; }
+
     // No in-between pictures at all (render_between below): the loaders' games, whose Direct3D the DLL
     // doesn't replay, and --game-ahead
     bool makes_in_between() const override { return !(ahead_ || pc64_ || pc32_); }

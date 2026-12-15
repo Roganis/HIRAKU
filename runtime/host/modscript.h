@@ -55,6 +55,10 @@ void input(const std::string &name, int value);
 // Once a game frame, from the frame hook: the controls given since the last (on_input), on_frame,
 // then, where the game has a window (`draw`), draw_game (its picture w x h) and draw_window
 bool any();   // a script is loaded
+// The mods whose scripts draw in the game layer (they have draw_game): the only way a script needs
+// the frame's pixels on the CPU (compose: the rest reads memory, not the picture; draw_window's
+// pieces go over the window's own). Known once loaded (the callbacks are found as the file first runs)
+std::vector<std::string> game_layer_mods();
 void frame(uint64_t f, int w, int h, bool draw);
 
 // ---- Drawing ----------------------------------------------------------------------------------

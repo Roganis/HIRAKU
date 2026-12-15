@@ -912,6 +912,36 @@ def mdec_cpp(s):
 			m_hk_cos_t[ n_vu * DCTSIZE2 + n_yx ] = p_n_cos_precalc[ n_yx * DCTSIZE2 + n_vu ];
 }
 ''', 'mdec_cos_precalc')
+    # the output DMA's time: by its size at the decode's depth, at a rate in macroblocks a second
+    # (hk_set_rate; 0 MAME's fixed time: --mame-mdec), runtime/sys573/mdec_time.h
+    s = edit(s, '''#include "logmacro.h"
+''', '''#include "logmacro.h"
+#include "sys573/mdec_time.h" // HIRAKU: the output DMA's time
+''', 'mdec_time include')
+    s = edit(s, '''	n_decoded = 0;
+}
+''', '''	n_decoded = 0;
+	m_hk_depth = 3; // HIRAKU
+}
+''', 'mdec reset depth')
+    s = edit(s, '''	save_item( NAME( p_n_cos ) );
+}
+''', '''	save_item( NAME( p_n_cos ) );
+	save_item( NAME( m_hk_depth ) ); // HIRAKU
+}
+
+// HIRAKU: how long the output DMA of n_size words lasts, at the last decode's depth
+uint32_t psxmdec_device::hk_out_clocks( int32_t n_size ) const
+{
+	return hk::mdec::out_clocks( n_size < 0 ? 0 : uint32_t( n_size ), m_hk_depth, m_hk_rate );
+}
+''', 'mdec hk_out_clocks')
+    s = edit(s, '''		n_0_size = n_size * 4;
+		n_1_status |= ( 1L << 29 );
+		break;''', '''		n_0_size = n_size * 4;
+		n_1_status |= ( 1L << 29 );
+		m_hk_depth = ( n_0_command >> 27 ) & 3; // HIRAKU: for hk_out_clocks()
+		break;''', 'mdec decode depth')
     return s
 
 
@@ -920,6 +950,35 @@ def mdec_h(s):
 ''', '''	int32_t p_n_cos_precalc[ DCTSIZE2 * DCTSIZE2 ];
 	int32_t m_hk_cos_t[ DCTSIZE2 * DCTSIZE2 ]; // HIRAKU: p_n_cos_precalc transposed
 ''', 'cos_t')
+    s = edit(s, '''	void dma_read( uint32_t *ram, uint32_t n_address, int32_t n_size );
+''', '''	void dma_read( uint32_t *ram, uint32_t n_address, int32_t n_size );
+
+	// HIRAKU: the output DMA's time (runtime/sys573/mdec_time.h), at rate macroblocks a second
+	// (0: MAME's fixed 26,000 clocks; --mame-mdec)
+	void hk_set_rate( uint32_t rate ) { m_hk_rate = rate; }
+	uint32_t hk_out_clocks( int32_t n_size ) const;
+''', 'mdec hk_set_rate')
+    s = edit(s, '''	int32_t m_hk_cos_t[ DCTSIZE2 * DCTSIZE2 ]; // HIRAKU: p_n_cos_precalc transposed
+''', '''	int32_t m_hk_cos_t[ DCTSIZE2 * DCTSIZE2 ]; // HIRAKU: p_n_cos_precalc transposed
+	uint32_t m_hk_rate = 0; // HIRAKU: macroblocks a second, 0 MAME's time (hk_set_rate)
+	uint32_t m_hk_depth = 3; // HIRAKU: the last decode command's output depth (bits 27-28)
+''', 'mdec hk state')
+    return s
+
+
+def dma_cpp(s):
+    # the MDEC-out DMA (channel 1) lasts what the MDEC says for its size (mdec_cpp, hk_out_clocks)
+    s = edit(s, '''#include "dma.h"
+''', '''#include "dma.h"
+#include "mdec.h" // HIRAKU: the MDEC-out DMA's time
+''', 'dma mdec include')
+    s = edit(s, '''					if (index == 1)
+						dma_start_timer(index, 26000);''', '''					if (index == 1)
+					{
+						// HIRAKU: the MDEC's time for this size (mdec.cpp; at rate 0 MAME's 26,000)
+						const psxmdec_device *mdec = owner()->subdevice<psxmdec_device>("mdec");
+						dma_start_timer(index, mdec ? mdec->hk_out_clocks(n_size) : 26000);
+					}''', 'dma mdec out time')
     return s
 
 
@@ -2646,6 +2705,7 @@ def main():
     for rel, fn in [('sound/swp30.cpp', swp30_cpp), ('sound/swp30.h', swp30_h),
                     ('cpu/psx/psx.cpp', psx_cpp), ('cpu/psx/psx.h', psx_h),
                     ('cpu/psx/mdec.cpp', mdec_cpp), ('cpu/psx/mdec.h', mdec_h),
+                    ('cpu/psx/dma.cpp', dma_cpp),
                     ('video/psx.cpp', video_psx_cpp), ('video/psx.h', video_psx_h),
                     ('bus/ata/atapihle.cpp', atapihle_cpp),
                     ('machine/ins8250.cpp', ins8250_cpp), ('machine/ins8250.h', ins8250_h),

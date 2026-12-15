@@ -20,6 +20,7 @@
 
 #define VERBOSE ( 0 )
 #include "logmacro.h"
+#include "sys573/mdec_time.h" // HIRAKU: the output DMA's time
 
 DEFINE_DEVICE_TYPE(PSX_MDEC, psxmdec_device, "psxmdec", "Sony PSX MDEC")
 
@@ -37,6 +38,7 @@ void psxmdec_device::device_reset()
 	n_1_status = 0;
 	n_offset = 0;
 	n_decoded = 0;
+	m_hk_depth = 3; // HIRAKU
 }
 
 void psxmdec_device::device_post_load()
@@ -73,6 +75,13 @@ void psxmdec_device::device_start()
 	save_item( NAME( p_n_quantize_y ) );
 	save_item( NAME( p_n_quantize_uv ) );
 	save_item( NAME( p_n_cos ) );
+	save_item( NAME( m_hk_depth ) ); // HIRAKU
+}
+
+// HIRAKU: how long the output DMA of n_size words lasts, at the last decode's depth
+uint32_t psxmdec_device::hk_out_clocks( int32_t n_size ) const
+{
+	return hk::mdec::out_clocks( n_size < 0 ? 0 : uint32_t( n_size ), m_hk_depth, m_hk_rate );
 }
 
 [[maybe_unused]] static inline void psxwriteword( uint32_t *p_n_psxram, uint32_t n_address, uint16_t n_data )
@@ -446,6 +455,7 @@ void psxmdec_device::dma_write( uint32_t *p_n_psxram, uint32_t n_address, int32_
 		n_0_address = n_address;
 		n_0_size = n_size * 4;
 		n_1_status |= ( 1L << 29 );
+		m_hk_depth = ( n_0_command >> 27 ) & 3; // HIRAKU: for hk_out_clocks()
 		break;
 	case 0x4:
 		LOGMASKED( LOG_COMMAND, "mdec quantize table %08x %08x %08x\n", n_0_command, n_address, n_size );

@@ -937,6 +937,12 @@ add_executable(test_psx_spans sys573/test_psx_spans.cpp)
 target_include_directories(test_psx_spans PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME psx_spans COMMAND test_psx_spans)
 
+# The MDEC's output time (runtime/sys573/mdec_time.h): MAME's fixed time (--mame-mdec), and a
+# transfer's time by its macroblocks or blocks at a rate, every depth
+add_executable(test_mdec_time sys573/test_mdec_time.cpp)
+target_include_directories(test_mdec_time PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME sys573_mdec_time COMMAND test_mdec_time)
+
 # The System 573's memory card reader and its PlayStation memory cards (runtime/sys573/memcard.h):
 # the card's protocol bit by bit, the reader's JVS commands and the cards' files. No game needed
 add_executable(test_memcard sys573/test_memcard.cpp)

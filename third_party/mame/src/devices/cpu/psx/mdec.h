@@ -26,6 +26,11 @@ public:
 	void dma_write( uint32_t *ram, uint32_t n_address, int32_t n_size );
 	void dma_read( uint32_t *ram, uint32_t n_address, int32_t n_size );
 
+	// HIRAKU: the output DMA's time (runtime/sys573/mdec_time.h), at rate macroblocks a second
+	// (0: MAME's fixed 26,000 clocks; --mame-mdec)
+	void hk_set_rate( uint32_t rate ) { m_hk_rate = rate; }
+	uint32_t hk_out_clocks( int32_t n_size ) const;
+
 protected:
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
@@ -60,6 +65,8 @@ private:
 	int32_t p_n_cos[ DCTSIZE2 ];
 	int32_t p_n_cos_precalc[ DCTSIZE2 * DCTSIZE2 ];
 	int32_t m_hk_cos_t[ DCTSIZE2 * DCTSIZE2 ]; // HIRAKU: p_n_cos_precalc transposed
+	uint32_t m_hk_rate = 0; // HIRAKU: macroblocks a second, 0 MAME's time (hk_set_rate)
+	uint32_t m_hk_depth = 3; // HIRAKU: the last decode command's output depth (bits 27-28)
 
 	uint32_t n_0_command;
 	uint32_t n_0_address;

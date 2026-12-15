@@ -25,6 +25,7 @@
 #include "bus/rs232/xvd701.h"
 #include "cpu/m68000/m68000.h"
 #include "cpu/psx/psx.h"
+#include "cpu/psx/mdec.h"
 #include "dev/m68000_loops.h"
 #include "imagedev/cdromimg.h"
 #include "imagedev/harddriv.h"
@@ -248,6 +249,7 @@ void twinkle_state::device_add_mconfig(machine_config &config) {
     m_maincpu->set_ram(m_ram);
     m_maincpu->subdevice<psxdma_device>("dma")->install_read_handler(5, psxdma_device::read_delegate(&twinkle_state::scsi_dma_read, this));
     m_maincpu->subdevice<psxdma_device>("dma")->install_write_handler(5, psxdma_device::write_delegate(&twinkle_state::scsi_dma_write, this));
+    m_maincpu->subdevice<psxmdec_device>("mdec")->hk_set_rate(c.mdec_rate);   // sys573/mdec_time.h (0: MAME's)
 
     RAM(config, m_ram).set_bits(32).set_default_size("4M").set_default_value(0);
 

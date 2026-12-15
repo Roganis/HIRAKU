@@ -42,6 +42,9 @@ struct Config {
     // the RF5C400's keysounds then start when the game triggers them (board.cpp, run()): the
     // default. Off (--mame-sound) is MAME's, which regress compares with.
     bool fine_sound = true;
+    // The MDEC's output time, in macroblocks a second (sys573/mdec_time.h): its design rate. 0
+    // (--mame-mdec) is MAME's fixed 26,000 clocks a transfer, which regress compares with.
+    uint32_t mdec_rate = 9000;
     // The program CD's read speed, in sectors a second: the XM-5401 is a 4x drive (300). A READ's
     // data then comes a sector at a time, as the drive reads it. MAME's drive has no read time,
     // every byte at the SCSI bus's pace, ~3 MB/s, a burst of events that made a load ~17 ms of host

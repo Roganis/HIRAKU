@@ -9,6 +9,7 @@
 
 #include "emu.h"
 #include "dma.h"
+#include "mdec.h" // HIRAKU: the MDEC-out DMA's time
 
 #define LOG_READ (1U << 1)
 #define LOG_WRITE (1U << 2)
@@ -281,7 +282,11 @@ void psxdma_device::write(offs_t offset, uint32_t data, uint32_t mem_mask)
 					LOGDMA("%s dma %d read block %08x %08x\n", machine().describe_context(), index, n_address, n_size);
 					dma->fn_read(m_ram, n_address, n_size);
 					if (index == 1)
-						dma_start_timer(index, 26000);
+					{
+						// HIRAKU: the MDEC's time for this size (mdec.cpp; at rate 0 MAME's 26,000)
+						const psxmdec_device *mdec = owner()->subdevice<psxmdec_device>("mdec");
+						dma_start_timer(index, mdec ? mdec->hk_out_clocks(n_size) : 26000);
+					}
 					else
 						dma_finished(index);
 				}

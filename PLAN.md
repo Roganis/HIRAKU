@@ -326,6 +326,19 @@ launcher's first boot) or an NVRAM seed; regress cases can start from another ca
   the same bug).
 - `mamboagga`: `--rental` and `--master-calendar AREA`; the replenishment codes are not built, on
   purpose (§24).
+- The MDEC's output time (2026-12-11, the default; `--mame-mdec` is MAME's, which regress passes, so
+  the baselines stay MAME's): MAME ends every MDEC-out DMA 26,000 clocks after it starts, whatever
+  its size; HIRAKU gives it its size's time at the MDEC's documented design rate, 9,000
+  macroblocks a second (`runtime/sys573/mdec_time.h`, the MDEC/DMA edits in
+  `third_party/mame/hiraku-edits.py`; Twinkle too). Why: a players' report that the analog games'
+  opening movies end before their CD music, as in MAME. ddr2m's player (libpress, `VSync(2)`)
+  decodes 300 macroblocks a picture in 20 slices and waits on each (DecDCToutSync); in MAME a
+  picture's work is 2.8 vblanks, so a picture every 3 (20 a second): the movie ended 3.5 s before
+  the music (CD track 3's last beat). At the design rate it is a picture every 4 and the title
+  flash lands half a second after the last beat; dstage the same, gtrfrk2m 0.6 s before the
+  music's end (from 3.4 s). DDR 3rdMIX's movie (3 and 5 vblanks in turn in MAME) keeps its length.
+  The CPU's timing stays MAME's: it is slower than an R3000A's (2 clocks an instruction), so it
+  can't be what makes the cabinet slower. `HK_573_MDEC_RATE=N`: another rate, for tests.
 
 **Speed (573-4).** The CPU was ~80 % of a 573 frame. Measures, all bit-identical in regress:
 - Profile-guided builds (`tools/pgo.py`): 1.44×; `-O3` is the default (CMakeLists cites this).
@@ -349,6 +362,11 @@ Full history: docs/PLAN-HISTORY.md §19.
 **Open**
 - (owner) Hands-on play: DDR with real pads, a DrumMania × GuitarFreaks session, GuitarFreaks with both card readers.
 - (owner) Frame times on N100-class hardware, the 573-4 exit; never measured there.
+- (owner) The MDEC's timing against a cabinet: a frame-exact recording of a real DDR 2ndMIX's or
+  GuitarFreaks 2ndMIX's opening (a new picture every 4 refreshes? the title flash on the music's
+  last beat?). The 9,000 a second is the design figure, never measured; DuckStation's 12,600 gives
+  ddr2m a picture every 3 or 4 vblanks. A regress case for the default (`ddr2m-attract-mdec`) waits
+  for the owner's OK.
 - (owner) A session between two machines over TCP: checked only over loopback (two Wine processes, 2026-10-17, §26).
 - (build) GF/DM e-AMUSEMENT: a cleared stage checked in the game, the shop ranking, the internet ranking (`ir`, `irdata`), the land event, KONAMI ID (`userid.ctou` answers 112).
 - (build) Build `oracle/mame-patches/ksys573-dma.patch` into a MAME to check `gtrfrk9m`'s departure against it.

@@ -62,6 +62,10 @@ struct Config {
     // The sound for the host every millisecond of machine time, not at MAME's 50 Hz stream updates
     // (board.cpp, run()): the default. Off (--mame-sound) is MAME's, which regress compares with.
     bool fine_sound = true;
+    // The MDEC's output time, in macroblocks a second (mdec_time.h): its design rate, so a game's
+    // movies play at the cabinet's pace (a 573 game's opening movie ends with its CD music). 0
+    // (--mame-mdec) is MAME's fixed 26,000 clocks a transfer, which regress compares with.
+    uint32_t mdec_rate = 9000;
     // session play (link.h): the cabinet with the multi-session unit hosts the cable (a socket
     // path or host:port); the other joins it. Both run in lockstep, a quantum of emulated time apart.
     std::string session_host, session_join;

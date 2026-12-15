@@ -514,6 +514,21 @@ exclusive mode or a real ASIO driver's control panel.
 
 `--mame-sound` keeps MAME's sound, for comparing with it: the regress cases use it.
 
+**System 573 and Twinkle: movies at the cabinet's pace** (the default; `--mame-mdec` turns it off).
+The games' movies are decoded by the PlayStation's movie decoder (the MDEC), and a game shows each
+picture once it is decoded. MAME hands every decoded piece back in the same short time, whatever
+its size: about twice as fast as the decoder was designed to work (9,000 macroblocks a second, 30
+pictures of 320x240 at most). The opening movies of the analog 573 games (DDR 2ndMIX, Dancing
+Stage, GuitarFreaks 2ndMIX...) then ran at 20 pictures a second instead of 15 and ended 3 to 4
+seconds before their CD music. HIRAKU gives each piece the time its size takes at the design
+rate: the movies play at 15 pictures a second and end with the music (DDR 2ndMIX's title flash
+lands on the music's last beat, half a second later). DDR 3rdMIX's movie, already about 15 a
+second in MAME, keeps its length.
+- The rate is the decoder's documented design figure, not measured on a cabinet; how a real
+  board decodes in detail is unknown.
+- `--mame-mdec` keeps MAME's timing, for comparing with it: the regress cases use it.
+  `HK_573_MDEC_RATE=N` (a test switch) sets another rate in macroblocks a second.
+
 ## Frame pacing
 
 The games don't run at 60 Hz. Each sets its own video timing, which HIRAKU runs as MAME does:

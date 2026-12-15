@@ -608,6 +608,10 @@ Test again. Later boots check the flash (about 80 s). Two coins make a credit.
 A dance pad is bound in Controls, Dance Dance Revolution page. The sound is mixed at half level,
 which never clips. Not yet: a hands-on test with a pad.
 
+The opening movie plays at the cabinet's pace and ends with its music (in MAME it runs a third
+fast and ends seconds early; `--mame-mdec` gives MAME's timing): the same for every System 573
+game's movies ([PLAY-NOTES.md](PLAY-NOTES.md), "movies at the cabinet's pace").
+
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-dance-revolution-2ndmix)
 
 ## System 573: Dance Dance Revolution 3rdMIX

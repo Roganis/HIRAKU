@@ -1,0 +1,11 @@
+# DDR 2ndMIX (System 573, analog I/O board): first power-on to the opening movie, with the
+# cores' default movie decoder timing (the MDEC at its design rate: the regress case's name
+# ends in -mdec, so it runs without --mame-mdec). The flash install as in ddr2m-boot.his, the
+# second Test press starts the game; the opening movie plays from frame ~11140 to ~12020, a
+# picture every 4 refreshes, and ends with its CD music (MAME's timing: every 3, seconds early).
+game ddr2m
+
+at 600 press "Service Mode" 8
+at 10200 press "Service Mode" 8
+from 11000 every 60 snap
+at 14500 quit

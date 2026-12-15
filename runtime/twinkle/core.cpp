@@ -26,6 +26,7 @@ public:
         if (name == "--fine-sound") { fine_sound_ = true; return true; }   // the default now
         if (name == "--mame-sound") { fine_sound_ = false; return true; }
         if (name == "--mame-cd") { mame_cd_ = true; return true; }
+        if (name == "--mame-mdec") { mame_mdec_ = true; return true; }
         if (name == "--session-host") { session_host_ = value(); return true; }
         if (name == "--session-join") { session_join_ = value(); return true; }
         if (name == "--session-quantum") { session_quantum_ = std::stoi(value()); return true; }
@@ -45,6 +46,8 @@ public:
                "  --video on|off    the background video from the Video CD (default on; MAME shows none)\n"
                "  --mame-cd         MAME's program CD drive: no read time, every byte at the SCSI bus's pace\n"
                "                    (default: the XM-5401's 4x, a sector at a time as the drive reads it)\n"
+               "  --mame-mdec       MAME's movie decoder timing: every picture handed out in a fixed time (default:\n"
+               "                    the MDEC's design rate, as the PlayStation's; regress uses this)\n"
                "  --session-host SOCKET  the club kits (bmiidxc, bmiidxca, bmiidxc2): this IIDX cabinet waits at\n"
                "                    SOCKET (a path, or host:port) for the DDR cabinet's process (ddr2mc, ddr2mc2,\n"
                "                    with --session-join), joined by a serial cable; the DDR cabinet plays this\n"
@@ -88,6 +91,9 @@ public:
         if (mame_mix_) cfg.mix_gain = 1.0f;
         cfg.fine_sound = fine_sound_;
         if (mame_cd_) cfg.cd_rate = 0;
+        if (mame_mdec_) cfg.mdec_rate = 0;
+        // HK_573_MDEC_RATE=N (a test switch, read once here): the MDEC at N macroblocks a second
+        if (const char *e = getenv("HK_573_MDEC_RATE")) cfg.mdec_rate = (uint32_t)strtoul(e, nullptr, 10);
         cfg.video = video_;
         cfg.session_host = session_host_;
         cfg.session_join = session_join_;
@@ -148,6 +154,7 @@ private:
     bool mame_mix_ = false;
     bool fine_sound_ = true;
     bool mame_cd_ = false;
+    bool mame_mdec_ = false;
     bool video_ = true;
     std::string session_host_, session_join_;
     int session_quantum_ = 500;

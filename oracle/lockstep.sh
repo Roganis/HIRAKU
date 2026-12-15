@@ -20,7 +20,8 @@
 #   LOCKSTEP_RERUN=1     run MAME again even when this script, start NVRAM, MAME build and options
 #                        match a run already made (out/oracle/GAME/RUN/lockstep.key)
 #
-# Twinkle games get --mame-cd (MAME's CD drive timing) and --video off, as regress runs them.
+# Twinkle games get --mame-cd (MAME's CD drive timing) and --video off, as regress runs them;
+# System 573 and Twinkle games --mame-mdec (MAME's MDEC output time).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -34,8 +35,8 @@ if [[ $# -gt 0 && "$1" != "--" ]]; then run="$1"; shift; fi
 toml="games/$game/game.toml"
 core="$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb')).get('core',''))" "$toml")"
 case "$core" in
-    sys573) bin="${MAME_573:-$root/../mame-pin/k573}"; extra=() ;;
-    twinkle) bin="${MAME_TWINKLE:-$root/../mame-pin/twinkle}"; extra=(--mame-cd --video off) ;;
+    sys573) bin="${MAME_573:-$root/../mame-pin/k573}"; extra=(--mame-mdec) ;;
+    twinkle) bin="${MAME_TWINKLE:-$root/../mame-pin/twinkle}"; extra=(--mame-cd --mame-mdec --video off) ;;
     *) bin=""; extra=() ;;
 esac
 export HIRAKU_ROMS="${HIRAKU_ROMS:-out/oracle-roms}"

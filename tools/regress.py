@@ -166,6 +166,8 @@ CASES = {
                                              "--session-join", "out/regress/work/session-gf4dm3.sock"], "gtrfrk4m-install", "drmn3m-session"),
     # the analog board: first boot, the flash install (two Test presses), attract with CD audio
     "ddr2m-boot": ("ddr2m", 24000, ["--rtc", "1791828936", "--script", "oracle/scripts/ddr2m-boot.his"]),
+    # the opening movie with the default MDEC timing (a name ending in -mdec runs without --mame-mdec)
+    "ddr2m-attract-mdec": ("ddr2m", 14500, ["--rtc", "1791828936", "--script", "oracle/scripts/ddr2m-attract-mdec.his"]),
     # ... and a game: coins, mode and song select, a song stepped through to CLEARED, stage 2
     "ddr2m-play": ("ddr2m", 21000, ["--rtc", "1791837575", "--script", "oracle/scripts/ddr2m-play.his"]),
     # DDR 1st (Dancing Stage, analog board): the first boot's flash install (the disc's pregaps, as
@@ -412,6 +414,8 @@ def run(case, digest_path, take=False, nice=0, src=None):
     cmd = [exe] + pre + ["--frames", str(frames), "--out", work] + extra
     if game_core(game) in ("sys573", "twinkle"):
         cmd += ["--mame-sound"]   # MAME's 50 Hz sound updates, as the baselines (the cores' default: every ms)
+        if not case.endswith("-mdec"):   # a case named ...-mdec runs the cores' default MDEC timing
+            cmd += ["--mame-mdec"]   # MAME's fixed MDEC output time, as the baselines (default: the design rate)
     if after_of(case) or any(after_of(c) == case for c in CASES):
         # its own NVRAM directory: fresh, or what the case it comes after left
         nv = os.path.join(work, "nvram")

@@ -31,6 +31,7 @@ public:
         if (name == "--mame-mix") { mame_mix_ = true; return true; }
         if (name == "--fine-sound") { fine_sound_ = true; return true; }   // the default now
         if (name == "--mame-sound") { fine_sound_ = false; return true; }
+        if (name == "--mame-mdec") { mame_mdec_ = true; return true; }
         if (name == "--cassette") { cassette_slot_ = value(); return true; }
         if (name == "--npu") { npu_ = true; return true; }
         if (name == "--session-host") { session_host_ = value(); return true; }
@@ -64,7 +65,10 @@ public:
                "  --mame-mix        sound at MAME's level: the SPU and CD audio summed at full gain, clipping\n"
                "                    where they add up past full scale (default: half, which never clips)\n"
                "  --mame-sound      hand the sound to the host at MAME's 50 Hz stream updates, as MAME does\n"
-               "                    (default: every millisecond, lower and steadier latency; regress uses this)\n"               "  --cassette install  boot with the install cassette (first boot of games that install from CD\n"
+               "                    (default: every millisecond, lower and steadier latency; regress uses this)\n"
+               "  --mame-mdec       MAME's movie decoder timing: every picture handed out in a fixed time (default:\n"
+               "                    the MDEC's design rate, so movies play at the cabinet's pace; regress uses this)\n"
+               "  --cassette install  boot with the install cassette (first boot of games that install from CD\n"
                "                    with one, ddr3mj: when it says so, power off and boot again without)\n"
                "  --npu             fit the network PCB unit (e-AMUSEMENT GuitarFreaks and DrumMania): its hard\n"
                "                    disk is the save folder's npu_hdd/\n"
@@ -209,6 +213,9 @@ public:
         cfg.rtc_time = rtc_ >= 0 ? rtc_ : (int64_t)time(nullptr);
         if (mame_mix_) cfg.mix_gain = 1.0f;
         cfg.fine_sound = fine_sound_;
+        if (mame_mdec_) cfg.mdec_rate = 0;
+        // HK_573_MDEC_RATE=N (a test switch, read once here): the MDEC at N macroblocks a second
+        if (const char *e = getenv("HK_573_MDEC_RATE")) cfg.mdec_rate = (uint32_t)strtoul(e, nullptr, 10);
         if (!cassette_slot_.empty()) {
             if (cassette_slot_ != "game" && cassette_slot_ != "install") {
                 fprintf(stderr, "--cassette: game or install\n");
@@ -294,6 +301,7 @@ private:
     long long rtc_ = -1;
     bool mame_mix_ = false;
     bool fine_sound_ = true;
+    bool mame_mdec_ = false;
     std::string cassette_slot_;
     bool npu_ = false;
     std::string eamuse_ = "local";

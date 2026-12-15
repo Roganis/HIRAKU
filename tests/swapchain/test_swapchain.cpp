@@ -27,6 +27,12 @@
 // snapshot: the same, but the statistics brought up to date only when a present is made (a Windows 11
 // VM's way): pictures must go on being presented, never more than a few left out in a row.
 //
+// refused: the swap chain refused with E_ACCESSDENIED, as Windows does where an AMD driver's OpenGL
+// Triple Buffering has the window: start() must say so (refused_access(), 0x80070005), leave nothing
+// on, and make it once allowed; and gl_amd() must tell AMD's OpenGL strings from others'.
+// adapter: amd_adapter() must find an AMD card among DXGI's adapters (not a software one), and say
+// no when there is none or DXGI can't be asked (window.cpp's open_gl: the plain way then).
+//
 // Fails on what doesn't depend on the PC's speed: something the pretend device doesn't allow, a
 // picture presented out of order or by the wrong thread, the report's counts not adding up.
 // strict: also on the timing (frames not ready, pictures off their refreshes), for a quiet PC.
@@ -137,6 +143,63 @@ int main(int argc, char **argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
 
     fake_display(hz, 1'500'000);
+    if (mode == "refused") {   // the swap chain refused as on an AMD card with OpenGL Triple Buffering on
+        std::string why;
+        fake_swap_refuse(E_ACCESSDENIED);
+        check(!dxgi::start(nullptr, 640, 480, why), "a refused swap chain was taken as made");
+        check(why.find("0x80070005") != std::string::npos, "the refusal's reason doesn't name 0x80070005");
+        check(dxgi::refused_access(), "refused_access() doesn't say E_ACCESSDENIED");
+        check(!dxgi::on() && dxgi::fbo() == 0 && !dxgi::queues(), "the swap chain is still on after its refusal");
+        printf("refused: %s\n", why.c_str());
+        fake_swap_refuse(E_FAIL);   // another refusal isn't E_ACCESSDENIED's
+        check(!dxgi::start(nullptr, 640, 480, why) && !dxgi::refused_access(), "another refusal taken as E_ACCESSDENIED");
+        fake_swap_refuse(S_OK);   // then made: the refusal forgotten
+        check(dxgi::start(nullptr, 640, 480, why) && dxgi::on() && dxgi::fbo() != 0 && !dxgi::refused_access(),
+              "no swap chain once Windows lets it be made");
+        dxgi::stop();
+        check(!dxgi::on() && dxgi::fbo() == 0, "the swap chain still on after stop()");
+        // AMD's OpenGL strings (its Windows driver's vendor; a renderer's name) told from the others'
+        const struct {
+            const char *vendor, *renderer;
+            bool amd;
+        } cards[] = {{"ATI Technologies Inc.", "AMD Radeon(TM) Graphics", true}, {"ATI Technologies Inc.", "Pretend", true},
+                     {"Pretend", "Radeon RX 580", true}, {"NVIDIA Corporation", "NVIDIA GeForce GTX 1650/PCIe/SSE2", false},
+                     {"Intel", "Intel(R) UHD Graphics 620", false}, {"Microsoft Corporation", "GDI Generic", false}};
+        for (const auto &c : cards) {
+            fake_gl_vendor(c.vendor, c.renderer);
+            if (dxgi::gl_amd() != c.amd) printf("FAILED: gl_amd() on \"%s\" / \"%s\"\n", c.vendor, c.renderer), g_failed++;
+        }
+        fake_gl_vendor("Pretend", "Pretend");
+        printf("%s\n", g_failed ? "FAILED" : "ok");
+        return g_failed ? 1 : 0;
+    }
+    if (mode == "adapter") {   // amd_adapter(): which PCs open_gl puts OpenGL on a window of its own on by itself
+        const unsigned amd_nvidia[] = {0x10de, 0x1002}, nvidia_intel[] = {0x10de, 0x8086}, soft_amd[] = {0x1002, 0x1414};
+        const int none_soft[] = {0, 0}, amd_soft[] = {1, 1};
+        const struct {
+            const char *what;
+            int n;
+            const unsigned *vendors;
+            const int *software;
+            bool fail, amd;
+        } pcs[] = {{"an NVIDIA card and an AMD one", 2, amd_nvidia, none_soft, false, true},
+                   {"an AMD card alone", 1, amd_nvidia + 1, none_soft, false, true},
+                   {"NVIDIA and Intel cards", 2, nvidia_intel, none_soft, false, false},
+                   {"no adapter listed", 0, nullptr, nullptr, false, false},
+                   {"software adapters only, one of them AMD's", 2, soft_amd, amd_soft, false, false},
+                   {"an AMD card, but DXGI can't be asked", 1, amd_nvidia + 1, none_soft, true, false}};
+        for (const auto &pc : pcs) {
+            fake_adapters(pc.n, pc.vendors, pc.software);
+            fake_dxgi_fail(pc.fail);
+            const bool amd = dxgi::amd_adapter();
+            printf("adapter: %s: %s\n", pc.what, amd ? "AMD" : "not AMD");
+            if (amd != pc.amd) printf("FAILED: amd_adapter() on %s\n", pc.what), g_failed++;
+        }
+        fake_dxgi_fail(0);
+        fake_adapters(0, nullptr, nullptr);
+        printf("%s\n", g_failed ? "FAILED" : "ok");
+        return g_failed ? 1 : 0;
+    }
     std::string why;
     if (!dxgi::start(nullptr, 640, 480, why)) {
         printf("FAILED: no swap chain on the pretend device: %s\n", why.c_str());

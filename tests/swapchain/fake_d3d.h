@@ -40,6 +40,17 @@ void fake_composed(int refreshes, long long lag_ns);
    with no present after it, the last ones are never named shown (a Windows 11 VM's, measured) */
 void fake_statistics_at_present(int on);
 
+/* Every swap chain made from now on refused with `hr` (S_OK: made again), as Windows refuses one
+   with E_ACCESSDENIED on a window something else presents to (an AMD driver's OpenGL Triple Buffering) */
+void fake_swap_refuse(long hr);
+/* OpenGL's GL_VENDOR and GL_RENDERER strings ("Pretend" both, at first) */
+void fake_gl_vendor(const char *vendor, const char *renderer);
+/* The adapters the factory lists (EnumAdapters1), in order: their PCI vendor ids (0x1002 AMD, 0x10de
+   NVIDIA, 0x8086 Intel, 0x1414 Microsoft's) and whether each is a software one; none at first */
+void fake_adapters(int n, const unsigned *vendors, const int *software);
+/* CreateDXGIFactory1 fails (DXGI can't be asked) while on */
+void fake_dxgi_fail(int on);
+
 /* The number the next picture OpenGL hands over carries (set before each is "drawn") */
 extern volatile long long fake_drawn;
 

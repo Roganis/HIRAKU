@@ -114,6 +114,29 @@ SDL_Window *g_win = nullptr;
 SDL_Renderer *g_ren = nullptr;
 SDL_Texture *g_tex = nullptr;
 SDL_GLContext g_gl = nullptr;     // OpenGL (the picture modes, runtime/host/picture.h), else the SDL renderer
+#ifdef _WIN32
+// OpenGL's context made on a hidden window of its own, the game's window (g_win) made without OpenGL
+// and given only the DXGI swap chain. A graphics driver that takes over a window OpenGL is set up on
+// (AMD's "OpenGL Triple Buffering") then has no hold on the game's: Windows refused the swap chain
+// there (E_ACCESSDENIED). open_gl does it by itself where DXGI lists an AMD card and OpenGL is AMD's;
+// HK_GL_OWN_WINDOW=0: never, any other value: always. Null: OpenGL on g_win
+SDL_Window *g_gl_win = nullptr;
+// How open_gl chose about g_gl_win, for start_dxgi's words when the swap chain is refused:
+// plain (no AMD card listed, or OpenGL not AMD's), off (HK_GL_OWN_WINDOW=0), split (a
+// window for each monitor), failed (no hidden window or context for it), own (g_gl_win made)
+enum class GlOwn { plain, off, split, failed, own };
+GlOwn g_gl_own = GlOwn::plain;
+// OpenGL's own swap in use because Windows refused the swap chain with E_ACCESSDENIED, on an AMD
+// card: window_close leaves the windows alone (the driver's hook crashed on their last messages)
+bool g_gl_swap_refused_amd = false;
+#endif
+// The window OpenGL's context is made current on: OpenGL's own (g_gl_win), else the game's
+SDL_Window *gl_window() {
+#ifdef _WIN32
+    if (g_gl_win) return g_gl_win;
+#endif
+    return g_win;
+}
 std::string g_shaders_dir, g_title, g_macro;   // g_macro: the code macro being typed, for the title
 bool g_title_dirty = false;
 std::vector<std::string> g_picture_config;
@@ -481,8 +504,55 @@ bool open_gl(const char *title, int scale) {
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
-    g_win = SDL_CreateWindow(title, window_width(scale), 480 * scale, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
-    if (g_win) g_gl = SDL_GL_CreateContext(g_win);
+#ifdef _WIN32
+    // OpenGL on a hidden window of its own (g_gl_win): HK_GL_OWN_WINDOW unset or empty: where DXGI lists
+    // an AMD card and OpenGL turns out to be AMD's; 0: never; anything else: always. Without an AMD card
+    // nothing of it is tried (no window, no context): the plain way below, as before
+    const char *e = getenv("HK_GL_OWN_WINDOW");
+    const bool forced = e && *e && strcmp(e, "0") != 0, automatic = !e || !*e;
+    g_gl_own = forced || automatic ? GlOwn::plain : GlOwn::off;
+    // (the second window, when split, presents with OpenGL's own swap: OpenGL on the game's windows then)
+    if ((forced || automatic) && g_split) {
+        g_gl_own = GlOwn::split;
+        if (forced)
+            fprintf(stderr, "video: HK_GL_OWN_WINDOW is set, but not used with a window for each monitor (the second "
+                            "presents with OpenGL): OpenGL on the game's windows\n");
+    } else if (forced || (automatic && dxgi::amd_adapter())) {
+        const char *who = forced ? "HK_GL_OWN_WINDOW is set" : "an AMD card";
+        if (!(g_gl_win = SDL_CreateWindow("", 16, 16, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN))) {
+            fprintf(stderr, "video: %s, but there is no window for OpenGL (%s): OpenGL on the game's window\n", who, SDL_GetError());
+            g_gl_own = GlOwn::failed;
+        } else if (!(g_gl = SDL_GL_CreateContext(g_gl_win))) {   // (current on it: gl_amd can ask)
+            fprintf(stderr, "video: %s, but no OpenGL context on a window of its own (%s): OpenGL on the game's window\n", who,
+                    SDL_GetError());
+            g_gl_own = GlOwn::failed;
+        } else if (!forced && !dxgi::gl_amd()) {   // an AMD card, but OpenGL on another: as if nothing was tried
+            fprintf(stderr, "video: an AMD card, but OpenGL isn't AMD's (another card draws): OpenGL on the game's window\n");
+        } else {
+            g_gl_own = GlOwn::own;
+            if (forced) fprintf(stderr, "video: OpenGL on a window of its own (HK_GL_OWN_WINDOW is set)\n");
+            else
+                fprintf(stderr, "video: an AMD card: OpenGL on a window of its own, the game's window left to the DXGI swap chain "
+                                "(Radeon Software's \"OpenGL Triple Buffering\" takes over a window OpenGL is set up on; "
+                                "HK_GL_OWN_WINDOW=0 turns this off)\n");
+        }
+        if (g_gl_own != GlOwn::own) {
+            if (g_gl) SDL_GL_DestroyContext(g_gl);
+            if (g_gl_win) SDL_DestroyWindow(g_gl_win);
+            g_gl = nullptr, g_gl_win = nullptr;
+        }
+    }
+    if (g_gl_win) {   // the game's window without OpenGL: no pixel format, nothing of OpenGL's on it
+        g_win = SDL_CreateWindow(title, window_width(scale), 480 * scale, SDL_WINDOW_RESIZABLE);
+        if (g_win && (SDL_GetWindowFlags(g_win) & SDL_WINDOW_OPENGL))   // (SDL set OpenGL up on it all the same)
+            fprintf(stderr, "video: OpenGL on a window of its own, but SDL made the game's window an OpenGL one all the same\n");
+        if (!g_win) SDL_GL_DestroyContext(g_gl), g_gl = nullptr;   // (no window: below, nothing left open)
+    } else
+#endif
+    {
+        g_win = SDL_CreateWindow(title, window_width(scale), 480 * scale, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
+        if (g_win) g_gl = SDL_GL_CreateContext(g_win);
+    }
     if (g_gl) SDL_GL_SetSwapInterval(0);   // as with the renderer: presenting never waits for the display
     if (g_gl && picture::init(g_shaders_dir, g_picture_config)) {
         picture::set_monitor(core().monitor_khz());
@@ -496,6 +566,10 @@ bool open_gl(const char *title, int scale) {
     picture::shutdown();
     if (g_gl) SDL_GL_DestroyContext(g_gl);
     if (g_win) SDL_DestroyWindow(g_win);
+#ifdef _WIN32
+    if (g_gl_win) SDL_DestroyWindow(g_gl_win);
+    g_gl_win = nullptr;
+#endif
     g_gl = nullptr;
     g_win = nullptr;
     return false;
@@ -654,7 +728,7 @@ bool open_second(const std::string &title, int scale, bool fullscreen) {
         g_win2 = SDL_CreateWindow((title + " - 2P").c_str(), ww, wh, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
         if (!g_win2 || !SDL_GL_MakeCurrent(g_win2, g_gl)) return false;
         SDL_GL_SetSwapInterval(0);
-        SDL_GL_MakeCurrent(g_win, g_gl);
+        SDL_GL_MakeCurrent(gl_window(), g_gl);
     } else {
         if (!SDL_CreateWindowAndRenderer((title + " - 2P").c_str(), ww, wh, SDL_WINDOW_RESIZABLE, &g_win2, &g_ren2)) return false;
         SDL_SetRenderVSync(g_ren2, 0);
@@ -890,18 +964,75 @@ static void log_display(const char *when) {
 }
 
 #ifdef _WIN32
+// OpenGL on a window of its own (g_gl_win) without its swap chain: the game's window made again with
+// OpenGL, its place, size, title and full screen kept, and the context made current on it (the second
+// window, g_win2, shares the context the same way); OpenGL's own window let go. running: in the game
+// (display pacing told of the new window)
+static void gl_onto_game_window(bool running) {
+    SDL_Window *was = g_win;
+    int x = 0, y = 0, w = 0, h = 0;
+    SDL_GetWindowPosition(was, &x, &y);
+    SDL_GetWindowSize(was, &w, &h);
+    const bool fs = SDL_GetWindowFlags(was) & SDL_WINDOW_FULLSCREEN;
+    const std::string title = SDL_GetWindowTitle(was) ? SDL_GetWindowTitle(was) : g_title;
+    // (made hidden and shown once the other is gone: never two on the screen. The attributes of
+    // open_gl's are still set: the same pixel format as OpenGL's own window, so the context fits it)
+    SDL_Window *win = SDL_CreateWindow(title.c_str(), std::max(1, w), std::max(1, h), SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    if (!win || !SDL_GL_MakeCurrent(win, g_gl)) {
+        fprintf(stderr, "video: no window with OpenGL for OpenGL's own swap (%s): no pictures\n", SDL_GetError());
+        if (win) SDL_DestroyWindow(win);
+        SDL_GL_MakeCurrent(g_gl_win, g_gl);
+        return;
+    }
+    if (running) pacing::shutdown();   // (it holds the window)
+    if (fs) SDL_SetWindowFullscreen(was, false);
+    SDL_DestroyWindow(was);
+    g_win = win;
+    SDL_GL_SetSwapInterval(0);   // (this window's swap: never waits for the display)
+    SDL_SetWindowPosition(g_win, x, y);
+    SDL_ShowWindow(g_win);
+    if (fs) SDL_SetWindowFullscreen(g_win, true);
+    SDL_DestroyWindow(g_gl_win);
+    g_gl_win = nullptr;
+    picture::set_window_fbo(0);
+    if (running) {
+        pacing::init(g_win, g_display_sync);
+        log_display("made again with OpenGL");
+    }
+    fprintf(stderr, "video: the game's window made again with OpenGL on it, for OpenGL's own swap\n");
+}
+
 // The window's pictures through a DXGI flip-model swap chain (swapchain.h), where the driver lets
 // OpenGL draw into it; else OpenGL's own swap, as before
 static void start_dxgi() {
     void *hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(g_win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    void *gl_hwnd = g_gl_win ? SDL_GetPointerProperty(SDL_GetWindowProperties(g_gl_win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr) : nullptr;
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(g_win, &w, &h);
     std::string why;
-    if (hwnd && dxgi::start(hwnd, w, h, why)) fprintf(stderr, "video: presented through a DXGI flip-model swap chain\n");
-    else
-        fprintf(stderr, "video: OpenGL's own swap (no DXGI flip-model swap chain: %s); a PC game in full screen on an NVIDIA "
-                        "card then needs NVIDIA's \"Vulkan/OpenGL present method\" set to \"Prefer layered on DXGI Swapchain\" "
-                        "for this program\n", hwnd ? why.c_str() : "no window handle");
+    if (hwnd && dxgi::start(hwnd, w, h, why, gl_hwnd)) {
+        fprintf(stderr, "video: presented through a DXGI flip-model swap chain\n");
+        if (g_gl_win) fprintf(stderr, "video: OpenGL on a window of its own: the game's window has only the DXGI swap chain\n");
+    } else {
+        // Windows refuses the swap chain (E_ACCESSDENIED) on a window something else presents to: on an
+        // AMD card, Radeon Software's "OpenGL Triple Buffering" takes over a window OpenGL is set up on
+        const bool refused = hwnd && dxgi::refused_access(), amd = dxgi::gl_amd();
+        if (!amd)
+            fprintf(stderr, "video: OpenGL's own swap (no DXGI flip-model swap chain: %s); a PC game in full screen on an NVIDIA "
+                            "card then needs NVIDIA's \"Vulkan/OpenGL present method\" set to \"Prefer layered on DXGI Swapchain\" "
+                            "for this program\n", hwnd ? why.c_str() : "no window handle");
+        else if (refused)   // (what else may help: OpenGL off the game's window, where it wasn't)
+            fprintf(stderr, "video: OpenGL's own swap (no DXGI flip-model swap chain: %s); on an AMD card Radeon Software's "
+                            "\"OpenGL Triple Buffering\" does this: turn it off for HIRAKU (Radeon Software > Gaming > Graphics > "
+                            "Advanced)%s\n", why.c_str(),
+                    g_gl_own == GlOwn::off     ? ", or leave HK_GL_OWN_WINDOW unset (it is 0), so OpenGL goes on a window of its own"
+                    : g_gl_own == GlOwn::split ? ", or play in one window (with a window for each monitor OpenGL stays on the game's windows)"
+                    : g_gl_own == GlOwn::plain ? ", or try HK_GL_OWN_WINDOW=1, which keeps OpenGL off the game's window"
+                                               : "");
+        else fprintf(stderr, "video: OpenGL's own swap (no DXGI flip-model swap chain: %s)\n", hwnd ? why.c_str() : "no window handle");
+        g_gl_swap_refused_amd = refused && amd;
+        if (g_gl_win) gl_onto_game_window(false);
+    }
     picture::set_window_fbo(dxgi::fbo());
 }
 #endif
@@ -1382,7 +1513,7 @@ static void present_second(const uint32_t *rgb, int w, int h, double aspect, uin
             SwapTime timed;
             SDL_GL_SwapWindow(g_win2);
         }
-        SDL_GL_MakeCurrent(g_win, g_gl);
+        SDL_GL_MakeCurrent(gl_window(), g_gl);
 #ifdef _WIN32
         picture::set_window_fbo(dxgi::fbo());
 #endif
@@ -1834,6 +1965,8 @@ static void show_frame(const uint32_t *rgb, int w, int h, double frame_aspect, b
         }
 #ifdef _WIN32
         dxgi::resize(ww, wh);   // the swap chain's buffers at the window's size (fullscreen, a resize)
+        // (the swap chain gone at a resize, OpenGL on a window of its own: that window can't show anything)
+        if (g_gl_win && !dxgi::on()) gl_onto_game_window(true);
         picture::set_window_fbo(dxgi::fbo());
 #endif
         // letterboxed at the monitor's shape (Core::display_aspect), as SDL_LOGICAL_PRESENTATION_LETTERBOX
@@ -2754,6 +2887,22 @@ void window_close() {
     pacing::shutdown();
     close_audio();
 #ifdef _WIN32
+    // OpenGL's own swap because Windows refused the swap chain (E_ACCESSDENIED) on an AMD card: the
+    // driver's hook on the window (Radeon Software's OpenGL Triple Buffering) crashed answering the
+    // message of leaving full screen or hiding the window below (atio6axx.dll reading address 0x514),
+    // the context still there, and the program ended with an error on its way out. No message is sent
+    // to the windows then: they, OpenGL's context and SDL's video are left for Windows to close with
+    // the process. picture::shutdown still runs: it ends the thread that makes the picture modes ready
+    // (a thread left running would end the program with an error at exit); of windows it closes only
+    // that thread's hidden one, which never presents and never was full screen.
+    // HK_WINDOW_CLOSE_PLAIN=1: closed as before, to compare
+    if (const char *plain = getenv("HK_WINDOW_CLOSE_PLAIN"); g_gl_swap_refused_amd && !dxgi::on() && !(plain && *plain && strcmp(plain, "0") != 0)) {
+        fprintf(stderr, "window: the windows are left for Windows to close with the program (OpenGL's own swap on an AMD "
+                        "card whose driver took the window over: closing them crashed in the driver; HK_WINDOW_CLOSE_PLAIN=1 "
+                        "closes them)\n");
+        if (g_gl) picture::shutdown();
+        return;
+    }
     // Windows: out of full screen and hidden first, while the OpenGL context is still there and
     // current. SDL_DestroyWindow leaves full screen itself (SetWindowPos) and a graphics driver that
     // watches the window from a hook of its own answers those messages: after the context was deleted,
@@ -2777,6 +2926,10 @@ void window_close() {
         SDL_GL_DestroyContext(g_gl);
     }
     if (g_win) SDL_DestroyWindow(g_win);
+#ifdef _WIN32
+    if (g_gl_win) SDL_DestroyWindow(g_gl_win);   // (OpenGL's own window: its context gone above)
+    g_gl_win = nullptr;
+#endif
     SDL_Quit();
 }
 

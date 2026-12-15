@@ -300,9 +300,15 @@ static ULONG STDMETHODCALLTYPE factory_release(IDXGIFactory2 *f) {
     (void)f;
     return 0;
 }
+static HRESULT g_swap_refusal = S_OK;
+void fake_swap_refuse(long hr) { g_swap_refusal = (HRESULT)hr; }
 static HRESULT STDMETHODCALLTYPE factory_swap(IDXGIFactory2 *f, IUnknown *dev, HWND hwnd, const DXGI_SWAP_CHAIN_DESC1 *desc,
                                               const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *full, IDXGIOutput *output, IDXGISwapChain1 **out) {
     (void)f, (void)dev, (void)hwnd, (void)desc, (void)full, (void)output;
+    if (FAILED(g_swap_refusal)) {
+        *out = NULL;
+        return g_swap_refusal;
+    }
     *out = &g_swap;
     return S_OK;
 }
@@ -310,6 +316,46 @@ static HRESULT STDMETHODCALLTYPE factory_associate(IDXGIFactory2 *f, HWND hwnd, 
     (void)f, (void)hwnd, (void)flags;
     return S_OK;
 }
+/* fake_adapters: the factory's list */
+#define ADAPTERS 8
+typedef struct {
+    IDXGIAdapter1 iface;
+    DXGI_ADAPTER_DESC1 desc;
+} Adapter;
+static Adapter g_adapters[ADAPTERS];
+static int g_n_adapters = 0;
+static ULONG STDMETHODCALLTYPE adapter_release(IDXGIAdapter1 *a) {
+    (void)a;
+    return 0;
+}
+static HRESULT STDMETHODCALLTYPE adapter_desc(IDXGIAdapter1 *a, DXGI_ADAPTER_DESC1 *d) {
+    *d = ((Adapter *)a)->desc;
+    return S_OK;
+}
+static IDXGIAdapter1Vtbl adapter_vtbl;
+void fake_adapters(int n, const unsigned *vendors, const int *software) {
+    int i;
+    adapter_vtbl.Release = adapter_release, adapter_vtbl.GetDesc1 = adapter_desc;
+    g_n_adapters = n < ADAPTERS ? n : ADAPTERS;
+    for (i = 0; i < g_n_adapters; i++) {
+        memset(&g_adapters[i], 0, sizeof g_adapters[i]);
+        g_adapters[i].iface.lpVtbl = &adapter_vtbl;
+        g_adapters[i].desc.VendorId = vendors[i];
+        g_adapters[i].desc.Flags = software && software[i] ? DXGI_ADAPTER_FLAG_SOFTWARE : 0;
+    }
+}
+static HRESULT STDMETHODCALLTYPE factory_adapter(IDXGIFactory2 *f, UINT i, IDXGIAdapter1 **out) {
+    (void)f;
+    if (i >= (UINT)g_n_adapters) {
+        *out = NULL;
+        return DXGI_ERROR_NOT_FOUND;
+    }
+    *out = &g_adapters[i].iface;
+    return S_OK;
+}
+static int g_dxgi_fail = 0;
+void fake_dxgi_fail(int on) { g_dxgi_fail = on; }
+
 static IDXGIFactory2Vtbl factory_vtbl;
 static IDXGIFactory2 g_factory = {&factory_vtbl};
 
@@ -324,7 +370,7 @@ static void make(void) {
     ctx_vtbl.QueryInterface = ctx_qi, ctx_vtbl.Release = ctx_release, ctx_vtbl.CopyResource = ctx_copy;
     dev_vtbl.QueryInterface = dev_qi, dev_vtbl.Release = dev_release, dev_vtbl.CreateTexture2D = dev_texture;
     factory_vtbl.Release = factory_release, factory_vtbl.CreateSwapChainForHwnd = factory_swap;
-    factory_vtbl.MakeWindowAssociation = factory_associate;
+    factory_vtbl.MakeWindowAssociation = factory_associate, factory_vtbl.EnumAdapters1 = factory_adapter;
     tex_vtbl.QueryInterface = tex_qi, tex_vtbl.AddRef = tex_addref, tex_vtbl.Release = tex_release;
     g_back_tex.iface.lpVtbl = &tex_vtbl;
     g_back_tex.stamp = -1;
@@ -343,6 +389,10 @@ HRESULT WINAPI D3D11CreateDevice(IDXGIAdapter *adapter, D3D_DRIVER_TYPE type, HM
 HRESULT WINAPI CreateDXGIFactory1(REFIID riid, void **factory) {
     (void)riid;
     make();
+    if (g_dxgi_fail) {
+        *factory = NULL;
+        return DXGI_ERROR_UNSUPPORTED;
+    }
     *factory = &g_factory;
     return S_OK;
 }
@@ -365,9 +415,10 @@ static struct {
     unsigned name, type;
 } g_attached[NAMES];   /* each framebuffer's colour attachment */
 
+static const char *g_vendor = "Pretend", *g_renderer = "Pretend";
+void fake_gl_vendor(const char *vendor, const char *renderer) { g_vendor = vendor, g_renderer = renderer; }
 static const unsigned char *WINAPI gl_get_string(unsigned what) {
-    (void)what;
-    return (const unsigned char *)"Pretend";
+    return (const unsigned char *)(what == 0x1F00 /* GL_VENDOR */ ? g_vendor : what == 0x1F01 /* GL_RENDERER */ ? g_renderer : "Pretend");
 }
 static const char *WINAPI wgl_extensions(HDC dc) {
     (void)dc;

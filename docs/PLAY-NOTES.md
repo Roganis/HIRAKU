@@ -302,6 +302,27 @@ royale's **Interlacing - Toggle**, or set Lola's **Console timing** to 0 (auto).
 - If OpenGL 3.3 isn't available, the game says so and shows sharp pixels.
 - The shaders themselves: `shaders/README.md`.
 
+**Windows and the graphics driver:** OpenGL draws the picture and a DXGI flip-model swap chain
+shows it (the log's `video: presented through a DXGI flip-model swap chain`). Where the swap chain
+can't be made, the game falls back to OpenGL's own swap and the log says why. On an AMD card,
+Radeon Software's "OpenGL Triple Buffering" seems to take over a window OpenGL is set up on (a
+player's logs; not seen on hardware of ours), and Windows then refuses the swap chain (`0x80070005`): in full screen the picture can stay black, each
+picture takes much longer to draw, and the game crashed in the driver on its way out. Turn the
+setting off for HIRAKU (Radeon Software > Gaming > Graphics > Advanced). Two things go with it:
+- On an AMD card whose OpenGL is AMD's, the game sets OpenGL up on a hidden window of its own by
+  itself, and the game's window gets only the swap chain, so the driver has nothing of OpenGL's to
+  take over there (the log's `video: an AMD card: OpenGL on a window of its own`). Other cards
+  are left as they were. `HK_GL_OWN_WINDOW=0` turns it off; `HK_GL_OWN_WINDOW=1` does it on any
+  card. Where the swap chain still can't be made, the game's window is made again with OpenGL on
+  it and the game goes on with OpenGL's own swap. Not used with a window for each monitor (the
+  second window shows its picture with OpenGL). One player's AMD card gave a picture this way,
+  Triple Buffering on, with `HK_GL_OWN_WINDOW=1`; the automatic choice itself hasn't run on an
+  AMD card yet.
+- When the swap chain was refused that way on an AMD card, the game leaves its windows for Windows
+  to close when the program ends, rather than close them itself: the driver crashed on the
+  messages that closing them sends. The log says `window: the windows are left for Windows to
+  close`. `HK_WINDOW_CLOSE_PLAIN=1` closes them as before, to compare.
+
 ## Controllers
 
 Joysticks are opened at start and when plugged in. The console lists them as `joy0`, `joy1` and so on.

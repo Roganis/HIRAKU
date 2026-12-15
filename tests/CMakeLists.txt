@@ -116,6 +116,8 @@ if(WIN32 AND TARGET hiraku_host)
   # ... the frames' own pictures presented by the game's thread (HK_DXGI_QUEUE_OWN=0), and the
   # cabinet's tight case: a frame's work, a refresh and its pictures' drawing more than a frame
   add_test(NAME swapchain_own COMMAND test_swapchain own)
+  add_test(NAME swapchain_refused COMMAND test_swapchain refused)   # (the refusal an AMD driver's setting brings, told apart)
+  add_test(NAME swapchain_adapter COMMAND test_swapchain adapter)   # (an AMD card found among DXGI's adapters, or not)
   add_test(NAME swapchain_tight COMMAND test_swapchain tight 120 5.0 900)
   # ... and a display that holds some of the game's thread's presents: the bursts after them late, and
   # the log's account of each (host/breaks.h) naming the present as what made them late

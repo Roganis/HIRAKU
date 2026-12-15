@@ -365,8 +365,8 @@ Full history: docs/PLAN-HISTORY.md §19.
 - (owner) The MDEC's timing against a cabinet: a frame-exact recording of a real DDR 2ndMIX's or
   GuitarFreaks 2ndMIX's opening (a new picture every 4 refreshes? the title flash on the music's
   last beat?). The 9,000 a second is the design figure, never measured; DuckStation's 12,600 gives
-  ddr2m a picture every 3 or 4 vblanks. A regress case for the default (`ddr2m-attract-mdec`) waits
-  for the owner's OK.
+  ddr2m a picture every 3 or 4 vblanks. The default has a regress case of its own
+  (`ddr2m-attract-mdec`, its baseline recorded 2026-12-11).
 - (owner) A session between two machines over TCP: checked only over loopback (two Wine processes, 2026-10-17, §26).
 - (build) GF/DM e-AMUSEMENT: a cleared stage checked in the game, the shop ranking, the internet ranking (`ir`, `irdata`), the land event, KONAMI ID (`userid.ctou` answers 112).
 - (build) Build `oracle/mame-patches/ksys573-dma.patch` into a MAME to check `gtrfrk9m`'s departure against it.

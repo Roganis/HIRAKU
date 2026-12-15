@@ -510,9 +510,21 @@ int main(int argc, char **argv) {
     text(e, "/ea3/id/softid", softid, sizeof softid);
     text(e, "/ea3/id/hardid", hardid, sizeof hardid);
     text(e, "/ea3/id/accountid", account, sizeof account);
-    // HK_PC64_PCBID: the cabinet's own PCB ID (20 hex digits: hiraku-pc's -p) in place of ea3-config's
+    // HK_PC64_PCBID: the cabinet's own PCB ID (20 hex digits: hiraku-pc's -p) in place of ea3-config's,
+    // in the config itself: ea3_boot takes the calls' PCB ID (srcid) and sets system_id again from
+    // /ea3/id/pcbid, so the environment alone wasn't enough (the calls went out as ea3-config's).
+    // Without it, ea3-config's own, as before
     const char *own_id = getenv("HK_PC64_PCBID");
-    if (own_id && strlen(own_id) == 20) snprintf(pcbid, sizeof pcbid, "%s", own_id);
+    if (own_id && strlen(own_id) == 20 && strspn(own_id, "0123456789ABCDEFabcdef") == 20) {
+        snprintf(pcbid, sizeof pcbid, "%s", own_id);
+        node_t id = property_search(e, NULL, "/ea3/id");
+        if (id) {
+            drop(e, id, "pcbid");
+            property_node_create(e, id, NODE_STR, "pcbid", pcbid);
+        } else
+            property_node_create(e, NULL, NODE_STR, "/ea3/id/pcbid", pcbid);
+        pc64_log("PCB ID: the cabinet's own (hiraku-pc's -p) in place of ea3-config's");   // (never the ID itself)
+    }
     // HK_PC64_MARKET: the cabinet's market (dest: J Japan, A Asia, K Korea, U the USA) in place of
     // ea3-config's. The game writes a mark of its market (dev/raw/X.dest) at its first start and
     // won't start as another while one is there (dll_entry_init): the others' put aside

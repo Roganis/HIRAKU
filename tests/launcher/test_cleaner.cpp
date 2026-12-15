@@ -80,6 +80,30 @@ int main() {
     same(c, "see https://github.com/Roganis/HIRAKU/issues/10");
     same(c, "-url localhost:8080");
 
+    // the servers the launcher names (Settings', a game's own): wherever they are written
+    {
+        report::Cleaner n;
+        n.servers << report::Cleaner::hostOf("http://Shop-Server.example.net:8083/core") << report::Cleaner::hostOf("arcadebox:8083")
+                  << report::Cleaner::hostOf("[2001:db8::7]:8083") << report::Cleaner::hostOf("localhost:8083")
+                  << report::Cleaner::hostOf("");
+        becomes(n, "e-AMUSEMENT: can't find shop-server.example.net", "e-AMUSEMENT: can't find <server>");
+        becomes(n, "the server arcadebox didn't answer", "the server <server> didn't answer");
+        gone(n, "$ hiraku-pc -url arcadebox:8083 -p 0123456789ABCDEF0123", "arcadebox");
+        gone(n, "e-AMUSEMENT: online, http://shop-server.example.net:8083/core", "shop-server");
+        gone(n, "e-AMUSEMENT: online, http://shop-server.example.net:8083/core", "/core");
+        same(n, "arcadeboxes and arcadebox-2 are other words");   // (whole names only)
+        same(n, "e-AMUSEMENT at http://127.0.0.1:47123/");         // (this computer's: kept)
+        same(n, "-url localhost:8083");
+    }
+    {
+        bool ok = report::Cleaner::hostOf("http://my-server.example.net:8083/core?x=1") == "my-server.example.net" &&
+                  report::Cleaner::hostOf("192.0.2.10:8083") == "192.0.2.10" && report::Cleaner::hostOf("my-server.example.net") == "my-server.example.net" &&
+                  report::Cleaner::hostOf("http://[2001:db8::7]:8083/") == "2001:db8::7" && report::Cleaner::hostOf("2001:db8::7") == "2001:db8::7" &&
+                  report::Cleaner::hostOf(" ").isEmpty();
+        printf("%shostOf: host:port, http://host:port/path, [v6]:port, a bare v6 address\n", ok ? "ok    " : "FAIL  ");
+        failed += !ok;
+    }
+
     // what a report is read for: times, a crash's place, C++ names, versions
     same(c, "12:34:56 frame 600");
     same(c, "crash in hiraku-popn14+0x1a2b3c (runtime/host/window.cpp:1122)");

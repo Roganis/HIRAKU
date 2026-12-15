@@ -814,6 +814,7 @@ if(Qt6_FOUND AND TARGET hiraku_hidout)
     launcher/controlsdialog.cpp
     launcher/lightsdialog.cpp
     launcher/dipsdialog.cpp
+    launcher/gameserverdialog.cpp
     launcher/modsdialog.cpp
     launcher/modsettingsdialog.cpp
     launcher/music.cpp

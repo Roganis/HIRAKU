@@ -44,6 +44,7 @@
 #include "scriptfont.h"
 #include "nvidia.h"
 #include "dipsdialog.h"
+#include "gameserverdialog.h"
 #include "modsdialog.h"
 #include "modsettingsdialog.h"
 #include "theme.h"
@@ -162,6 +163,8 @@ int main(int argc, char **argv) {
         else if (what.startsWith("mod-settings:"))   // (a given mod's: mod-settings:GAME/FOLDER)
             win = new ModSettingsDialog(what.mid(13).section('/', 0, 0), what.mid(13).section('/', 1), &w);
         else if (what == "dips") win = new DipsDialog("popn1j", "pop'n music", &w);
+        else if (what == "game-server") win = new GameServerDialog("popn15", "pop'n music 15 ADVENTURE", true, false, &w);   // (its choice as launcher.ini has it)
+        else if (what.startsWith("game-server:")) win = new GameServerDialog(what.mid(12), what.mid(12), false, false, &w);   // (another game's, by id)
         else if (what == "about") win = new AboutDialog(&w);
         else if (what == "capture") win = new CaptureDialog("P1 Turntable", false, &w);   // (one binding, its 6 s)
         else if (what == "capture-all") win = new CaptureDialog("P1 Button 3", false, &w, "3 of 16", true);   // (Bind all's walk)

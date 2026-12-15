@@ -4,6 +4,8 @@
 #include <QDir>
 #include <QRegularExpression>
 
+#include <algorithm>
+
 namespace report {
 
 namespace {
@@ -127,7 +129,28 @@ QString Cleaner::clean(const QString &text) {
         if (kept(m.captured(1)) || files.contains(m.captured(2).toLower())) return m.captured(0);
         return "<server>:" + m.captured(3);
     });
+    // the servers the launcher names, where the above didn't see them: a name alone ("can't find
+    // NAME"), one without a dot, an address of this computer's private network kept above (the
+    // longer first: a name that holds another)
+    QStringList known;
+    for (const QString &h : servers)
+        if (h.size() >= 3 && !kept(h) && h != "0.0.0.0" && !known.contains(h, Qt::CaseInsensitive)) known << h;
+    std::sort(known.begin(), known.end(), [](const QString &a, const QString &b) { return a.size() > b.size(); });
+    for (const QString &h : known) {
+        const QRegularExpression re("(?<![\\w.-])" + QRegularExpression::escape(h) + "(?![\\w-]|\\.\\w)", QRegularExpression::CaseInsensitiveOption);
+        s.replace(re, "<server>");
+    }
     return s;
+}
+
+QString Cleaner::hostOf(const QString &url) {
+    QString h = url.trimmed();
+    if (const qsizetype at = h.indexOf("://"); at >= 0) h = h.mid(at + 3);
+    h = h.section('/', 0, 0).section('?', 0, 0);
+    if (const qsizetype at = h.lastIndexOf('@'); at >= 0) h = h.mid(at + 1);   // (user@host)
+    if (h.startsWith('[')) return h.mid(1).section(']', 0, 0);   // [v6]:port
+    if (h.count(':') == 1) h = h.section(':', 0, 0);   // host:port (more than one: a bare IPv6 address)
+    return h;
 }
 
 }  // namespace report

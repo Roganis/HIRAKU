@@ -122,7 +122,8 @@ In the launcher, pick the game and press **Play**.
   a section each, down its side, for Display, Audio, e-AMUSEMENT, Cabinet I/O, General and Look.
 - On a first boot, the game's test-mode steps are shown under the list.
 - The **Game** menu (or right-click) has the game's own: Mods, Unlocks, Picture, its save folder,
-  **Arguments…** (command-line options for that game) and more.
+  **Arguments…** (command-line options for that game), **e-AMUSEMENT server…** (that game on
+  another server than Settings', [EAMUSE.md](EAMUSE.md#one-game-on-another-server)) and more.
 
 The machine boots like a cabinet. **Fast start-up** (Settings > General, on by default) runs the
 game's start-up as fast as the PC can, without sound, then the game goes on at its own speed; a

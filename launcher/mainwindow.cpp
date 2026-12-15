@@ -78,6 +78,7 @@
 #include "config.h"
 #include "controlsdialog.h"
 #include "dipsdialog.h"
+#include "gameserverdialog.h"
 #include "eemall.h"
 #include "gamecards.h"
 #include "language.h"
@@ -228,6 +229,7 @@ bool lightsFileUsed(const QString &path) {
 static bool installCassette(const Game &g);
 static bool installCd(const Game &g);
 static bool hasNetworkUnit(const Game &g);
+static bool hasEamuse(const Game &g);
 static bool unitInstalled(const Game &g);
 static QString unitState(const Game &g);
 static QString nvramSeed(const Game &g);
@@ -1217,6 +1219,7 @@ static QString statusOf(const Game &g, bool *notable) {
     else if (firstBoot(g)) notes << MainWindow::tr("First boot"), *notable = true;
     if (const int n = cfg::modsOn(g.id).size()) notes << language::trn("MainWindow", "%n mod", "%n mods", n);
     if (!cfg::settings().value("gameArgs/" + g.id).toString().isEmpty()) notes << MainWindow::tr("own arguments");
+    if (const QString ea = GameServerDialog::note(g.id); !ea.isEmpty()) notes << ea;   // (never its address)
     if (cfg::settings().contains("dips/" + g.id)) notes << MainWindow::tr("DIP switches set");
     if (unitState(g) == "on") notes << MainWindow::tr("e-AMUSEMENT unit");
     if (g.loader == "pc64" && cfg::settings().value("singleScreen/" + g.id).toBool()) notes << MainWindow::tr("one 4:3 screen");
@@ -1455,6 +1458,7 @@ void MainWindow::showDetails() {
             h += tr("<p><b>DIP switches:</b> %1 (Game &gt; DIP switches…)</p>").arg(dips.toHtmlEscaped());
         if (const QString own = cfg::settings().value("gameArgs/" + g->id).toString(); !own.isEmpty())
             h += tr("<p>Its own arguments: <tt>%1</tt> (Game &gt; Arguments…)</p>").arg(own.toHtmlEscaped());
+        if (hasEamuse(*g)) h += GameServerDialog::summary(g->id);   // its own server, if it has one (never its address)
         // TR: %1 is the picture mode: "CRT full (crt-royale)", "sharp pixels"
         h += (own ? tr("<p>Picture: %1, with its own settings</p>") : tr("<p>Picture: %1</p>"))
                  .arg(m == "full"    ? tr("CRT full (crt-royale)")
@@ -1533,6 +1537,9 @@ static QString unitState(const Game &g) {
     const QString v = cfg::settings().value("npu/" + g.id).toString();
     return v == "install" || (v == "on" && unitInstalled(g)) ? v : QString();
 }
+// Whether a game calls an e-AMUSEMENT server, as arguments() gives one: the Python and PC cores',
+// and a System 573 game with a network unit
+static bool hasEamuse(const Game &g) { return g.core == "python" || g.core == "pc" || hasNetworkUnit(g); }
 
 // The sound's way out (Settings > Audio), for a game or the game menu
 static void audioArguments(QStringList &a) {
@@ -1634,9 +1641,11 @@ QStringList MainWindow::arguments(const Game &g) const {
     // software one (PLAN.md section 23)
     if (g.core == "python") a << "--renderer" << s.value("video/pythonRenderer", "vk").toString();
     if (g.core == "python" || g.core == "pc") {   // e-AMUSEMENT, as spice2x's options (runtime/shell/eaoptions.h, docs/EAMUSE3.md)
-        // the server: a NET TAISEN room's for a game that battles there, else Settings' (room.h)
-        a << room::serverArguments(s, Room::instance().session(), room::battles(g.netBattle));
-        if (QString p = s.value("eamuse/pcbid").toString(); !p.isEmpty()) a << "-p" << p;
+        // the server: a NET TAISEN room's for a game that battles there, else the game's own (Game >
+        // e-AMUSEMENT server…), else Settings' (room::serverFor), with the PCBID set for it
+        const room::Server server = room::serverFor(s, g.id, Room::instance().session(), room::battles(g.netBattle));
+        a << server.arguments();
+        if (!server.pcbid.isEmpty()) a << "-p" << server.pcbid;
         for (int n = 0; n < 2; n++)
             if (QString c = s.value(QString("eamuse/card%1").arg(n)).toString(); !c.isEmpty()) a << QString("-card%1").arg(n) << c;
         if (QString ac = s.value("eamuse/autocard", "off").toString(); ac != "off") a << "-autocard" << ac;
@@ -1668,14 +1677,15 @@ QStringList MainWindow::arguments(const Game &g) const {
     if (installCassette(g)) a << "--cassette" << "install";
     if (installCd(g)) a << "--cd" << "install";
     // the network unit (Game menu): its data installed from its CD, or fitted, with the e-AMUSEMENT
-    // server set in Settings (else the one in the core, offline)
+    // server the game's own or Settings' (room::serverFor; none: the one in the core, offline)
     if (unitState(g) == "install") a << "--cd" << "hdd";
     else if (unitState(g) == "on") {
         a << "--npu";
-        if (QString url = s.value("eamuse/url", s.value("eamuse/server")).toString().trimmed(); !url.isEmpty()) {
-            a << "--eamuse" << (url.contains("://") ? url : "http://" + url + "/");
-            // the cabinet's own PCBID for that server (Settings > e-AMUSEMENT), as the other games get it
-            if (QString p = s.value("eamuse/pcbid").toString(); !p.isEmpty()) a << "-p" << p;
+        const room::Server server = room::serverFor(s, g.id, Room::instance().session(), room::battles(g.netBattle));
+        if (!server.url.isEmpty()) {
+            a << "--eamuse" << (server.url.contains("://") ? server.url : "http://" + server.url + "/");
+            // the cabinet's own PCBID for that server, as the other games get it
+            if (!server.pcbid.isEmpty()) a << "-p" << server.pcbid;
         }
     }
     a << DipsDialog::arguments(g.id);            // the board's DIP switches (Game > DIP switches)
@@ -1754,6 +1764,8 @@ QString MainWindow::roomHtml(const Game &g) const {
     const room::Session &s = Room::instance().session();
     if (s.mode == room::Session::None || g.core.isEmpty()) return {};
     if (!room::battles(g.netBattle)) {
+        if ((g.core == "python" || g.core == "pc") && room::gameServer(cfg::settings(), g.id).use != room::GameServer::AsSettings)
+            return tr("<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps its own e-AMUSEMENT server.</p>");
         if (g.core == "python" || g.core == "pc")
             return tr("<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps Settings' e-AMUSEMENT server.</p>");
         return {};
@@ -1991,8 +2003,9 @@ void MainWindow::play(const QString &id) {
         env.insert("HK_LANG", language::current());   // its language (runtime/lang/lang.h)
         // a server's key (Settings > e-AMUSEMENT): this way and not as -eakey, so that it is in no
         // command line and no run's log (runtime/shell/eaoptions.h)
-        // (in a NET TAISEN room, the room's key for a game that battles there: room.h)
-        if (const QString key = room::serverKey(cfg::settings(), Room::instance().session(), room::battles(g->netBattle)); !key.isEmpty())
+        // (in a NET TAISEN room, the room's key for a game that battles there; a game's own server's
+        // key, Game > e-AMUSEMENT server…: room::serverFor)
+        if (const QString key = room::serverFor(cfg::settings(), g->id, Room::instance().session(), room::battles(g->netBattle)).key; !key.isEmpty())
             env.insert("HK_EA_KEY", key);
         boxLook(env);
         // the mods' scripts' font, where a mod on asks for it (requires "fonts": launcher/scriptfont.h)
@@ -2515,6 +2528,13 @@ void MainWindow::fillGameMenu(QMenu *menu, const Game &g) {
     });
     reset->setEnabled(QFileInfo::exists(nv));
     menu->addSeparator();
+    if (hasEamuse(g)) {   // its own server, or Settings' (launcher/gameserverdialog.h, room::serverFor)
+        const bool rooms = room::battles(g.netBattle), unit = hasNetworkUnit(g);
+        menu->addAction(theme::icon(mdi::web), tr("e-AMUSEMENT server…"), this, [this, id, title, rooms, unit] {
+            GameServerDialog d(id, title, rooms, unit, this);
+            if (d.exec() == QDialog::Accepted) gameChanged();
+        })->setToolTip(tr("This game on another e-AMUSEMENT server than Settings', or on the server inside HIRAKU"));
+    }
     menu->addAction(tr("Arguments for %1…").arg(title), this, [this, id, title] {
         bool ok = false;
         const QString now = cfg::settings().value("gameArgs/" + id).toString();

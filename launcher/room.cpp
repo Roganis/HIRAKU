@@ -29,22 +29,89 @@ QString gameUrl(const Session &s) {
 static QString savedUrl(const QSettings &s) { return s.value("eamuse/url", s.value("eamuse/server")).toString(); }
 
 QStringList serverArguments(const QSettings &s, const Session &session, bool battles) {
-    QStringList a;
-    if (battles && session.mode != Session::None) {
-        a << "-url" << gameUrl(session);
-        if (session.where.relayPort != kRelayPort) a << "-earelay" << QString::number(session.where.relayPort);
-        return a;
-    }
-    const QString url = savedUrl(s);
-    if (!url.isEmpty()) a << "-url" << url;
-    if (!url.isEmpty() && s.value("eamuse/smartea", false).toBool()) a << "-smartea";
-    return a;
+    return serverFor(s, {}, session, battles).arguments();
 }
 
-QString serverKey(const QSettings &s, const Session &session, bool battles) {
-    if (battles && session.mode != Session::None) return session.key;
-    const QString key = s.value("eamuse/key").toString();
-    return !key.isEmpty() && !savedUrl(s).trimmed().isEmpty() ? key : QString();
+QString serverKey(const QSettings &s, const Session &session, bool battles) { return serverFor(s, {}, session, battles).key; }
+
+static QString groupOf(const QString &id) { return "gameServer/" + id + "/"; }
+
+GameServer gameServer(const QSettings &s, const QString &id) {
+    GameServer g;
+    if (id.isEmpty()) return g;
+    const QString at = groupOf(id), use = s.value(at + "use").toString();
+    if (use == "inside") g.use = GameServer::Inside;
+    else if (use == "other" && !s.value(at + "url").toString().trimmed().isEmpty()) {   // (no address: as in Settings)
+        g.use = GameServer::Other;
+        g.url = s.value(at + "url").toString().trimmed();
+        g.pcbid = s.value(at + "pcbid").toString().trimmed();
+        g.key = s.value(at + "key").toString().trimmed();
+        g.smartea = s.value(at + "smartea", false).toBool();
+    }
+    return g;
+}
+
+void setGameServer(QSettings &s, const QString &id, const GameServer &g) {
+    if (id.isEmpty()) return;
+    const QString at = groupOf(id);
+    s.remove("gameServer/" + id);   // (what was there before, all of it)
+    if (g.use == GameServer::Inside) s.setValue(at + "use", "inside");
+    else if (g.use == GameServer::Other && !g.url.trimmed().isEmpty()) {
+        s.setValue(at + "use", "other");
+        s.setValue(at + "url", g.url.trimmed());
+        if (!g.pcbid.trimmed().isEmpty()) s.setValue(at + "pcbid", g.pcbid.trimmed());
+        if (!g.key.trimmed().isEmpty()) s.setValue(at + "key", g.key.trimmed());
+        if (g.smartea) s.setValue(at + "smartea", true);
+    }
+}
+
+Server serverFor(const QSettings &s, const QString &id, const Session &session, bool battles) {
+    Server out;
+    // 1. a NET TAISEN room, for a game that battles there
+    if (battles && session.mode != Session::None) {
+        out.from = Server::Room;
+        out.url = gameUrl(session);
+        out.relayPort = session.where.relayPort;
+        out.key = session.key;
+        out.pcbid = s.value("eamuse/pcbid").toString();
+        return out;
+    }
+    // 2. the game's own
+    const QString settingsUrl = savedUrl(s).trimmed();
+    const GameServer own = gameServer(s, id);
+    if (own.use == GameServer::Other) {
+        out.from = Server::Game;
+        out.url = own.url;
+        out.pcbid = own.pcbid;
+        out.key = own.key;
+        out.smartea = own.smartea;
+        return out;
+    }
+    if (own.use == GameServer::Inside) {
+        out.from = Server::Game;
+        // Settings' PCBID goes along only when Settings' server is the server inside HIRAKU too
+        if (settingsUrl.isEmpty()) out.pcbid = s.value("eamuse/pcbid").toString();
+        return out;
+    }
+    // 3. Settings'
+    out.url = settingsUrl;
+    out.pcbid = s.value("eamuse/pcbid").toString();
+    if (!out.url.isEmpty()) {
+        out.key = s.value("eamuse/key").toString();
+        out.smartea = s.value("eamuse/smartea", false).toBool();
+    }
+    return out;
+}
+
+QStringList Server::arguments() const {
+    QStringList a;
+    if (url.isEmpty()) return a;
+    a << "-url" << url;
+    if (from == Room) {   // (no -smartea: a room that can't be reached is said, not hidden behind the server inside HIRAKU)
+        if (relayPort != kRelayPort) a << "-earelay" << QString::number(relayPort);
+    } else if (smartea)
+        a << "-smartea";
+    return a;
 }
 
 bool battles(const QString &netBattle) { return netBattle == "relay"; }

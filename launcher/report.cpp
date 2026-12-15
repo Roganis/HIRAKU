@@ -41,6 +41,12 @@ Cleaner Cleaner::forThisComputer() {
     for (const char *v : {"USERNAME", "USER"})
         if (const QString n = qEnvironmentVariable(v); !n.isEmpty() && !c.names.contains(n)) c.names << n;
     if (const QString h = QSysInfo::machineHostName(); !h.isEmpty()) c.names << h;
+    // the e-AMUSEMENT servers named: Settings', and each game's own (room.h's gameServer/<id>/url)
+    auto &s = cfg::settings();
+    c.servers << Cleaner::hostOf(s.value("eamuse/url", s.value("eamuse/server")).toString());
+    for (const QString &k : s.allKeys())
+        if (k.startsWith("gameServer/") && k.endsWith("/url")) c.servers << Cleaner::hostOf(s.value(k).toString());
+    c.servers.removeAll(QString());
     return c;
 }
 

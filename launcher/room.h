@@ -5,7 +5,7 @@
 // a key made from the room's code (roomcode.h), so only those given the code get in. The others
 // join with that code. While in a room, the games whose NET TAISEN goes through that server
 // (game.toml's net_battle = "relay") use it: the host's own at 127.0.0.1, a friend's at the room's
-// address; every other game keeps Settings' server.
+// address; every other game keeps its server (Settings', or its own: serverFor below).
 //
 // A room is the launcher's state for this run only, on top of Settings: hosting or joining never
 // changes the saved server (eamuse/url, eamuse/key...), and a launcher started again is in no room
@@ -56,6 +56,43 @@ QStringList serverArguments(const QSettings &s, const Session &, bool battles);
 QString serverKey(const QSettings &s, const Session &, bool battles);
 // Whether a game's NET TAISEN goes through hiraku-eamuse's relay: its game.toml net_battle
 bool battles(const QString &netBattle);
+
+// One game's own e-AMUSEMENT server (Game > e-AMUSEMENT server…, docs/EAMUSE.md "One game on another
+// server"): a game can keep Settings' server (nothing stored), use the server inside HIRAKU even when
+// Settings names another, or go to another server, with that server's PCBID and key. Stored in the
+// launcher's settings as gameServer/<id>/use ("inside" or "other"), /url, /pcbid, /key, /smartea;
+// "As in Settings" removes the group.
+struct GameServer {
+    enum Use { AsSettings, Inside, Other } use = AsSettings;
+    QString url;            // Other: host:port[/path] or http://host:port[/path], as Settings' field takes it
+    QString pcbid;          // Other: the cabinet's PCBID for that server ("": none given, the game's own)
+    QString key;            // Other: that hiraku-eamuse's key ("": none)
+    bool smartea = false;   // Other: the server inside HIRAKU when that one doesn't answer
+    bool operator==(const GameServer &) const = default;
+};
+GameServer gameServer(const QSettings &s, const QString &id);
+void setGameServer(QSettings &s, const QString &id, const GameServer &);
+
+// The e-AMUSEMENT server a game's run is given: the one place that decides it (the Python and PC
+// cores' arguments, the System 573 network unit's, HK_EA_KEY). Which wins:
+//   1. a NET TAISEN room, for a game that battles there, while the launcher is in one (a room is
+//      asked for now, and only lasts this run: it beats a game's standing choice);
+//   2. the game's own choice (Game > e-AMUSEMENT server…): the server inside HIRAKU, or another one;
+//   3. Settings > e-AMUSEMENT (eamuse/url: "" the server inside HIRAKU).
+// A PCBID and a key go with the server they were set for: Settings' never go to a game's other
+// server (a network would learn another network's cabinet), and a game's never to Settings' server.
+// (In a room, Settings' PCBID, as before: the room's server takes any.)
+struct Server {
+    enum From { Settings, Game, Room } from = Settings;
+    QString url;           // "" = the server inside HIRAKU
+    QString pcbid;         // -p ("": none)
+    QString key;           // HK_EA_KEY ("": none)
+    bool smartea = false;  // -smartea (with url only)
+    quint16 relayPort = kRelayPort;   // -earelay when not 5740 (a room's)
+    // the Python and PC cores' server options (-url, -smartea, -earelay; -p is pcbid, apart)
+    QStringList arguments() const;
+};
+Server serverFor(const QSettings &s, const QString &id, const Session &, bool battles);
 
 // The room's server
 struct HostPlan {

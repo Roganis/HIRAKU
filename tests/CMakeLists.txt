@@ -700,6 +700,15 @@ if(Qt6_FOUND)
     add_test(NAME launcher_room COMMAND test_room $<TARGET_FILE:hiraku-eamuse> ${CMAKE_SOURCE_DIR}/games ${CMAKE_CURRENT_BINARY_DIR}/room ${HK_TEST_ROOM_PORT})
     set_tests_properties(launcher_room PROPERTIES TIMEOUT 120)
   endif()
+  # one game's own e-AMUSEMENT server (launcher/room.h: GameServer, serverFor): what is stored, and
+  # which server, PCBID and key a game gets (a room's, its own, Settings')
+  if(TARGET Qt6::Network)
+    add_executable(test_gameserver launcher/test_gameserver.cpp ${CMAKE_SOURCE_DIR}/launcher/room.cpp ${CMAKE_SOURCE_DIR}/launcher/roomcode.cpp)
+    set_target_properties(test_gameserver PROPERTIES AUTOMOC ON)
+    target_include_directories(test_gameserver PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
+    target_link_libraries(test_gameserver PRIVATE Qt6::Core Qt6::Network)
+    add_test(NAME launcher_game_server COMMAND test_gameserver ${CMAKE_CURRENT_BINARY_DIR}/gameserver)
+  endif()
   # the games as cards (launcher/gamecards.h): their shelves, and a game picked there or in the list
   if(TARGET Qt6::Widgets)
     add_executable(test_gamecards launcher/test_gamecards.cpp ${CMAKE_SOURCE_DIR}/launcher/gamecards.cpp

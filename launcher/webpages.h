@@ -43,7 +43,9 @@ Where where();
 QString missing(const Where &);
 // A line for beside the button (rich text): what the pages show; when Settings names another server
 // (serverUrl: eamuse/url) that the games use instead, that those pages are that server's; with a save
-// folder of the player's own (paths/nvram), that each game keeps its own data there
+// folder of the player's own (paths/nvram), that each game keeps its own data there. (A game given a
+// server of its own, Game > e-AMUSEMENT server… (room.h, serverFor), keeps its data on that server:
+// these pages are always the server inside HIRAKU's, whatever one game or Settings names.)
 QString note(const QString &serverUrl, bool ownSaveFolder);
 // Starts it (or asks the running one) and opens the address in the default browser; a message box
 // over `parent` if it can't. HK_WEBPAGES_PRINT=1 (tests): the address printed on stdout, no browser.

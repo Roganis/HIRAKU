@@ -241,6 +241,32 @@ std::string md5_file(const std::string &path) {
 #ifndef _WIN32
 hk::pc::WinePaths g_wine_paths;
 #endif
+// A game.toml's [pc] table says `key = true` (read as it is when the game starts: a game added
+// before the key existed has it too, its machine.txt left alone)
+bool toml_pc_true(const std::string &toml, const char *key) {
+    FILE *f = fopen(toml.c_str(), "r");
+    if (!f) return false;
+    const size_t n = strlen(key);
+    char line[512];
+    bool in_pc = false, yes = false;
+    while (fgets(line, sizeof line, f)) {
+        const char *p = line + strspn(line, " \t");
+        if (*p == '[') {
+            in_pc = !strncmp(p, "[pc]", 4);
+            continue;
+        }
+        if (!in_pc || strncmp(p, key, n)) continue;
+        p += n;
+        p += strspn(p, " \t");
+        if (*p != '=') continue;
+        p++;
+        p += strspn(p, " \t");
+        yes = !strncmp(p, "true", 4);
+    }
+    fclose(f);
+    return yes;
+}
+
 bool g_plain_letters = false;   // the games under HIRAKU's loaders (AVS2 reads names its own way): ASCII names
 std::string win_path(std::string p) {
 #ifdef _WIN32
@@ -305,6 +331,10 @@ public:
             gpu_picture_ = true;
             return true;
         }
+        if (name == "--no-gpu-picture") {   // (a game whose game.toml asks for it: read back as before)
+            gpu_no_ = true;
+            return true;
+        }
         if (name == "--gpu-picture-nowait") {   // (the loader's copy not waited for: HK_PC64_GPU_NOWAIT=1)
             gpu_picture_ = true;
             set_env("HK_PC64_GPU_NOWAIT", "1");
@@ -317,6 +347,10 @@ public:
         }
         if (name == "--single-screen") {
             crt_ = true;
+            return true;
+        }
+        if (name == "--cameras") {   // (the 64-bit loader's HK_PC64_CAMERA)
+            cameras_ = true;
             return true;
         }
         if (name == "--market") {
@@ -361,11 +395,15 @@ public:
                            "  --game-ahead         the game draws its next picture while this one is shown: a frame\n"
                            "                       later from the controls to the screen, for a PC too slow otherwise\n"
                            "  --gpu-picture        Windows, the 64-bit PC games: the game's picture handed to the window\n"
-                           "                       on the graphics card, not read back (HK_PC_GPU_PICTURE=1 too; a test);\n"
+                           "                       on the graphics card, not read back (HK_PC_GPU_PICTURE=1 too). A game\n"
+                           "                       whose game.toml says [pc] gpu_picture = true has it without asking:\n"
+                           "                       --no-gpu-picture (HK_PC_GPU_PICTURE=0) reads its picture back as before;\n"
                            "                       --gpu-picture-nowait: the card's copy not waited for, --gpu-picture-flip:\n"
                            "                       the picture turned the other way up (tests)\n"
                            "  --single-screen      the 64-bit PC games on one 4:3 screen with nine buttons (an older\n"
                            "                       cabinet's): the main screen's middle at 640x480, no touch screen\n"
+                           "  --cameras            the 64-bit PC beatmania IIDX on a cabinet with its two cameras: the\n"
+                           "                       game uses them (without both, it stops at start-up with its I/O error)\n"
                            "  --market J|A|K|U     the 64-bit PC games: the cabinet's market (Japan, Asia, Korea, the\n"
                            "                       USA) in place of the game's prop/ea3-config.xml's\n"
                            "  --press-time         pop'n 15-18: each press judged by when it happened, not by the frame\n"
@@ -716,6 +754,7 @@ public:
     // folder's run/; the same link. machine.txt: core=pc, loader=pc64, contents=PATH, family=pcpopnhc
     bool init_pc64(const Options &o, std::map<std::string, std::string> &m, const std::string &contents) {
         pc64_ = true;
+        gpu_default_ = toml_pc_true(o.root + "/games/" + game_ + "/game.toml", "gpu_picture");
         // their readers take FeliCa cards: a card reader's FeliCa number goes to the game as read, so a
         // server outside HIRAKU finds the card's player (HK_READER_FELICA=fix: made E00401... as before)
         if (const char *e = getenv("HK_READER_FELICA"); !(e && !strcmp(e, "fix"))) hk::host::readers_felica_as_read(true);
@@ -742,6 +781,7 @@ public:
         set_env("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
         if (crt_) set_env("HK_PC64_OUTPUT", "crt");   // the loader's single-screen mode (runtime/pc64/crt.c)
         set_env("HK_PC64_MARKET", market_);           // (runtime/pc64/main.c)
+        if (cameras_) set_env("HK_PC64_CAMERA", "1");  // (runtime/pc64/main.c)
         save_ = o.nvram_dir.empty() ? hk::user_data_dir(o.root) + "/" + game_ : o.nvram_dir;
         if (!take_save_folder()) return false;
         mkdirs(save_ + "/run");
@@ -1169,9 +1209,11 @@ public:
         tt_frac_[player] -= whole * 4;
         link_->turntable[player] = (uint8_t)(link_->turntable[player] + whole);
     }
-    // The C02 cabinet's 16-segment ticker
+    // The C02 cabinet's 16-segment ticker; and a 64-bit game of the family "iidx"'s, in the older
+    // cabinet's mode (its BI2A board's, runtime/pc64/bi2a.c: the newer cabinet's board has none, the
+    // ticker stays empty)
     std::string display_text() const override {
-        if (!c02_ || !link_) return {};
+        if (!(c02_ || (pc64_ && iidx_pad_)) || !link_) return {};
         std::string t((const char *)link_->ticker, 9);
         t.erase(std::find(t.begin(), t.end(), '\0'), t.end());
         return t;
@@ -2367,24 +2409,29 @@ private:
     // `before_show`: given before the frame being shown has gone (its frame the next one)
     // --gpu-picture: on for the loader if this window can take it (else said, and the pixels as ever)
     void gpu_picture_start() {
-        if (!gpu_picture_) {
-            const char *e = getenv("HK_PC_GPU_PICTURE");
-            gpu_picture_ = e && *e == '1';
-            if (!gpu_picture_) return;
-        }
+        const char *e = getenv("HK_PC_GPU_PICTURE");
+        const bool asked = gpu_picture_ || (e && *e == '1');
+        // the game's own way (game.toml [pc] gpu_picture = true), unless told not to
+        const bool own = !asked && gpu_default_ && !gpu_no_ && !(e && *e == '0');
+        if (!asked && !own) return;
+#ifndef _WIN32
+        if (own) return;   // (Windows' swap chain only: a game's own way has nothing to say elsewhere)
+#endif
+        gpu_picture_ = true;
+        const std::string how = own ? "this game's way: --no-gpu-picture reads it back as before" : "--gpu-picture";
         std::string why;
         if (!pc64_) why = "only the 64-bit PC games' loader hands its picture over so";
         else if (crt_) why = "not with --single-screen (its picture is made smaller first)";
         else if (!window_) why = "no window";
         else hk::host::window_gpu_picture_possible(why);
         if (!why.empty()) {
-            printf("hiraku-pc: the picture handed over on the GPU (--gpu-picture): not usable here: %s; the pixels as ever\n", why.c_str());
+            printf("hiraku-pc: the picture handed over on the GPU (%s): not usable here: %s; the pixels as ever\n", how.c_str(), why.c_str());
             gpu_off_why_ = why;
             return;
         }
         link_->gpu_pixels = hk::host::gpupic::g_need != 0;   // (from the first picture: before any go)
         link_->gpu_on = 1;
-        printf("hiraku-pc: the picture handed over on the GPU (--gpu-picture): on, from the game's first picture%s\n",
+        printf("hiraku-pc: the picture handed over on the GPU (%s): on, from the game's first picture%s\n", how.c_str(),
                hk::host::gpupic::g_need ? (std::string(" (but the pixels too while these need them: ") +
                                            hk::host::gpupic::need_names(hk::host::gpupic::g_need) + ")").c_str()
                                         : "");
@@ -2865,6 +2912,17 @@ private:
         if (lat)
             fprintf(stderr, "lat: show frame %llu, picture %u%s, host %u us, back from the window %u us\n", (unsigned long long)frame_,
                     shown_seq_, repeating_ ? " (again)" : "", lat_t0, host_us(std::chrono::steady_clock::now()));
+        // (a test switch, HK_PC_TICKER_LOG=1: the text display_text() gives a real board's ticker and the
+        // window's title, at each change, the first 20,000)
+        if (static const bool tl = getenv("HK_PC_TICKER_LOG") != nullptr; tl) {
+            static std::string was;
+            static int said = 0;
+            if (std::string d = display_text(); d != was && said < 20000) {
+                said++;
+                fprintf(stderr, "hiraku-pc: frame %llu: the ticker reads \"%s\"\n", (unsigned long long)frame_, d.c_str());
+                was = d;
+            }
+        }
         // GOLD's, DJ TROOPERS' and EMPRESS's monitor check (the operator's output mode, else the
         // start-up's measurement), as the DLL set it up and as their charts are read: the rate it gives them
         if (const uint32_t mc = link_->monitor_check; mc != monitor_check_) {
@@ -3382,6 +3440,7 @@ private:
     int tt_frac_[2] = {};             // turntable_add's counts not yet a whole step
     bool crt_ = false;                // --single-screen: the 64-bit loader's single-screen mode
     std::string market_;              // --market: the 64-bit loader's HK_PC64_MARKET
+    bool cameras_ = false;            // --cameras: the 64-bit loader's HK_PC64_CAMERA
     std::string contents_, loader_;   // its game folder, hiraku-pc64.exe (contents_: the 32-bit one's too)
     hk::EaOptions ea_;
     std::unique_ptr<hk::ea::Server> server_;
@@ -3413,6 +3472,8 @@ private:
     // set: the link's gpu_ready then); the texture of the last picture shown (-1: its pixels); what was
     // said once; the frames shown each way; the loader's copy and wait for each texture's picture (ms)
     bool gpu_picture_ = false, gpu_open_ = false, gpu_said_off_ = false;
+    bool gpu_default_ = false;   // the game's game.toml: [pc] gpu_picture = true
+    bool gpu_no_ = false;        // --no-gpu-picture
     uint32_t gpu_gen_seen_ = 0;
     int last_gpu_ = -1, gpu_this_ = -1;
     // link.h v19's events (Windows; null: none), and how each picture was noticed (noticed_[how]: 0 by

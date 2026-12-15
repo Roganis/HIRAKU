@@ -15,6 +15,7 @@
 // lamp words). Any other device class, registry key, file or handle goes to Windows as before.
 #include "pc64.h"
 #include "../pc/link.h"
+#include "ticker.h"
 
 #include <setupapi.h>
 #include <stdio.h>
@@ -157,6 +158,23 @@ static void outputs(const uint8_t *o, size_t n) {
     if (o[5] & 0x80) led |= 4;     // VEFX
     if (o[6] & 0x80) led |= 8;     // Effect
     pc64_board_lamps(lamps, led);
+    // the 16-segment ticker (0x17-0x1f): onto the link's, as the C02 cabinet's (hiraku-pc's
+    // display_text(): a real board's ticker through --bio2, the window's title); said at each change,
+    // the first 40
+    char text[PC64_TICKER_LEN];
+    struct hk_pc_link *l = pc64_link();
+    if (l && pc64_ticker_from_outputs(o, n, text)) {
+        static char was[PC64_TICKER_LEN];
+        static unsigned said;
+        memcpy((void *)l->ticker, text, PC64_TICKER_LEN);
+        if (memcmp(was, text, PC64_TICKER_LEN) && said < 40) {
+            said++;
+            char s[4 * PC64_TICKER_LEN + 1];
+            pc64_ticker_said(text, s);
+            pc64_log("bi2a: the ticker \"%s\"", s);
+        }
+        memcpy(was, text, PC64_TICKER_LEN);
+    }
 }
 
 static void packet(void) {

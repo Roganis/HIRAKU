@@ -463,10 +463,16 @@ int main(int argc, char **argv) {
     // own dummy-camera path, and WASAPI is the sound path runtime/pc64/sound.c answers. CONNECT_IO
     // and CONNECT_ICCA are left alone: the board and the reader stay "connected", answered by the
     // stand-ins. Set before the game's DLL is loaded, for this game only
+    // HK_PC64_CAMERA=1 (hiraku-pc's --cameras): the cabinet's two cameras are there, the game's own
+    // camera path is left on. Its boot then waits for both and stops with its I/O error when one is
+    // missing, as on the cabinet: only for a cabinet that has them
     if (pc64_game_is_iidx()) {
-        SetEnvironmentVariableA("CONNECT_CAMERA", "0");
+        const char *cam = getenv("HK_PC64_CAMERA");
+        const int cameras = cam && *cam == '1';
+        if (!cameras) SetEnvironmentVariableA("CONNECT_CAMERA", "0");
         SetEnvironmentVariableA("SOUND_OUTPUT_DEVICE", "wasapi");
-        pc64_log("a 64-bit PC IIDX: its switches set for this run: CONNECT_CAMERA=0, SOUND_OUTPUT_DEVICE=wasapi");
+        pc64_log("a 64-bit PC IIDX: its switches set for this run: %sSOUND_OUTPUT_DEVICE=wasapi%s", cameras ? "" : "CONNECT_CAMERA=0, ",
+                 cameras ? "; its cameras left on (--cameras): the game looks for the cabinet's two" : "");
     }
     say_game_dll(game_dll, modules);
     HMODULE game = LoadLibraryA(game_dll);

@@ -9,6 +9,8 @@
 //   (--volume) and the game's level (shell/level.h), before the clamp to full scale: like them, it
 //   isn't in --wav, --digest, the regress runs or the recorder (host/record.h), which take the
 //   core's sound before the window.
+// - set_part(), part(): the same for a part of the game's sound (music, se), applied by the core
+//   in its own mix (see below)
 // - the meter: the game's mix as it comes to the volume stage, before any volume (its peak, the
 //   sum of its squares, its samples), and the samples the clamp held at full scale after it; read
 //   and reset by take().
@@ -29,6 +31,17 @@ constexpr double kRampMs = 30;           // a change of the adjustment, as a lin
 inline std::atomic<double> g_adjust{0};
 inline void set_adjust(double db) { g_adjust.store(std::clamp(db, kMin, kMax), std::memory_order_relaxed); }
 inline double adjust() { return g_adjust.load(std::memory_order_relaxed); }
+
+// The parts of the game's sound (hk.volume(db, "music"/"se")): the mods' adjustment of each, summed
+// and held to kMin..kMax like the whole's. Written by the scripts; read by a core that can tell its
+// sound's parts apart (Core::mod_capabilities' "volume-parts": the Firebeat sound board, spu.cpp),
+// which applies them in its own mix, each through a Ramp, at its next block. Unlike the whole's, a
+// part's adjustment is in the core's sound: in --wav, --digest, the recorder and the meter below.
+enum Part { Music = 0, Se = 1, kParts = 2 };
+inline const char *const kPartNames[kParts] = {"music", "se"};
+inline std::atomic<double> g_part_adjust[kParts] = {0.0, 0.0};
+inline void set_part(Part p, double db) { g_part_adjust[p].store(std::clamp(db, kMin, kMax), std::memory_order_relaxed); }
+inline double part(Part p) { return g_part_adjust[p].load(std::memory_order_relaxed); }
 
 // The adjustment's gain as the window applies it, a stereo frame at a time: to a new one in a
 // straight line over kRampMs (no step larger than the change over the ramp's frames)

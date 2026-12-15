@@ -21,6 +21,7 @@
 #include "../dev/rf5c400.h"
 #include "../firebeat/board.h"
 #include "../firebeat/spectrum.h"
+#include "../shell/mixlevel.h"
 #include "st224.h"
 #include "volchip.h"
 
@@ -117,13 +118,47 @@ bool run_effects(int n) {
     return true;   // (g_fx_lr: the effect outputs as they came)
 }
 
+// ---- the sound's two parts (hk.volume(db, "music"/"se"), shell/mixlevel.h) ---------------------
+// "music": the voices that play what the board streams from its disk as it goes (a song's preview
+// on the sound select, a song's backing track): the sound program keys them on with a loop longer
+// than the voice (the ring it refills behind the play position: loop > end - start; measured on
+// beatmania III, 6th, The Final and pop'n music 7, always voices 30 and 31 over one ring). "se": every
+// other voice (loaded samples: the system sounds, the keys' sounds, the menus' own loaded music). A
+// voice's part is set at its key-on and kept until the next.
+uint32_t g_music_mask = 0;                        // the voices in "music"
+mixlevel::Ramp g_part_ramp[mixlevel::kParts];
+std::vector<float> g_buf4_music;
+
+bool streamed(int ch) {
+    const Rf5c400::Voice v = g_rf->voice(ch);
+    return v.end >= v.start && v.loop > v.end - v.start;
+}
+
+// n samples of the chip's 4 outputs into g_buf4, each part at its level. Both at full (no adjustment,
+// no ramp running): the chip's plain render, the sound as without parts
+void render_block(int n) {
+    const int rate = (int)g_rf->sample_rate();
+    for (int p = 0; p < mixlevel::kParts; p++) g_part_ramp[p].to(mixlevel::part((mixlevel::Part)p), rate);
+    mixlevel::Ramp &music = g_part_ramp[mixlevel::Music], &se = g_part_ramp[mixlevel::Se];
+    if (music.left == 0 && music.gain == 1.0f && se.left == 0 && se.gain == 1.0f) {
+        g_rf->render(g_buf4.data(), n);
+        return;
+    }
+    g_buf4_music.resize((size_t)n * 4);
+    g_rf->render_split(g_buf4.data(), g_buf4_music.data(), n, g_music_mask);
+    for (int i = 0; i < n; i++) {
+        const float gm = music.next(), gs = se.next();
+        for (int k = 4 * i; k < 4 * i + 4; k++) g_buf4[k] = g_buf4[k] * gs + g_buf4_music[k] * gm;
+    }
+}
+
 void render_until(uint64_t cycles) {
     uint64_t target = (uint64_t)((double)cycles * g_rf->sample_rate() / SPU_HZ);
     while (g_samples < target) {
         int n = (int)std::min<uint64_t>(target - g_samples, 1024);
         g_buf4.resize((size_t)n * 4);
         g_buf2.resize((size_t)n * 2);
-        g_rf->render(g_buf4.data(), n);
+        render_block(n);
         const bool fx = g_cfg.mix_effect && run_effects(n);
         for (int i = 0; i < n; i++) {
             float l = g_buf4[4 * i], r = g_buf4[4 * i + 1];
@@ -163,18 +198,126 @@ void tick_fire() {
     g_tick.again(ticks_from_hz(500));
 }
 
+// ---- HK_SPU_VOICES=1 (debug): each voice's key-on and key-off with its registers, and the wave
+// RAM's writers (the ATA DMA, the 68000's window, the chip's own port) summarised per run of
+// addresses, with the voices then sounding over what was written. Lines to stderr, numbers only, at
+// most HK_SPU_VOICES lines when it is above 1 (else 200000). It reads state only: the sound is the
+// same with it on; off, one test of a null pointer.
+struct VoiceLog {
+    long left = 200000;
+    uint16_t reg[32][32]{};       // each voice's registers as last written
+    uint64_t on_at[32]{};         // 68000 cycles at its last key-on
+    uint32_t polls[32]{};         // its play-position reads since then
+    uint32_t changes[32]{};       // its register writes while sounding since then
+    int req = 0;                  // the voice the position register reads
+    uint32_t ext = 0;             // the chip port's address
+    struct Run {
+        const char *who;
+        uint32_t first = 0, last = 0;
+        uint64_t n = 0, t0 = 0, t1 = 0;   // words; 68000 cycles of its first and last word
+        bool open = false;
+        uint32_t over = 0;        // voices sounding over the run's words
+        uint32_t pos[32]{}, s[32]{}, e[32]{};   // ... their position when first seen, start, end
+    } dma{"dma"}, cpu{"68k"}, port{"port"};
+};
+std::unique_ptr<VoiceLog> g_vlog = []() -> std::unique_ptr<VoiceLog> {
+    const char *e = getenv("HK_SPU_VOICES");
+    if (!e || !*e || (e[0] == '0' && !e[1])) return nullptr;
+    auto v = std::make_unique<VoiceLog>();
+    if (long n = atol(e); n > 1) v->left = n;
+    return v;
+}();
+
+uint32_t v_start(int ch) { auto &r = g_vlog->reg[ch]; return (uint32_t)(r[0] & 0xff00) << 8 | r[1]; }
+uint32_t v_end(int ch) { auto &r = g_vlog->reg[ch]; return (uint32_t)(r[4] & 0xff) << 16 | r[3]; }
+uint32_t v_loop(int ch) { auto &r = g_vlog->reg[ch]; return (uint32_t)(r[4] & 0xff00) << 8 | r[5]; }
+double v_ms(uint64_t cyc) { return (double)cyc / SPU_HZ * 1000.0; }
+
+#define VLOG(...) do { if (g_vlog->left > 0) { g_vlog->left--; fprintf(stderr, __VA_ARGS__); } } while (0)
+
+void vlog_flush(VoiceLog::Run &r) {
+    if (!r.open) return;
+    r.open = false;
+    char over[32 * 48] = "";
+    size_t k = 0;
+    for (int ch = 0; ch < 32; ch++)
+        if (r.over & (1u << ch))
+            k += (size_t)snprintf(over + k, sizeof over - k, " v%02d[pos=%06x %06x-%06x]", ch, r.pos[ch], r.s[ch], r.e[ch]);
+    VLOG("spuv %10.3f ms %s %06x-%06x words=%llu took=%.1fms over:%s\n", v_ms(r.t0), r.who, r.first, r.last,
+         (unsigned long long)r.n, v_ms(r.t1 - r.t0), r.over ? over : " none");
+    r.over = 0;
+}
+// words lo..hi just written: the voices sounding over them
+void vlog_scan(VoiceLog::Run &r, uint32_t lo, uint32_t hi) {
+    for (int ch = 0; ch < 32; ch++) {
+        if (!g_rf->debug_playing(ch)) continue;
+        const uint32_t s = v_start(ch), e = v_end(ch);
+        if (hi < s || lo > e || (r.over & (1u << ch))) continue;
+        r.over |= 1u << ch;
+        r.pos[ch] = g_rf->debug_pos(ch), r.s[ch] = s, r.e[ch] = e;
+    }
+}
+void vlog_word(VoiceLog::Run &r, uint32_t a, bool scan) {
+    const uint64_t t = cycles_now();
+    // a new run where the addresses jump, or after 5 ms without a word
+    if (r.open && (a != r.last + 1 || v_ms(t - r.t1) > 5.0)) vlog_flush(r);
+    if (!r.open) r.open = true, r.first = a, r.n = 0, r.t0 = t, r.over = 0;
+    r.last = a, r.n++, r.t1 = t;
+    if (scan) render_until(t), vlog_scan(r, a, a);   // (as the chip's next write would: the same sound)
+}
+void vlog_reg_write(uint32_t o, uint16_t v) {
+    VoiceLog &L = *g_vlog;
+    const uint64_t t = cycles_now();
+    render_until(t);   // (what the chip's write does next, at the same time: the voices' state of now)
+    if (o == 0x01) {
+        const int ch = v & 0x1f;
+        if ((v & 0x60) == 0x60) {
+            const bool was = g_rf->debug_playing(ch);
+            const bool prev_polled = L.polls[ch] > 0;
+            auto &r = L.reg[ch];
+            VLOG("spuv %10.3f ms ON  v%02d start=%06x end=%06x loop=%06x len=%x freq=%04x pan=%04x fx=%04x vol=%04x "
+                 "atk=%04x dec=%04x rel=%04x cut=%04x%s%s%s\n",
+                 v_ms(t), ch, v_start(ch), v_end(ch), v_loop(ch), v_end(ch) - v_start(ch) + 1, r[2], r[6], r[7], r[8], r[9],
+                 r[0x0c], r[0x0e], r[0x10], was ? " (was sounding)" : "", prev_polled ? " (polled before)" : "",
+                 v_end(ch) >= v_start(ch) && v_loop(ch) > v_end(ch) - v_start(ch) ? " [music]" : "");
+            L.on_at[ch] = t, L.polls[ch] = 0, L.changes[ch] = 0;
+        } else {
+            VLOG("spuv %10.3f ms %s v%02d after=%.1fms pos=%06x sounding=%d polls=%u changes=%u\n", v_ms(t),
+                 (v & 0x60) == 0x40 ? "REL" : "OFF", ch, v_ms(t - L.on_at[ch]), g_rf->debug_pos(ch),
+                 (int)g_rf->debug_playing(ch), L.polls[ch], L.changes[ch]);
+        }
+        return;
+    }
+    if (o == 0x08) { L.req = v & 0x1f; return; }
+    if (o == 0x09 || o == 0x11) { L.ext = (L.ext & ~0xffffu) | v; return; }
+    if (o == 0x12) { L.ext = (L.ext & 0xffff) | (uint32_t)v << 16; return; }
+    if (o == 0x14) { if ((v & 3) == 3) vlog_word(L.port, L.ext & 0xffffff, true); return; }
+    if (o < 0x400) return;
+    const int ch = (int)(o >> 5) & 0x1f, k = (int)(o & 0x1f);
+    if (g_rf->debug_playing(ch) && L.reg[ch][k] != v) {
+        // the first few changes of a sounding voice shown, the rest counted
+        if (L.changes[ch]++ < 6)
+            VLOG("spuv %10.3f ms SET v%02d reg%02x %04x -> %04x after=%.1fms pos=%06x\n", v_ms(t), ch, k, L.reg[ch][k], v,
+                 v_ms(t - L.on_at[ch]), g_rf->debug_pos(ch));
+    }
+    L.reg[ch][k] = v;
+}
+
 // ---- ATA DMA into wave RAM: one word every 350 ns while DMARQ is up, as in MAME ------
 void dma_fire();
 Timer g_dma("spu-dma", dma_fire);
 constexpr int DMA_BURST = 64;
 void dma_fire() {
     catch_up();
+    const uint32_t lo = (g_wave_bank + g_dma_addr) & 0xffffff;
     for (int k = 0; k < DMA_BURST && g_dmarq; k++) {
         uint16_t w = g_ata->read_dma();
+        if (g_vlog) vlog_word(g_vlog->dma, (g_wave_bank + g_dma_addr) & 0xffffff, false);
         g_wave[(g_wave_bank + g_dma_addr) & 0xffffff] = w;
         g_dma_addr++;
         g_stats.dma_words++;
     }
+    if (g_vlog) vlog_scan(g_vlog->dma, lo, (g_wave_bank + g_dma_addr - 1) & 0xffffff);
     if (g_dmarq) g_dma.again(ticks_from_us(0.35 * DMA_BURST));
 }
 
@@ -199,7 +342,12 @@ uint16_t read16(uint32_t a) {
     }
     if (a >= 0x300000 && a < 0x300010) { uint16_t v = g_ata->read(0, (a & 0xf) >> 1); if ((a & 0xf) != 0) trace_io("R", a, v); return v; }
     if (a >= 0x340000 && a < 0x340010) { uint16_t v = g_ata->read(1, (a & 0xf) >> 1); trace_io("R", a, v); return v; }
-    if (a >= 0x400000 && a < 0x401000) return g_rf->read((a - 0x400000) >> 1);
+    if (a >= 0x400000 && a < 0x401000) {
+        if (g_vlog && ((a - 0x400000) >> 1) == 0x09 && g_vlog->polls[g_vlog->req]++ == 0)
+            VLOG("spuv %10.3f ms POLL v%02d first after=%.1fms\n", v_ms(cycles_now()), g_vlog->req,
+                 v_ms(cycles_now() - g_vlog->on_at[g_vlog->req]));
+        return g_rf->read((a - 0x400000) >> 1);
+    }
     return 0;
 }
 
@@ -214,6 +362,7 @@ void write16(uint32_t a, uint16_t v, uint16_t mask) {
     if (a >= 0x800000) {
         uint16_t &w = g_wave[(((a - 0x800000) >> 1) + g_wave_bank) & 0xffffff];
         w = (uint16_t)((w & ~mask) | (v & mask));
+        if (g_vlog) vlog_word(g_vlog->cpu, (((a - 0x800000) >> 1) + g_wave_bank) & 0xffffff, true);
         return;
     }
     switch (a & 0xff0000) {
@@ -267,7 +416,12 @@ void write16(uint32_t a, uint16_t v, uint16_t mask) {
                 g_stats.lat_hist[std::min(15, (int)(ms / 2))]++;
             }
         }
-        g_rf->write(o, v);
+        if (g_vlog) vlog_reg_write(o, v);
+        g_rf->write(o, v);   // (the sound up to now rendered first: a part's change lands from here)
+        if (o == 1 && (v & 0x60) == 0x60) {
+            const uint32_t bit = 1u << (v & 0x1f);
+            g_music_mask = streamed(v & 0x1f) ? g_music_mask | bit : g_music_mask & ~bit;
+        }
         return;
     }
 }
@@ -362,6 +516,8 @@ bool init(const Config &cfg) {
     g_rf->read_word = [](uint32_t w) { return g_wave[w & 0xffffff]; };
     g_rf->write_word = [](uint32_t w, uint16_t v) { g_wave[w & 0xffffff] = v; };
     g_rf->sync = [] { render_until(cycles_now()); };
+    g_music_mask = 0;
+    for (mixlevel::Ramp &r : g_part_ramp) r = mixlevel::Ramp{};
 
     m68k_init();
     m68k_set_cpu_type(M68K_CPU_TYPE_68000);

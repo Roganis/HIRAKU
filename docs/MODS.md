@@ -487,7 +487,8 @@ end
 
 **Capabilities** (`requires`): `script` for `script =`, and for a hook's `call` with `hook`;
 `input` for `on_input`; `draw` for `draw_game` and `draw_window`; `memory` for `hk.read*` and
-`hk.write*`; `volume` for `hk.volume` and `hk.level` (below, "The game's volume"); `files` for
+`hk.write*`; `volume` for `hk.volume` and `hk.level` (below, "The game's volume"; `volume-parts`,
+the core's, for `hk.volume(db, part)`: a mod may list it, or ask `hk.has("volume-parts")`); `files` for
 `hk.file`; `messages` for `[[messages]]` and `on_message` (below, "Messages"); `fonts` for the
 launcher to hand the game the scripts' font (`:font_text` works without it, in the fonts the game
 has: below, "Text in any language"). A script that defines a callback its `requires` doesn't allow
@@ -569,6 +570,7 @@ ones; a colour is `0xRRGGBB` (opaque), `0xAARRGGBB`, or `hk.rgb(r, g, b [, a])`,
 | `hk.rgb(r, g, b [, a])` | a colour |
 | `hk.api` | the mod API's version, 1 |
 | `hk.volume([db])` | (requires `volume`) this mod's adjustment of the game's output level, -24 to +6 dB, summed with the other mods' (below, "The game's volume"); the adjustment back |
+| `hk.volume(db, part)`, `hk.volume(nil, part)` | (requires `volume`; a core with `volume-parts`) the same for a part of the game's sound, `"music"` or `"se"`, set or read apart from the whole and from each other (below, "The game's volume"); the part's adjustment back. Another part is an error naming the two; on a core without parts an error naming `hk.has("volume-parts")` |
 | `hk.level()` | (requires `volume`) the game's own mix since the last call, before any volume: its peak and mean level in dBFS, the seconds it covers, the samples held at full scale after the volumes; nil the first time and when nothing came |
 | `hk.word(name)` | a word the game shows its mods (its game.toml's `[[word]]`s: "song", "cursor_song"...), now; nil where the game has none of that name |
 | `hk.file(name)` | (requires `files`) a text file of the mod's: the player's, beside its settings, else the mod's own folder's (below, "A mod's files"); nil when neither has it |
@@ -1410,6 +1412,50 @@ gives nil. It costs a comparison and a multiply-add a sample, only while a scrip
 
 For measuring a level by ear or by tool, `HK_WINDOW_WAV=FILE` (a test switch) writes the sound as it
 goes to the device, after the volumes and the clamp, into a WAV file (32-bit float stereo).
+
+### The sound's parts: `hk.volume(db, "music")`, `hk.volume(db, "se")`
+
+A core that can tell its sound's parts apart says `volume-parts` (`--mod-api`, `hk.has`). There a
+script can set two parts apart: `hk.volume(-12, "music")`, `hk.volume(-6, "se")`;
+`hk.volume(nil, "music")` reads a part's, and each call gives the part's adjustment back. The rules
+are the whole's: each mod's held to -24..+6 dB, the mods' summed and held again, a mod's counting
+until it sets another and going when its script is stopped or the game ends; a change goes in a
+straight line over 30 ms. The parts and the whole multiply: `hk.volume(-6)` with
+`hk.volume(-6, "music")` is -12 dB on the music.
+
+Today the Firebeat games with the sound board have parts: beatmania III and its later versions,
+pop'n music 4 to 8, pop'n music Animelo 1 and 2 and Mickey Tunes (not Keyboardmania or
+ParaParaParadise, whose sound is elsewhere):
+
+- `"music"`: what the board plays from its disk as it goes: a song's preview on the sound select, a
+  song's backing track. (The board tells them by how the sound program starts their voices, a loop
+  longer than the voice: the ring it refills from the disk while it plays.)
+- `"se"`: every other voice: the system sounds (cursor, decide, coin), **the keys' sounds**, and the
+  menus' own music where it is loaded whole and played (the title, attract and demo music, the mode
+  select's and results' loops). Those are "se" here, not "music".
+
+So in a song, `"se"` holds the keys' sounds with the system sounds, and `"music"` the backing track
+only: a mod that wants a song's balance kept (keys against backing) uses the whole-output form
+during a song, `hk.volume(db)`, and the parts on the selects.
+
+Unlike the whole's, a part's adjustment is made **in the core's own mix**: it is in recordings (F6,
+`--record`), `--wav`, digests and what `hk.level` measures, and the game's own spectrum display
+(beatmania III) sees it. The core reads the adjustments at its next block of sound, so a script's
+call lands at the same machine time in every run: the same mod and input script give the same
+sound, with or without a window. With both parts at 0 dB the board's sound is what it is without
+them, to the bit.
+
+A mod that should also run on cores without parts lists only `volume` and asks:
+
+```lua
+if hk.has("volume-parts") then hk.volume(-12, "music")
+else hk.volume(-12) end   -- (no parts here: the whole)
+```
+
+Listing `volume-parts` in `requires` instead makes the mod load only where the core has it.
+Ask one way or the other before the first two-argument call: HIRAKU 0.17.0 and before have no
+parts, their `hk.volume` doesn't look at a second argument and sets the whole (their `hk.has` says
+false, and they refuse a mod whose `requires` lists `volume-parts`).
 
 ### The game's sound level (`[sound]` in mod.toml)
 

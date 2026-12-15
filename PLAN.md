@@ -1244,3 +1244,17 @@ Checked: `tests/twinkle/test_m65851.cpp` (ctest `twinkle_m65851`: the words read
 - (owner) by ear, and against a cabinet's recording: every sound here is a guess around the sheet's numbers (the pitch shifter's window and its warble, the filters, the tone's corners and Q, the levels).
 - (owner) what told SRD1, SRD2 and SRD3 apart on a cabinet (nothing on this line).
 - (parked) the up/down volume part on the other bits of 0x230000.
+
+## 58. The sound's parts for mods (`hk.volume(db, "music"/"se")`)
+
+Asked by a mod author (2026-12-15): a script that sets a game's music apart from its system sounds. Mod API 1, capability `volume-parts` (a core's: `--mod-api`, `hk.has`; a mod may list it in `requires`): `hk.volume(db, "music")`, `hk.volume(db, "se")`, `hk.volume(nil, part)` to read; the one-argument form unchanged (docs/MODS.md, "The sound's parts"). The shell's side is general (`runtime/shell/mixlevel.h`: `set_part`/`part`, summed and held like the whole, back to 0 when a script stops or the mods go); the Firebeat core offers it where the machine has the SPU board (`runtime/firebeat/core.cpp`, from machine.txt before init).
+
+How the board's parts are told apart was measured first (a debug log, `HK_SPU_VOICES=1` in `runtime/spu/spu.cpp`: key-ons and key-offs with their registers, the wave RAM's writers with the voices sounding over what they wrote). On beatmania III, 6th, 7th, Core Remix, The Final and pop'n music 7 the sound program plays what it streams from its disk (a song's preview, its backing track) on voices 30 and 31 over one ring, `780000-87ffff`, refilled half by half behind the play position, and keys them on with a loop register longer than the voice (`9ffffe`); nothing else is keyed on so. That is the rule: a voice keyed on with loop > end - start is "music", every other voice "se", kept until its next key-on. So the keys' sounds, the system sounds and the menus' music that is loaded whole (title, attract, demo, the mode select's and results' loops) are "se". The part's level goes in at the board's mix, per voice, before the effect sends (`Rf5c400::render_split`; the plain `render` when both parts are at 0 dB and no ramp runs: the sound to the bit as before), through `mixlevel::Ramp` (30 ms): in `--wav`, digests, recordings and `hk.level`, and the game's spectrum display sees it.
+
+Checked (headless, scratch): the music part at -12 dB from a frame of the sound select: where only stream voices sound, 12.01 dB down (2128 chunks of 20 ms, 12.00 to 12.12), where only other voices sound, the WAV identical to the sample; the se part the other way round (12.02 dB, 316 chunks; 1809 music-only chunks identical); the ramp a straight line within 16-bit rounding (0.0012); both parts set to 0: the digest identical to no mod; the same mod twice: the same WAV; the regress cases bm3final-practice, bm3-play, bm3core-play, bm36th-play, bm37th-play, popn7-attract, popnmt2-attract identical to their baselines. Tests: `spu_rf5c400_split`, `mods_volume_parts`.
+
+**Not checked**
+- pop'n music's previews on this board: not seen (the rig's presses went past the music select too fast); pop'n music 7's song backing track follows the rule.
+- A later pop'n on this board (pop'n music 8 from a blank save) made no sound in the rig run: nothing measured there.
+- Whether a dense song's keys' sounds ever reach voice 30 (seen up to 18): the rule doesn't depend on it.
+- Never heard by ear.

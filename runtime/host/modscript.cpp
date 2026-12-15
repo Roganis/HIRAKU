@@ -59,6 +59,7 @@ struct Script {
     bool volume = false;           // requires "volume": hk.volume, hk.level
     bool files = false;            // requires "files": hk.file
     double volume_db = 0;          // hk.volume's: this script's adjustment (0 once it's stopped)
+    double part_db[mixlevel::kParts] = {0, 0};   // ... and of each part of the sound (hk.volume(db, "music"/"se"))
     std::string dir;               // the mod's folder (hk.file)
     bool big = false;              // core().mem()'s byte order
     std::unordered_map<std::string, int> regs;   // the core's registers by name (a hook's call)
@@ -220,15 +221,20 @@ void close_state(Script &s) {
 // the scripts' adjustments summed, for the window's volume stage (shell/mixlevel.h); a stopped
 // script's counts no more
 void volume_again() {
-    double sum = 0;
+    double sum = 0, parts[mixlevel::kParts] = {0, 0};
     for (const Script &x : g_scripts)
-        if (x.alive) sum += x.volume_db;
+        if (x.alive) {
+            sum += x.volume_db;
+            for (int p = 0; p < mixlevel::kParts; p++) parts[p] += x.part_db[p];
+        }
     mixlevel::set_adjust(sum);
+    for (int p = 0; p < mixlevel::kParts; p++) mixlevel::set_part((mixlevel::Part)p, parts[p]);
 }
 
 void stop(Script &s, const std::string &why) {
     if (!s.alive) return;
     s.volume_db = 0;
+    for (double &d : s.part_db) d = 0;
     s.alive = false;
     volume_again();
     s.stopped = why + " (in " + s.in + ")";
@@ -455,10 +461,29 @@ int l_has(lua_State *L) {
 // ---- the game's volume, its words, the mod's files ----------------------------------------------
 
 // hk.volume(db): this mod's adjustment of the game's output level, in dB (-24..+6; summed with the
-// other mods'), ramped by the window; its adjustment back (hk.volume() without one: as it is)
+// other mods'), ramped by the window; its adjustment back (hk.volume() without one: as it is).
+// hk.volume(db, part) / hk.volume(nil, part): the same for a part of the game's sound, "music" or "se",
+// on a core that has them ("volume-parts", hk.has): applied in the core's own mix (shell/mixlevel.h)
 int l_volume(lua_State *L) {
     Script &s = live(L);
     if (!s.volume) return luaL_error(L, "hk.volume: the mod's requires doesn't list \"volume\"");
+    if (!lua_isnoneornil(L, 2)) {
+        const char *name = luaL_checkstring(L, 2);
+        int p = 0;
+        while (p < mixlevel::kParts && strcmp(name, mixlevel::kPartNames[p]) != 0) p++;
+        if (p == mixlevel::kParts) return luaL_error(L, "hk.volume: no part '%s' (the parts: \"music\", \"se\")", name);
+        const std::vector<std::string> have = mods::capabilities();
+        if (std::find(have.begin(), have.end(), "volume-parts") == have.end())
+            return luaL_error(L, "hk.volume: this core can't set a part of the sound apart (hk.has(\"volume-parts\") says whether it can)");
+        if (!lua_isnoneornil(L, 1)) {
+            const lua_Number db = luaL_checknumber(L, 1);
+            luaL_argcheck(L, std::isfinite(db), 1, "a number of dB");
+            s.part_db[p] = std::clamp<double>(db, mixlevel::kMin, mixlevel::kMax);
+            volume_again();
+        }
+        lua_pushnumber(L, s.part_db[p]);
+        return 1;
+    }
     if (!lua_isnoneornil(L, 1)) {
         const lua_Number db = luaL_checknumber(L, 1);
         luaL_argcheck(L, std::isfinite(db), 1, "a number of dB");
@@ -1556,6 +1581,7 @@ void set_words(const std::vector<gamewords::Word> &words) { g_words = words; }
 void clear() {
     g_scripts.clear();   // (each closes its state)
     mixlevel::set_adjust(0);   // (the mods' volume: none)
+    for (int p = 0; p < mixlevel::kParts; p++) mixlevel::set_part((mixlevel::Part)p, 0);
     mixlevel::g_metering = false;
     g_game.clear();
     g_window.clear();

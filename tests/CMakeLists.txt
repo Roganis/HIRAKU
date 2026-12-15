@@ -186,6 +186,12 @@ add_executable(test_st224 spu/test_st224.cpp ${CMAKE_SOURCE_DIR}/runtime/spu/st2
 target_include_directories(test_st224 PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME spu_st224 COMMAND test_st224)
 
+# The RF5C400's voices rendered in two parts (runtime/dev/rf5c400.h render_split: the sound's per-part
+# volume, hk.volume(db, "music"/"se")): the parts summed are the plain render, one voice state
+add_executable(test_rf5c400_split spu/test_rf5c400_split.cpp ${CMAKE_SOURCE_DIR}/runtime/dev/rf5c400.cpp)
+target_include_directories(test_rf5c400_split PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME spu_rf5c400_split COMMAND test_rf5c400_split)
+
 # The Twinkle SPU board's interrupt acknowledges (runtime/twinkle/spuctrl.h): a control register
 # write that takes two enables down acknowledges both (issue 19: "E730:HDD READ ERROR")
 add_executable(test_spuctrl twinkle/test_spuctrl.cpp)
@@ -775,6 +781,10 @@ add_test(NAME mods_messages COMMAND test_mod_messages ${CMAKE_CURRENT_BINARY_DIR
 add_executable(test_mod_volume mods/test_mod_volume.cpp)
 target_link_libraries(test_mod_volume PRIVATE hiraku_shell)
 add_test(NAME mods_volume COMMAND test_mod_volume ${CMAKE_CURRENT_BINARY_DIR}/mod-volume-test ${CMAKE_SOURCE_DIR}/games/all/mods/song-volume)
+# ... and the parts of the game's sound (hk.volume(db, "music"/"se"), shell/mixlevel.h set_part), on cores with and without them
+add_executable(test_mod_volume_parts mods/test_mod_volume_parts.cpp)
+target_link_libraries(test_mod_volume_parts PRIVATE hiraku_shell)
+add_test(NAME mods_volume_parts COMMAND test_mod_volume_parts ${CMAKE_CURRENT_BINARY_DIR}/mod-volume-parts-test)
 add_executable(test_mod_script mods/test_mod_script.cpp)
 target_link_libraries(test_mod_script PRIVATE hiraku_shell)
 add_test(NAME mods_script COMMAND test_mod_script ${CMAKE_CURRENT_BINARY_DIR}/mod-script-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-script)

@@ -2,7 +2,10 @@
 // copyright-holders:Ville Linde
 //
 // Ricoh RF5C400, ported from MAME's rf5c400.cpp. Modified for HIRAKU: no MAME
-// device/stream framework; render() produces float samples into a caller buffer.
+// device/stream framework; render() produces float samples into a caller buffer;
+// render_split() the same with the voices in two buffers by a mask (one voice's
+// samples rendered as render() does them, by render_channel()); voice() reads a
+// voice's addresses.
 #include "rf5c400.h"
 
 #include <algorithm>
@@ -56,68 +59,82 @@ Rf5c400::Rf5c400(uint32_t clock) : clock_(clock) {
 
 void Rf5c400::render(float *out, int n) {
     std::fill(out, out + 4 * n, 0.0f);
-    for (int ch = 0; ch < 32; ch++) {
-        Channel *channel = &m_channels[ch];
-        uint64_t start = ((uint32_t)(channel->startH & 0xff00) << 8) | channel->startL;
-        uint64_t end = ((uint32_t)(channel->endHloopH & 0xff) << 16) | channel->endL;
-        uint64_t loop = ((uint32_t)(channel->endHloopH & 0xff00) << 8) | channel->loopL;
-        uint64_t pos = channel->pos;
-        uint8_t vol = channel->volume & 0xff;
-        uint8_t lvol = channel->pan & 0xff, rvol = channel->pan >> 8;
-        uint8_t effect_lvol = channel->effect & 0xff, effect_rvol = channel->effect >> 8;
-        uint8_t type = (channel->volume >> 8) & TYPE_MASK;
-        uint8_t env_phase = channel->env_phase;
-        double env_level = channel->env_level, env_step = channel->env_step;
-        double env_rstep = env_step * channel->env_scale;
-        if (start == end) continue;   // pop'n sound test: a non-existent sample
-        for (int i = 0; i < n; i++) {
-            if (env_phase == PHASE_NONE) break;
-            int16_t tmp = (int16_t)read_word((uint32_t)(pos >> 16));
-            int32_t sample;
-            switch (type) {
-            case TYPE_16: sample = tmp; break;
-            case TYPE_8LOW: sample = (int16_t)(tmp << 8); break;
-            case TYPE_8HIGH: sample = (int16_t)(tmp & 0xff00); break;
-            default: sample = 0; break;
-            }
-            if (sample & 0x8000) sample ^= 0x7fff;   // sign-magnitude
-            env_level += env_rstep;
-            switch (env_phase) {
-            case PHASE_ATTACK:
-                if (env_level >= 1.0) {
-                    env_phase = PHASE_DECAY;
-                    env_level = 1.0;
-                    env_step = ((channel->decay & 0x0080) || channel->decay == 0x100) ? 0.0 : dr(*channel);
-                    env_rstep = env_step * channel->env_scale;
-                }
-                break;
-            case PHASE_DECAY:
-            case PHASE_RELEASE:
-                if (env_level <= 0.0) {
-                    env_phase = PHASE_NONE;
-                    env_level = env_step = env_rstep = 0.0;
-                }
-                break;
-            }
-            sample *= volume_table[vol];
-            double s = (double)(sample >> 9) * env_level;
-            out[4 * i + 0] += (float)(s * pan_table[lvol] / 32768.0);
-            out[4 * i + 1] += (float)(s * pan_table[rvol] / 32768.0);
-            out[4 * i + 2] += (float)(s * pan_table[effect_lvol] / 32768.0);
-            out[4 * i + 3] += (float)(s * pan_table[effect_rvol] / 32768.0);
-            pos += channel->step;
-            if ((pos >> 16) > end) {
-                pos -= loop << 16;
-                pos &= 0xffffff0000ull;
-                // Firebeat: the loop value is larger than the buffer while DMAs refill it
-                if (pos < (start << 16)) pos = start << 16;
-            }
+    for (int ch = 0; ch < 32; ch++) render_channel(ch, out, n);
+}
+
+void Rf5c400::render_split(float *rest, float *masked, int n, uint32_t mask) {
+    std::fill(rest, rest + 4 * n, 0.0f);
+    std::fill(masked, masked + 4 * n, 0.0f);
+    for (int ch = 0; ch < 32; ch++) render_channel(ch, (mask >> ch) & 1 ? masked : rest, n);
+}
+
+Rf5c400::Voice Rf5c400::voice(int ch) const {
+    const Channel &c = m_channels[ch & 31];
+    return {((uint32_t)(c.startH & 0xff00) << 8) | c.startL, ((uint32_t)(c.endHloopH & 0xff) << 16) | c.endL,
+            ((uint32_t)(c.endHloopH & 0xff00) << 8) | c.loopL};
+}
+
+void Rf5c400::render_channel(int ch, float *out, int n) {
+    Channel *channel = &m_channels[ch];
+    uint64_t start = ((uint32_t)(channel->startH & 0xff00) << 8) | channel->startL;
+    uint64_t end = ((uint32_t)(channel->endHloopH & 0xff) << 16) | channel->endL;
+    uint64_t loop = ((uint32_t)(channel->endHloopH & 0xff00) << 8) | channel->loopL;
+    uint64_t pos = channel->pos;
+    uint8_t vol = channel->volume & 0xff;
+    uint8_t lvol = channel->pan & 0xff, rvol = channel->pan >> 8;
+    uint8_t effect_lvol = channel->effect & 0xff, effect_rvol = channel->effect >> 8;
+    uint8_t type = (channel->volume >> 8) & TYPE_MASK;
+    uint8_t env_phase = channel->env_phase;
+    double env_level = channel->env_level, env_step = channel->env_step;
+    double env_rstep = env_step * channel->env_scale;
+    if (start == end) return;   // pop'n sound test: a non-existent sample
+    for (int i = 0; i < n; i++) {
+        if (env_phase == PHASE_NONE) break;
+        int16_t tmp = (int16_t)read_word((uint32_t)(pos >> 16));
+        int32_t sample;
+        switch (type) {
+        case TYPE_16: sample = tmp; break;
+        case TYPE_8LOW: sample = (int16_t)(tmp << 8); break;
+        case TYPE_8HIGH: sample = (int16_t)(tmp & 0xff00); break;
+        default: sample = 0; break;
         }
-        channel->pos = pos;
-        channel->env_phase = env_phase;
-        channel->env_level = env_level;
-        channel->env_step = env_step;
+        if (sample & 0x8000) sample ^= 0x7fff;   // sign-magnitude
+        env_level += env_rstep;
+        switch (env_phase) {
+        case PHASE_ATTACK:
+            if (env_level >= 1.0) {
+                env_phase = PHASE_DECAY;
+                env_level = 1.0;
+                env_step = ((channel->decay & 0x0080) || channel->decay == 0x100) ? 0.0 : dr(*channel);
+                env_rstep = env_step * channel->env_scale;
+            }
+            break;
+        case PHASE_DECAY:
+        case PHASE_RELEASE:
+            if (env_level <= 0.0) {
+                env_phase = PHASE_NONE;
+                env_level = env_step = env_rstep = 0.0;
+            }
+            break;
+        }
+        sample *= volume_table[vol];
+        double s = (double)(sample >> 9) * env_level;
+        out[4 * i + 0] += (float)(s * pan_table[lvol] / 32768.0);
+        out[4 * i + 1] += (float)(s * pan_table[rvol] / 32768.0);
+        out[4 * i + 2] += (float)(s * pan_table[effect_lvol] / 32768.0);
+        out[4 * i + 3] += (float)(s * pan_table[effect_rvol] / 32768.0);
+        pos += channel->step;
+        if ((pos >> 16) > end) {
+            pos -= loop << 16;
+            pos &= 0xffffff0000ull;
+            // Firebeat: the loop value is larger than the buffer while DMAs refill it
+            if (pos < (start << 16)) pos = start << 16;
+        }
     }
+    channel->pos = pos;
+    channel->env_phase = env_phase;
+    channel->env_level = env_level;
+    channel->env_step = env_step;
 }
 
 uint16_t Rf5c400::read(uint32_t offset) {

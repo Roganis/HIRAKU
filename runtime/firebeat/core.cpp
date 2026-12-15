@@ -354,11 +354,18 @@ public:
     // are built at start, with a probe before a hooked instruction (core/hooks.h); a recompiled
     // game's binary has its code compiled already, so it hands a hook mod's run to hiraku-firebeat
     std::vector<std::string> mod_capabilities() const override {
+        std::vector<std::string> c;
 #ifdef HK_EXECUTOR
-        return {"hook"};
-#else
-        return {};
+        c.push_back("hook");
 #endif
+        // the sound's two parts (hk.volume(db, "music"/"se")): the SPU board's mix (spu.cpp), where the
+        // machine has one
+        if (spu::present() || has_spu_) c.push_back("volume-parts");
+        return c;
+    }
+    // (asked before init: the machine's sound board from its machine.txt)
+    void mod_for(const std::string &root, const std::string &game) override {
+        has_spu_ = !read_kv(root + "/dumps/" + game + "/machine.txt")["spu_rom"].empty();
     }
     std::vector<std::string> mod_registers() const override {
         std::vector<std::string> r;
@@ -401,6 +408,7 @@ public:
     }
 
 private:
+    bool has_spu_ = false;   // (mod_for: the game's machine has the SPU board)
     // the program's functions, for code a mod changes: the executor's own; a recompiled build's
     // spec (build/<id>/recomp.txt, what it was compiled from); else HIRAKU's analysis, as the
     // executor makes it (a fifth of a second), once

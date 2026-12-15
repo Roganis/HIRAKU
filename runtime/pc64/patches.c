@@ -49,7 +49,8 @@ void pc64_patches_apply(void) {
         memcpy(p->at, p->replace, p->n);
         VirtualProtect(p->at, p->n, old, &old);
         FlushInstructionCache(GetCurrentProcess(), p->at, p->n);
-        struct hk_pc_link *l = pc64_link();
+        // (the link tells hiraku-pc of its first 256; those after it, the log alone)
+        struct hk_pc_link *l = p->line < (int)sizeof(((struct hk_pc_link *)0)->patch_done) ? pc64_link() : NULL;
         if (!l || !l->patch_done[p->line]) pc64_log("mods: patch at %p (%u bytes) in place", (void *)p->at, (unsigned)p->n);
         if (l) l->patch_done[p->line] = 1;
         if (p->once) p->done = 1;
@@ -74,7 +75,7 @@ void pc64_patches_install(HMODULE game) {
     text[fread(text, 1, (size_t)(size > 0 ? size : 0), f)] = 0;
     fclose(f);
     int bad = 0, unread = 0, line_no = -1, moves = 0, fixed = 0;
-    for (char *line = text, *next; *line && line_no < 255; line = next) {
+    for (char *line = text, *next; *line; line = next) {   // (as many as the mods have: [[text]]s are hundreds)
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
         line[strcspn(line, "\r")] = 0;
@@ -124,4 +125,31 @@ void pc64_patches_install(HMODULE game) {
     if (moves || fixed) pc64_log("mods: %d of them at an address moved with the game's DLL, %d with relocated bytes", moves, fixed);
     if (unread) pc64_log("mods: %d of the patches' lines couldn't be read: left out", unread);
     pc64_patches_apply();
+    // those whose original bytes aren't there once the game's DLL is loaded (and the patches before them
+    // in): said once, with the bytes, as the hooks' are (another program, or another revision of it)
+    for (int i = 0; i < g_npatches; i++) {
+        struct patch *p = &g_patches[i];
+        if (!p->original || (present(p->at, p->n) && (!memcmp(p->at, p->replace, p->n) || !memcmp(p->at, p->original, p->n)))) continue;
+        char there[2 * 16 + 1] = "", want[2 * 16 + 1] = "";
+        for (size_t k = 0; k < p->n && k < 16; k++) {
+            sprintf(want + 2 * k, "%02x", p->original[k]);
+            if (present(p->at, p->n)) sprintf(there + 2 * k, "%02x", p->at[k]);
+        }
+        const uintptr_t off = gi.size && (uintptr_t)p->at >= gi.real && (uintptr_t)p->at - gi.real < gi.size ? (uintptr_t)p->at - gi.real : 0;
+        char where[64];
+        if (off) snprintf(where, sizeof where, "+%llx of the game's DLL", (unsigned long long)off);
+        else snprintf(where, sizeof where, "%p", (void *)p->at);
+        pc64_log("mods: a patch at %s (%u bytes) isn't the program this mod was made for: left out (its original bytes %s%s, there: %s%s; "
+                 "looked at again each frame)", where, (unsigned)p->n, want, p->n > 16 ? "..." : "", there[0] ? there : "nothing to read",
+                 there[0] && p->n > 16 ? "..." : "");
+    }
+}
+
+int pc64_patch_overlaps(uintptr_t lo, uintptr_t hi, uintptr_t *at) {
+    for (int i = 0; i < g_npatches; i++)
+        if ((uintptr_t)g_patches[i].at < hi && lo < (uintptr_t)g_patches[i].at + g_patches[i].n) {
+            if (at) *at = (uintptr_t)g_patches[i].at;
+            return 1;
+        }
+    return 0;
 }

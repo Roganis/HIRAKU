@@ -431,8 +431,8 @@ static void places(void) {
     ps[1].done = 1;
     hk_place_check(&c, ps, 2);
     CHECK(ps[0].why == HK_PLACE_BRANCH_IN && ps[0].why_at == 0x401002 && ps[1].why == 0);
-    // 64-bit code: not yet
-    CHECK(hk_place_take(&(struct hk_code){.map = img, .base = BASE, .size = SIZE, .bits = 64, .text = {{TEXT, TEXT_END}}, .ntext = 1}, 0x401000, &p) == 0 &&
+    // 64-bit code (its own test since 2026-12-07: tests/pc/test_hookplace64.c); code of neither width: refused
+    CHECK(hk_place_take(&(struct hk_code){.map = img, .base = BASE, .size = SIZE, .bits = 16, .text = {{TEXT, TEXT_END}}, .ntext = 1}, 0x401000, &p) == 0 &&
           p.why == HK_PLACE_NOT_YET);
 }
 

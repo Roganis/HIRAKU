@@ -11,10 +11,21 @@
 
 #include "link.h"
 
-#define HK_LUA_VERSION 2u
+#define HK_LUA_VERSION 3u   // (3: hk_lua_api.flush, uintptr_t in hook(); the DLLs are built together)
 
 // a hook's call's answer (hk_lua_api.hook)
 enum { HK_LUA_GO_ON = 0, HK_LUA_SKIP = 1, HK_LUA_RET = 2 };
+
+// The 64-bit loader's hook frame (runtime/pc64/hooks.c pushes it): 64-bit words, f[HK_LUA_F_RAX] the
+// game's rax..., f[HK_LUA_F_FLAGS] its rflags; the game's rsp is the address of f[HK_LUA_F_SP]
+enum {
+    HK_LUA_F_R15 = 0, HK_LUA_F_R14, HK_LUA_F_R13, HK_LUA_F_R12, HK_LUA_F_R11, HK_LUA_F_R10, HK_LUA_F_R9, HK_LUA_F_R8,
+    HK_LUA_F_RDI, HK_LUA_F_RSI, HK_LUA_F_RBP, HK_LUA_F_RBX, HK_LUA_F_RDX, HK_LUA_F_RCX, HK_LUA_F_RAX, HK_LUA_F_FLAGS,
+    HK_LUA_F_ROOM0, HK_LUA_F_ROOM1, HK_LUA_F_SP
+};
+
+// The mods' kept store (hk.store_get/hk.store_set, capability "store"; runtime/pc/modstore.h): one file
+// a mod, <HK_PC_STORE_DIR>/<the mod's folder>.txt, in the game's save folder (hiraku-pc sets it)
 
 struct hk_lua_host {
     unsigned version;
@@ -42,10 +53,15 @@ struct hk_lua_api {
     // A hook's call before the instruction at `at` (the program's address as the mod wrote it): the
     // function fn(r, at), r the registers in `frame` (pushad's eight, eflags; the game's esp is
     // frame[3] + 12). HK_LUA_SKIP: go on at *target (this run's address); HK_LUA_RET: return with
-    // eax = *value, popping *pop bytes of arguments; else HK_LUA_GO_ON (also when the script is stopped)
-    int (*hook)(int script, int ref, uint32_t *frame, uint32_t at, uint32_t *target, uint32_t *value, uint32_t *pop);
+    // eax = *value, popping *pop bytes of arguments; else HK_LUA_GO_ON (also when the script is stopped).
+    // The 64-bit loader's (runtime/pc64/hooks.c, hiraku-lua64.dll, 2026-12-07): frame as HK_LUA_F_*
+    // below, 64-bit words; `at` an offset in the game's DLL; a skip's *target 0: on after the hooked
+    // instruction (hk.skip() without an address); *pop always 0 (no callee-popped arguments there).
+    // (uintptr_t is uint32_t in the 32-bit DLLs: their interface as it was)
+    int (*hook)(int script, int ref, uintptr_t *frame, uintptr_t at, uintptr_t *target, uintptr_t *value, uint32_t *pop);
     void (*on_load)(void);      // each script's on_load, once its hooks are in
     void (*picture)(void);      // each script's on_picture, before each picture (the game's thread)
+    void (*flush)(void);        // (version 3) each changed kept store written now (a loader's clean exit)
 };
 
 // The game scripts' DLL's one export: its functions, the cabinet's side given (NULL: those given

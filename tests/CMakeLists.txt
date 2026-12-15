@@ -225,6 +225,21 @@ add_test(NAME pc_imagebase COMMAND test_imagebase)
 add_executable(test_x86dec pc/test_x86dec.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c)
 target_include_directories(test_x86dec PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
 add_test(NAME pc_x86dec COMMAND test_x86dec)
+# ... the same in 64-bit code (the 64-bit loader's hooks: runtime/pc64/hooks.c): rip-relative operands
+# re-pointed, a call last pushing its 8-byte return address, the refusals, a function start inside
+add_executable(test_hookplace64 pc/test_hookplace64.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c)
+target_include_directories(test_hookplace64 PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_hookplace64 COMMAND test_hookplace64)
+# The mods' kept store (runtime/pc/modstore.h: hk.store_get/hk.store_set): its limits, its file's text,
+# the safe write and the read after a write stopped halfway
+add_executable(test_modstore pc/test_modstore.c ${CMAKE_SOURCE_DIR}/runtime/pc/modstore.c)
+target_include_directories(test_modstore PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_modstore COMMAND test_modstore ${CMAKE_CURRENT_BINARY_DIR})
+# The 64-bit loader's [[text]]s planned in a made-up module (runtime/pc/textplan.h): in place, moved
+# with their pointers and rip-relative operands, refused when a reference can't be made out
+add_executable(test_textplan pc/test_textplan.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/textplan.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c)
+target_include_directories(test_textplan PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_textplan COMMAND test_textplan)
 
 # The libraries a PC game's DLL needs that Windows can't find, and what installs them
 # (runtime/pc/dllcheck.h: the 64-bit and 32-bit loaders' "Windows can't find" line), on made-up PE files
@@ -568,6 +583,16 @@ if(TARGET hiraku-pc64 AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   # ... and its readability check (runtime/pc64/readable.c), which never faults
   add_test(NAME pc_readable COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_readable.sh ${CMAKE_SOURCE_DIR})
   set_tests_properties(pc_readable PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # ... and its mods' longer [[text]]s moved (runtime/pc64/texts.c), and the fallback face for the
+  # letters a face lacks ([[font]], runtime/pc64/glyphs.c; a made-up face, Wine's Tahoma)
+  add_test(NAME pc64_texts_moved COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_pc64texts.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(pc64_texts_moved PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  add_test(NAME pc64_font_fallback COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_glyphs.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(pc64_font_fallback PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # ... and its mods' hooks and game scripts (runtime/pc64/hooks.c, hiraku-lua64.dll) on a made-up DLL,
+  # run twice: the kept store carried from one run to the next
+  add_test(NAME pc64_hooks_run COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_pc64hooks.sh ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc64_hooks_run PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 if(TARGET hiraku-pc-selfgame AND TARGET hiraku-pc AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
   add_test(NAME pc_selfgame COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_selfgame.sh ${CMAKE_BINARY_DIR})
@@ -802,6 +827,10 @@ add_test(NAME mods_api COMMAND test_mod_api ${CMAKE_CURRENT_BINARY_DIR}/mod-api-
 add_executable(test_mod_pchooks mods/test_mod_pchooks.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c)
 target_link_libraries(test_mod_pchooks PRIVATE hiraku_shell)
 add_test(NAME mods_pc_hooks COMMAND test_mod_pchooks ${CMAKE_CURRENT_BINARY_DIR}/mod-pchooks-test ${CMAKE_CURRENT_SOURCE_DIR}/mods/sample-game-script)
+# ... and the 64-bit PC games' (x64 registers, original required, no pop, the store)
+add_executable(test_mod_pc64hooks mods/test_mod_pc64hooks.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c)
+target_link_libraries(test_mod_pc64hooks PRIVATE hiraku_shell)
+add_test(NAME mods_pc64_hooks COMMAND test_mod_pc64hooks ${CMAKE_CURRENT_BINARY_DIR}/mod-pc64hooks-test)
 # ... and mods' scripts (runtime/host/modscript.h), with the sample under tests/mods/sample-script
 # the mods' message feed (Twitch's lines, a made-up chat server on 127.0.0.1), text settings, overlay
 # areas, mods for every game, scripts' text in any language (host/messages.h, docs/MODS.md)

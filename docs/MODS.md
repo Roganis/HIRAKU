@@ -119,6 +119,11 @@ how much room there is), and one string must keep a zero at its end. Where it's 
 A text found in several places is refused unless `every = true` (or a narrower range): the same
 words can be a menu's and a file name's. The log says each one found (`mods: ... patch at ...`).
 
+`encoding = "utf-16"` is for a game whose text is wide strings (the 64-bit PC games' messages):
+the mod's UTF-8 is written as UTF-16 (little-endian), and a place is a whole string of 2-byte
+units at an even address, a zero unit before and after it. The 64-bit PC games also move a text
+longer than its room instead of refusing it ("The PC games", below).
+
 `[[patch]]` at an address does the same for one place, and any bytes. `tools/modtext.py`
 writes them: `tools/modtext.py strings DUMP [LO HI] > text.tsv` lists the strings in a RAM dump
 (the Python core's `HK_PY_EE_DUMP=FRAME:FILE`; any core's memory saved from address 0) with their
@@ -252,6 +257,19 @@ replace = "COINS"               # what goes in its place: no longer than its roo
 # from = 0x00100000             # where to look (the emulated machines need it: their program's
 # to   = 0x00400000             #   text, so a copy in a loading buffer isn't taken for it)
 # every = true                  # each place it's found (default: it must be in one place only)
+# encoding = "utf-16"           # the game's text is UTF-16 (wide strings); default "shift-jis"
+# module = "game.dll"           # (the 64-bit PC games) the module it's in (default: the game's DLL)
+# refs = [0x34a1f2, 0x34a2c0]   # (the 64-bit PC games) the code using it by a rip-relative operand,
+                                #   for one longer than its room (below, "The PC games")
+
+[[font]]                        # (the 64-bit PC games) letters the game's own faces lack, from another
+fallback = "Noto Sans"          # the face to take them from: an installed family, or the one in `file`
+# file = "fonts/NotoSans-Bold.ttf"   # a font file in the mod's folder, registered for the game only
+# for = "GameFaceName"          # only the game's fonts of this face (default: every face it uses)
+# weight = 800                  # 100-900 (default: the game font's own)
+# scale = 1.0                   # its em against the game font's (0.5-2)
+# rise = 0.0                    # moved up by this part of the em (-0.5-0.5)
+# chars = "àâçéèêëîïôûùüœ«»"    # only these letters (default: any the face lacks)
 
 [[rate]]                        # the machine's vsync at another rate while the game is somewhere
 hz = "display"                  # the display's refresh rate (no window: 119.88), a number (30-1000),
@@ -427,8 +445,9 @@ machine is emulated (not the PC games, whose memory is their own process's); `ac
 (PLAN.md section 27), which builds the program's functions at start and puts a hook's step in
 before its instruction, and `hiraku-pc` for the 32-bit PC games (pop'n music 15 on, the PC IIDX
 games, the ee'MALL station, the last 32-bit PC pop'n), whose hooks go into the game's own process
-(below, "The PC games"); not yet the 64-bit PC pop'n. `game-script`, `game-memory` and `game-call`
-(below, "Game scripts") `hiraku-pc` for the same 32-bit PC games. A Firebeat game's
+(below, "The PC games"), and for the 64-bit PC games (2026-12-07: below, "Hooks and game scripts on the
+64-bit PC games"). `game-script`, `game-memory`, `game-call`, `find` and `store` (below, "Game scripts",
+"The kept store") `hiraku-pc` for the same PC games, 32-bit and 64-bit. A Firebeat game's
 own binary (`hiraku-bm3final`, built from source with the game's code compiled in) has no hooks:
 given a mod that needs them, it starts `hiraku-firebeat` from its own folder in its place, with
 `--game` and the same options (on Windows, where a release has only `hiraku-firebeat` anyway, it
@@ -673,7 +692,7 @@ the work: what the graphics card does later shows in the flush, the swaps, the h
 frame"); nothing is made to wait just to time it.
 
 Not there yet (later versions of the API): hooks on the other cores (DJ Main, System 573, Twinkle,
-the Konami Python games, the 64-bit PC pop'n), pictures and sounds from a mod's files, files chosen
+the Konami Python games), pictures and sounds from a mod's files, files chosen
 again while the game runs (a change applies from the next start, below).
 
 ### Game scripts (the PC games)
@@ -681,7 +700,8 @@ again while the game runs (a change applies from the next start, below).
 On a PC game the mod's `script` runs in hiraku-pc, beside the game: its controls, its frames, its
 drawing. What has to happen inside the game, on its own thread at one of its instructions, is a
 second file's: `game_script = "game.lua"`, a Lua 5.4 file run **inside the game's own process**
-(the 32-bit PC games, 2026-12-01). A hook's `call` names a function of it, which sees and changes
+(the 32-bit PC games, 2026-12-01; the 64-bit PC games, 2026-12-07: below, "Hooks and game scripts on
+the 64-bit PC games"). A hook's `call` names a function of it, which sees and changes
 the game's registers, reads and writes the game's memory, calls the game's functions, and may skip
 the game's code or return from its function. The two scripts share nothing but the **shared
 store** (`hk.shared`) and the mod's settings; the sample in `tests/mods/sample-game-script`
@@ -713,8 +733,9 @@ end
 ```
 
 - **Capabilities**: `game-script` for `game_script` and a PC hook's `call`; `game-memory` for
-  `hk.read*`, `hk.write*`, `hk.write_code`; `game-call` for `hk.call`. `--mod-api` lists them for
-  the 32-bit PC games only. A function of the game script that isn't there refuses its hook (said
+  `hk.read*`, `hk.write*`, `hk.write_code`, `hk.read_string`; `game-call` for `hk.call`; `store` for
+  `hk.store_get` and `hk.store_set` (below, "The kept store"). `--mod-api` lists them for the PC
+  games, 32-bit and 64-bit. A function of the game script that isn't there refuses its hook (said
   in `pc.log` and hiraku-pc's log); one used without its capability in `requires` is an error.
 - **The registers** (`r`, only during its call): `r.eax` .. `r.edi`, `r.eflags` (32 bits, 0 and up;
   `r.eax = -1` is 0xffffffff), their parts `r.al r.ah r.ax` (and of ecx, edx, ebx; `r.sp r.bp r.si
@@ -767,6 +788,153 @@ end
   (`bin/pc/hiraku-lua32.dll`) is loaded into the game only when a mod has one. A hook with a call
   costs about 0.2 µs each time its instruction runs with an empty function (measured under Wine:
   the registers, x87 and SSE saved, the script entered); a fixed hook about 0.01 µs.
+- **Added 2026-12-07, in both** (the 32-bit games' DLL is built from the same file): `hk.read64(a)`,
+  `hk.write64(a, v)` (8 bytes; Lua's integers are 64-bit, the same bits: one above 2^63 reads
+  negative), `hk.read_string(a [, max])` (the bytes up to their first zero, 256 by default, 65536 at
+  most; nil where the first can't be read), `hk.module(name)` (a module of the game's process by its
+  file's name: where it is in this run and its size; nil when it isn't loaded), `hk.bits` (32 or 64),
+  `hk.store_get` / `hk.store_set` (below). Fixed then: `hk.ret(v)` without a `pop` was an error that
+  stopped the script (its arguments were read after its answer was pushed); it returns v, pop 0.
+
+### Hooks and game scripts on the 64-bit PC games
+
+Since 2026-12-07 the 64-bit loader (`hiraku-pc64.exe`, the games with `[pc] loader = "pc64"`) has
+`[[hook]]`, `game_script`, `[[find]]` and `[[action]]` `call`, as the 32-bit PC games have them
+(above, and "The PC games" below), with these differences:
+
+- **Addresses are offsets in the game's DLL** (the DLL the loader starts: `machine.txt`'s `exe`), as a
+  64-bit `[[patch]]`'s `address` with `module` is: `at`, `skip_to`, a hook's memory (`set = 0x1a2b0`),
+  `[[find]]`'s `from` and `to`, all as a disassembler shows the DLL from 0 (the address at its
+  preferred base less that base). A hook's `module` isn't there yet: only the game's DLL is hooked.
+- **`original` is required** for every hook (the bytes at `at`, hex, as a disassembler shows them): a
+  hook without it is refused as the mod is read. A 64-bit DLL's code is all there once it's loaded (no
+  unpacking), so a hook whose bytes aren't there is never waited for: it is left out, and `pc.log`
+  says so with the bytes ("mods: X: its hook at +1a2b0 isn't the program this mod was made for: left
+  out (its original bytes ..., there: ...)"). A `[[patch]]` whose original bytes aren't there once the
+  DLL is loaded gets the same line (it is still looked at each frame, in case the game writes them).
+- **Registers** (`set`/`add`/`sub`, `when`, `base`, and a game script's `r`): `rax rcx rdx rbx rsp rbp
+  rsi rdi r8`-`r15 rflags`, 64 bits. A fixed hook's `value` is a 32-bit number, sign-extended for a
+  register (`set = "rax"`, `value = -1` is all ones); memory is 1, 2 or 4 bytes. `base` may be any of
+  the 16. `rsp` is read only. In a game script, `r.rax` .. `r.r15`, `r.rflags` read and write the
+  whole 64 bits (Lua's integers are 64-bit: a pointer keeps every bit; one above 2^63 reads negative,
+  the same bits); `r.eax`, `r.r8d`... the low 32 (written: the upper half cleared, as the CPU does);
+  `r.ax`, `r.r8w`... 16; `r.al`, `r.sil`, `r.r8b`... 8; `r.ah`..`r.bh`; the flags `r.cf r.pf r.af
+  r.zf r.sf r.of` (and `r.df` to read). `rsp` is read only.
+- **Skip and return**: `hk.skip(a)` goes on at `a` (an offset in the game's DLL, or this run's
+  address); `hk.skip()` without one goes on after the hooked instruction: at a `call`, the call isn't
+  made (set `r.rax` first for its result). An address among the instructions the jump covers (after
+  the first) goes on at their moved copy, so skipping one instruction of two works; one inside an
+  instruction is said and ignored. `hk.ret(v)` returns from the function with rax v: only where
+  `rsp` points at the return address (the function's first instruction, or its `ret`). There is no
+  `pop` (x64 functions take no arguments off the stack: refused in mod.toml, an error in `hk.ret`).
+- **`hk.call(a, ...)`**: the Windows x64 convention (the first four in rcx, rdx, r8, r9, the rest on
+  the stack with the 32 bytes of room under them), up to 16 whole numbers or pointers (true, false,
+  nil as 1, 0, 0), rax back (one value). A convention's name may come second, as a 32-bit mod writes
+  it (`"cdecl"`, `"stdcall"`, `"thiscall"`, `"fastcall"` or `"win64"`: on x64 they are one). No float
+  arguments or results. The call is made from C, so the game's function has a proper caller: an
+  exception it throws and catches itself is its own; one that leaves it is the game's.
+- **Addresses in the script** are this run's (`hk.read*`, `hk.write*`, `hk.call`, a pointer read
+  from memory). `hk.module("game.dll")` gives the DLL's place (and its size), so `base + 0x1a2b0` is
+  a function's; `hk.moved(o)` does the same for the game's DLL (an offset in it, or an address at its
+  preferred base), `hk.unmoved(a)` gives the offset back; `hk.program()` its place, size and
+  preferred base. `hk.found(name)` and `hk.find(...)` give offsets too.
+- **The hooked place** (runtime/pc64/hooks.c): a 5-byte `jmp` to HIRAKU's code in a block within 2 GB
+  of the DLL. The instructions it covers are moved there whole (runtime/pc/hookplace.h): rip-relative
+  operands and relative jumps re-pointed (a short one made long); a `call` among them returns into
+  the game's code (its 8-byte return address pushed, then a jump: no register or flag touched), so a
+  hook **at a call instruction** ("when the game calls F from here", the commonest) sees the call's
+  arguments in rcx, rdx, r8, r9 and the stack, before F runs. Refused, left out (said): an indirect
+  call that isn't the last instruction covered, or one through `[rsp]`; an operand more than 2 GB
+  from that block; and what the 32-bit hooks refuse (code that ends before 5 bytes, a loop or jecxz,
+  a branch or pointer into the covered bytes, a function's start among them from the DLL's exception
+  directory, a `[[patch]]` over them). An instruction covered that faults runs in HIRAKU's code, where
+  the game's own exception handlers don't see it as theirs.
+- **The game's state kept**: every general register and the flags (those the steps don't change),
+  and, around a script's call, the whole x87/SSE/AVX state (XSAVE: every vector register the game may
+  hold, not only the ABI's volatile ones; FXSAVE where the CPU has no XSAVE); the script runs with
+  the x87 and SSE as Lua wants them. A place with fixed steps only saves no vector register (its code
+  uses none). Threads, depth, budgets and stops as above.
+- **Costs**: with no hook, no game script and no find, nothing is added to the game. The game scripts'
+  DLL (`bin/pc/hiraku-lua64.dll`) is loaded only when a mod has one. Measured under Wine on this PC: a
+  call through a script's hook (an empty function) about 0.29 µs, a fixed hook's step about 0.014 µs.
+- **Not there yet**: a hook in another module than the game's DLL (`module`), a `[[patch]]` at a
+  `[[find]]`'s place on the 64-bit games, `[[rate]]`'s word-watching patches (the 64-bit games run at
+  their own 120 Hz), float arguments to `hk.call`.
+
+`pc.log` (the save folder's) has the loader's lines (`hiraku-pc64: mods: ...`): each hook in place
+with the bytes it moved, each left out and why, the game scripts started and stopped, the kept
+stores read; hiraku-pc's log says the same in its words.
+
+**A worked example** (a made-up game and function, made-up offsets and bytes): the game's DLL
+`game.dll` calls `choose_track(player, track)` at offset `0x41a2c0`, a 5-byte `call`
+(`e8 3b 10 02 00`); the mod remembers each player's last track and offers it at the next start
+through another function of the game's, `set_cursor(player, track)` at `0x41b000`.
+
+```toml
+name = "Last track"
+game = "made-up-game"
+api = 1
+requires = ["hook", "game-script", "game-memory", "game-call", "store"]
+game_script = "game.lua"
+
+[[hook]]
+at = 0x41a2c0                    # the call to choose_track (an offset in game.dll)
+original = "e8 3b 10 02 00"      # required on the 64-bit games
+call = "on_choose"
+
+[[hook]]
+at = 0x41a900                    # the menu's start (made up): mov [rsp+8], rbx; sub rsp, 0x20
+original = "48 89 5c 24 08"
+call = "on_menu"
+```
+
+```lua
+local base = hk.module("game.dll")
+local SET_CURSOR = base + 0x41b000
+
+function on_choose(r, at)              -- before the call: rcx = player, rdx = track
+  hk.store_set("player " .. r.rcx, r.rdx)
+end
+
+function on_menu(r, at)                -- rcx = the player whose menu opens
+  local last = hk.store_get("player " .. r.rcx)
+  if last then hk.call(SET_CURSOR, r.rcx, last) end
+end
+```
+
+### The kept store (`store`)
+
+A game script can keep what it learns from one run of the game to the next: named strings and whole
+numbers in a small file of its mod's own, read as the game starts and written when they change.
+`requires` lists `store` (2026-12-07: the PC games' game scripts, 32-bit and 64-bit).
+
+- `hk.store_get(key)`: the string or whole number kept under `key` (a string), nil when there's none.
+- `hk.store_set(key, value)`: a string or a whole number (a number with a fraction is an error;
+  nil lets the key go); true, or false and why when a limit refuses it (nothing changed then).
+- **Limits**: 4096 keys, a key 1 to 128 bytes, a string 4096 bytes, 1 MB of keys and strings in all;
+  whole numbers are 64-bit. Keys and strings are any bytes (UTF-8 text, or binary).
+- **Where**: `<saves>/mod-store/<the mod's folder>.txt`, the game's save folder: the one `--nvram`
+  names, or the launcher's for the mod set (a mod set's own saves have their own stores). One file a
+  mod, every key of its in it; two mods' stores never meet.
+- **When it's written**: by a thread of the game scripts' DLL, at most every 2 seconds while it
+  changes (a new file written and flushed to the disk, then renamed over the old: a PC switched off
+  at the wall leaves the last whole file, or the one before it, never half of one; a new copy left
+  whole by a stop before its rename is taken at the next start), and once more as the game's process
+  ends. A change made in the last 2 seconds before the power goes is lost. A store that can't be
+  written (a full disk, a read-only folder) is said once in `pc.log` and tried again while the game runs.
+- **The file** (UTF-8 text, the keys sorted, so the same store is the same file):
+  ```
+  # HIRAKU mod store 1
+  player 1	i	1042
+  player 2	s	a text
+  # end 2
+  ```
+  a tab between key, kind (`i` a whole number, `s` a string) and value; in keys and strings `\\`,
+  `\t`, `\n`, `\r` and `\xNN` (other control bytes) stand for themselves. A player may edit it while the
+  game isn't running; a file that isn't whole (no end line, a line that isn't an entry, an end line
+  that doesn't count its entries) is said in `pc.log` and the entries read before the fault are kept.
+- The host script (`script`, in hiraku-pc) has no store: it can pass what it wants kept to the game
+  script through `hk.shared`.
 
 ### Files and patches chosen by a setting (`choices`, `when`, `[[files]]`)
 
@@ -2518,7 +2686,8 @@ so their memory and files are the game's own process's, not an emulated machine'
   register plus the address, each time (a bad address: the step does nothing, never a crash). A
   hook's `call` runs a function of the mod's game script (below, "Game scripts"). `when =
   "setting:NAME"` with `min`/`max` gates a hook on a setting's value (an action's `do = "hold"` holds
-  one at its max while a key is held). Not yet: the 64-bit PC pop'n. A program Wine moves takes the
+  one at its max while a key is held). The 64-bit PC games have them too (above, "Hooks and game scripts
+  on the 64-bit PC games"). A program Wine moves takes the
   mods' addresses with it: a DLL by its preferred base (below), an EXE marked DYNAMIC_BASE by the base
   in its file (Wine writes the new one into its header in memory; the games' EXEs aren't so marked).
 - **Patches whose bytes are a setting's** (2026-12-01): `[[patch]]` with `value = "setting:NAME"`
@@ -2551,6 +2720,38 @@ so their memory and files are the game's own process's, not an emulated machine'
   `hk.find(pattern [, from, to])` (a list of the places, as the mod writes addresses; it reads the
   program as it is then, with the hooks' jumps and the patches in it, where `[[find]]` reads it
   before any of them).
+- **Texts on the 64-bit PC games** (2026-12-05): `[[text]]` is looked for in the game's DLL file
+  (or `module`'s, in the game's `modules/`) as Windows lays it out, any size, `from` and `to` as
+  offsets in the module or addresses at its preferred base. One that fits its room (the string,
+  its zero, and the zero padding after it up to the next 8-byte boundary, but never over a place
+  something else points at) becomes a patch, put in once. A longer one is **moved**: the loader
+  puts it in a block of its own within 2 GB of the module, and points every reference there: the
+  8-byte pointers the module's relocation table names (a table of messages), and the code's
+  rip-relative operands (`lea rdx, [rip + text]`) at its first letter, found by decoding the
+  module's code. It is refused, the log saying why, when its references can't all be made out for
+  sure: none found, one into its middle, or code bytes that could address it when decoded from
+  another start; then `refs` lists the instructions using it (their addresses, as a disassembler
+  shows them), and the engine checks each one addresses it. The loader checks it all again in the
+  game's process before it moves anything (the string's bytes, each pointer, each operand) and
+  leaves a move out whole when one doesn't hold. hiraku-pc's log has one line a moved text
+  (`mods: ...: "..." at +0x... is moved (1 pointer, 2 code references found)`), `pc.log` the
+  block (`mods: N texts of game.dll moved to ...`). Code that reaches a string by an offset from
+  another (a table walked by index), or a copy the game made while its DLL was starting, still
+  sees the old text. There is no limit to the 64-bit games' patches and texts (the 32-bit ones
+  take 256).
+- **A fallback face for missing letters (`[[font]]`, the 64-bit PC games, 2026-12-05)**: a game
+  that draws its text a letter at a time through Windows' GDI (`GetGlyphOutlineW`, or
+  `GetGlyphOutlineA` with Shift-JIS codes) gets each letter its face lacks from the face the mod
+  names, at the game font's em size, with that face's advance, box and origin (the baseline is
+  shared), so the game lays it out as any other. "Lacks" is decided by HIRAKU the same way on Wine
+  and Windows (Wine would fill it from a face of its own; Windows draws the face's missing-glyph
+  box, or a blank as wide as the em): the face has no glyph for it (or only `.notdef`), or its
+  glyph has no ink and the letter isn't a space. A `[[font]]` with `for` is for that face of the
+  game's (`HK_PC64_FONT_LOG=1` lists the faces it makes), one without for every face; the first
+  mod's wins. `pc.log` says each rule (`fonts: letters ... lacks drawn from "..."`) and the first
+  letters taken (`fonts: U+00E9 isn't in "..." (18 px): ...`); a fallback face that isn't on the
+  PC is said and left out. Without a `[[font]]`, the game's GDI calls aren't touched. `rise`
+  moves the bitmap formats' origin only. Not yet: letters Shift-JIS can't encode on the narrow path.
 
 - **Addresses in a DLL game are the DLL's own, at its preferred base** (2026-11-22): the last
   32-bit PC pop'n's `popn22.dll` (0x10000000) and the 64-bit pop'n's `popn.dll` (0x180000000) don't

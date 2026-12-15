@@ -470,11 +470,12 @@ if(HK_PC_DLL_CC)
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -w -fuse-ld=lld -static -shared
             "-Dluai_makeseed(L)=0x484b4d53u" -I${HK_LUA_DIR} -x c ${HK_LUA_SOURCES}
-            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c
-            -o ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/modstore.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c -o ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll
     COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fsyntax-only -I${HK_LUA_DIR}
-            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c
-    DEPENDS runtime/pc/gamescript.c runtime/pc/gamescript.h runtime/pc/link.h runtime/pc/hookplace.c runtime/pc/hookplace.h runtime/pc/x86dec.c ${HK_LUA_SOURCES}
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/modstore.c
+    DEPENDS runtime/pc/gamescript.c runtime/pc/gamescript.h runtime/pc/modstore.c runtime/pc/modstore.h runtime/pc/link.h runtime/pc/hookplace.c
+            runtime/pc/hookplace.h runtime/pc/x86dec.c ${HK_LUA_SOURCES}
     COMMENT "pc/hiraku-lua32.dll (32-bit)" VERBATIM)
   list(APPEND HK_PC_DLLS ${CMAKE_BINARY_DIR}/pc/hiraku-lua32.dll)
   add_custom_target(hiraku-pc-dlls ALL DEPENDS ${HK_PC_DLLS})
@@ -572,14 +573,15 @@ elseif(NOT WIN32 AND EXISTS /usr/x86_64-w64-mingw32/lib/libkernel32.a)
   endif()
 endif()
 if(HK_PC64_CC)
-  set(HK_PC64_SOURCES main.c log.c imports.c files.c link.c display.c board.c board_iidx.c bi2a.c acio.c clock.c keystub.c net.c touch.c sound.c reverb.c readable.c script.c crt.c songs.c tables.c patches.c inspect.c waits.c ../pc32/x86.c ../pc/imagebase.c ../pc/dllcheck.c)
+  set(HK_PC64_SOURCES main.c log.c imports.c files.c link.c display.c board.c board_iidx.c bi2a.c acio.c clock.c keystub.c net.c touch.c sound.c reverb.c fxdsp.c readable.c script.c crt.c songs.c tables.c patches.c inspect.c waits.c fonts.c texts.c glyphs.c hooks.c ../pc32/x86.c ../pc/imagebase.c ../pc/dllcheck.c ../pc/hookplace.c ../pc/x86dec.c)
   list(TRANSFORM HK_PC64_SOURCES PREPEND ${CMAKE_SOURCE_DIR}/runtime/pc64/ OUTPUT_VARIABLE HK_PC64_PATHS)
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/hiraku-pc64.exe
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc
     COMMAND ${HK_PC64_CC} --target=x86_64-w64-mingw32 ${HK_PC64_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
             -o ${CMAKE_BINARY_DIR}/pc/hiraku-pc64.exe ${HK_PC64_PATHS}
-            -ld3d9 -lsetupapi -lws2_32 -liphlpapi -lole32 -luuid
+            -ld3d9 -lsetupapi -lws2_32 -liphlpapi -lole32 -luuid -lgdi32
     DEPENDS ${HK_PC64_PATHS} runtime/pc64/pc64.h runtime/pc64/wintitle.h runtime/pc64/winplace.h runtime/pc/imagebase.h runtime/pc/link.h runtime/pc/dllcheck.h runtime/pc32/x86.h runtime/shell/wintimer.h
+            runtime/pc/gamescript.h runtime/pc/hookplace.h runtime/pc/x86dec.h runtime/pc64/ticker.h runtime/pc64/gowait.h
     COMMENT "pc/hiraku-pc64.exe (64-bit)")
   # the stand-in for the one third-party DLL a 64-bit PC game hard-imports (runtime/pc64/nvenc_stub.c):
   # beside the loader, first in the DLL search path
@@ -589,7 +591,20 @@ if(HK_PC64_CC)
             -o ${CMAKE_BINARY_DIR}/pc/nvEncodeAPI64.dll ${CMAKE_SOURCE_DIR}/runtime/pc64/nvenc_stub.c
     DEPENDS runtime/pc64/nvenc_stub.c
     COMMENT "pc/nvEncodeAPI64.dll (64-bit stand-in)")
-  add_custom_target(hiraku-pc64 ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/hiraku-pc64.exe ${CMAKE_BINARY_DIR}/pc/nvEncodeAPI64.dll)
+  # The mods' game scripts in the 64-bit games (runtime/pc/gamescript.c built for x64, docs/MODS.md):
+  # loaded by the loader (runtime/pc64/hooks.c) only when a mod has a game script, as hiraku-lua32.dll
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/hiraku-lua64.dll
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/pc
+    COMMAND ${HK_PC64_CC} --target=x86_64-w64-mingw32 ${HK_PC64_SYS} -O2 -w -fuse-ld=lld -static -shared
+            "-Dluai_makeseed(L)=0x484b4d53u" -I${HK_LUA_DIR} -x c ${HK_LUA_SOURCES}
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/modstore.c ${CMAKE_SOURCE_DIR}/runtime/pc/hookplace.c
+            ${CMAKE_SOURCE_DIR}/runtime/pc/x86dec.c -o ${CMAKE_BINARY_DIR}/pc/hiraku-lua64.dll
+    COMMAND ${HK_PC64_CC} --target=x86_64-w64-mingw32 ${HK_PC64_SYS} -O2 -Wall -Wextra -fsyntax-only -I${HK_LUA_DIR}
+            ${CMAKE_SOURCE_DIR}/runtime/pc/gamescript.c ${CMAKE_SOURCE_DIR}/runtime/pc/modstore.c
+    DEPENDS runtime/pc/gamescript.c runtime/pc/gamescript.h runtime/pc/modstore.c runtime/pc/modstore.h runtime/pc/link.h runtime/pc/hookplace.c
+            runtime/pc/hookplace.h runtime/pc/x86dec.c ${HK_LUA_SOURCES}
+    COMMENT "pc/hiraku-lua64.dll (64-bit)" VERBATIM)
+  add_custom_target(hiraku-pc64 ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/hiraku-pc64.exe ${CMAKE_BINARY_DIR}/pc/nvEncodeAPI64.dll ${CMAKE_BINARY_DIR}/pc/hiraku-lua64.dll)
 else()
   message(STATUS "No 64-bit Windows compiler (clang, lld and mingw-w64's x86_64 libraries): no hiraku-pc64")
 endif()
@@ -764,7 +779,7 @@ if(SDL3_FOUND)
   message(STATUS "hiraku: SDL3 front end enabled")
   # hiraku-pc: the PC games, Konami's own programs, as a core of HIRAKU's shell (runtime/pc/core.cpp,
   # PLAN.md section 30); its DLLs are the hiraku-pc-dlls above
-  add_executable(hiraku-pc runtime/pc/core.cpp runtime/pc/process.cpp runtime/pc/hookplace.c runtime/pc/x86dec.c)
+  add_executable(hiraku-pc runtime/pc/core.cpp runtime/pc/process.cpp runtime/pc/hookplace.c runtime/pc/x86dec.c runtime/pc/textplan.cpp)
   target_link_libraries(hiraku-pc PRIVATE hiraku_main hiraku_built_none hiraku_eamuse hiraku_host hiraku_shell)
   target_compile_definitions(hiraku-pc PRIVATE ${HK_ROOT_DEFINE})
   if(TARGET hiraku-pc-dlls)

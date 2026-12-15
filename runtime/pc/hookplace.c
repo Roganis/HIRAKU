@@ -36,6 +36,10 @@ int hk_code_open(struct hk_code *c, const void *map, uint64_t base) {
         c->relocs = u32(dirs + 5 * 8), c->relocs_size = u32(dirs + 5 * 8 + 4);
         if (!c->relocs || c->relocs >= c->size || c->relocs_size > c->size - c->relocs) c->relocs = c->relocs_size = 0;
     }
+    if (c->bits == 64 && ndirs > 3) {   // IMAGE_DIRECTORY_ENTRY_EXCEPTION: RUNTIME_FUNCTIONs (start, end, unwind)
+        c->pdata = u32(dirs + 3 * 8), c->pdata_size = u32(dirs + 3 * 8 + 4);
+        if (!c->pdata || c->pdata >= c->size || c->pdata_size > c->size - c->pdata) c->pdata = c->pdata_size = 0;
+    }
     return 1;
 }
 
@@ -58,7 +62,7 @@ int hk_place_take(const struct hk_code *c, uint64_t at, struct hk_place *p) {
     const uint64_t off = at - c->base;
     const int t = text_of(c, off);
     if (t < 0) return refuse(p, HK_PLACE_NOT_CODE, at);
-    if (c->bits != 32) return refuse(p, HK_PLACE_NOT_YET, at);
+    if (c->bits != 32 && c->bits != 64) return refuse(p, HK_PLACE_NOT_YET, at);
     const uint32_t hi = c->text[t].hi;
     size_t pos = 0;
     while (pos < HK_HOOK_JMP) {
@@ -72,6 +76,17 @@ int hk_place_take(const struct hk_code *c, uint64_t at, struct hk_place *p) {
         pos += x->len;
         if (pos < HK_HOOK_JMP && (x->flow == HK_X86_RET || x->flow == HK_X86_JMP || x->flow == HK_X86_JMP_IND || x->flow == HK_X86_STOP))
             return refuse(p, HK_PLACE_ENDS, ia);
+        // 64-bit code: a call must return into the game's code (the unwinder finds no function of the
+        // game's in HIRAKU's: a C++ exception the game throws in the function called and catches
+        // above it would be lost there), so an indirect one is the last covered, and not through [rsp]
+        // (the pushed return address moves rsp under it) without a displacement to make up for it
+        if (c->bits == 64 && x->flow == HK_X86_CALL_IND) {
+            const uint8_t *b = c->map + off + pos - x->len;
+            const unsigned mod = x->modrm >> 6, rm = x->modrm & 7;
+            const int on_stack = mod != 3 && rm == 4 && (b[x->modrm_at + 1] & 7) == 4 && !(x->rex & 1);   // a SIB with base rsp (not r12)
+            if (pos < HK_HOOK_JMP || (mod == 3 && rm == 4 && !(x->rex & 1)) || (on_stack && mod == 0)) return refuse(p, HK_PLACE_CALL_MOVE, ia);
+            if (on_stack && mod == 1 && (int8_t)b[x->disp_at] > 127 - 8) return refuse(p, HK_PLACE_CALL_MOVE, ia);
+        }
     }
     p->covered = (uint8_t)pos;
     memcpy(p->bytes, c->map + off, pos);
@@ -259,6 +274,16 @@ void hk_place_check(const struct hk_code *c, struct hk_place *places, int n) {
             if (k >= 0 && find(cov, ni, c->base + off) < 0) mark(&places[k], HK_PLACE_POINTER_IN, c->base + off);
         }
     }
+    // ... and 64-bit code's exception directory: every function's start (where step 3 decodes from); one
+    // inside a place's covered bytes after its first (the covered bytes run into the next function)
+    // refuses it as an address pointing there
+    for (uint32_t at = c->pdata, end = c->pdata + c->pdata_size; c->pdata && at + 12 <= end; at += 12) {
+        const uint64_t v = c->base + u32(c->map + at);
+        if (v < c->base || v - c->base >= c->size || text_of(c, v - c->base) < 0) continue;
+        add_start(&st, v);
+        const int k = v >= min && v < max ? find(in, ni, v) : -1;
+        if (k >= 0) mark(&places[k], HK_PLACE_POINTER_IN, c->base + at);
+    }
     if (st.n) qsort(st.v, st.n, sizeof *st.v, by_value);
     // 3. short jumps (one byte of offset: 128 bytes either way) into each place: the code before it
     // decoded from where its function starts (a call's target, an address of code, the end of a run
@@ -319,8 +344,99 @@ static void put32(uint8_t *o, uint32_t v) {
     o[0] = (uint8_t)v, o[1] = (uint8_t)(v >> 8), o[2] = (uint8_t)(v >> 16), o[3] = (uint8_t)(v >> 24);
 }
 
+// a 64-bit displacement from `from` to `to` that fits in 32 bits (0: it doesn't)
+static int fits32(uint64_t to, uint64_t from, int32_t *d) {
+    const int64_t v = (int64_t)(to - from);
+    if (v < INT32_MIN || v > INT32_MAX) return 0;
+    *d = (int32_t)v;
+    return 1;
+}
+
+// 64-bit code: the covered instructions moved (hk_place_move's comment)
+static size_t move64(const struct hk_place *p, uint64_t to, uint8_t *out, size_t cap, int *runs_on, uint8_t *offs) {
+    const uint8_t *src = p->bytes;
+    size_t pos = 0, o = 0;
+    *runs_on = 1;
+    for (int i = 0; i < p->n; o += p->ins[i].len, i++) {
+        const struct hk_x86 *x = &p->ins[i];
+        const uint8_t *b = src + o;
+        const uint64_t ia = p->at + o;
+        const int last = i == p->n - 1;
+        if (offs) offs[i] = (uint8_t)pos;
+        if (pos + 48 > cap) return 0;
+        const uint64_t t = x->rel_size ? hk_x86_target(x, b, ia) : 0;
+        int32_t d;
+        // a call last: its return address (the instruction after the covered ones) pushed as the call
+        // would push it, no register or flag touched: lea rsp, [rsp-8]; mov dword [rsp], lo; mov
+        // dword [rsp+4], hi
+        const int push = last && (x->flow == HK_X86_CALL || x->flow == HK_X86_CALL_IND);
+        if (push) {
+            const uint64_t back = ia + x->len;
+            static const uint8_t lea[] = {0x48, 0x8d, 0x64, 0x24, 0xf8};
+            memcpy(out + pos, lea, 5);
+            out[pos + 5] = 0xc7, out[pos + 6] = 0x04, out[pos + 7] = 0x24;
+            put32(out + pos + 8, (uint32_t)back);
+            out[pos + 12] = 0xc7, out[pos + 13] = 0x44, out[pos + 14] = 0x24, out[pos + 15] = 0x04;
+            put32(out + pos + 16, (uint32_t)(back >> 32));
+            pos += 20;
+            *runs_on = 0;
+        }
+        const uint64_t here = to + pos;
+        switch (x->flow) {
+        case HK_X86_JCC:   // jcc rel32, whichever form it was
+            if (!fits32(t, here + 6, &d)) return 0;
+            out[pos] = 0x0f, out[pos + 1] = (uint8_t)(0x80 | (x->opcode & 0x0f));
+            put32(out + pos + 2, (uint32_t)d);
+            pos += 6;
+            break;
+        case HK_X86_JMP:
+        case HK_X86_CALL:   // (a call is always last here: rel32 is 5 bytes; pushed above, then a jump)
+            if (!fits32(t, here + 5, &d)) return 0;
+            out[pos] = 0xe9;
+            put32(out + pos + 1, (uint32_t)d);
+            pos += 5;
+            if (last) *runs_on = 0;
+            break;
+        default: {
+            // as it is, its rip-relative operand re-pointed; an indirect call last as a jump (ff /2 -> ff
+            // /4), its operand through [rsp] made up for the address pushed
+            memcpy(out + pos, b, x->len);
+            if (x->rip) {
+                int32_t was;
+                memcpy(&was, b + x->disp_at, 4);
+                const uint64_t target = ia + x->len + (uint64_t)(int64_t)was;
+                if (!fits32(target, here + x->len, &d)) return 0;
+                put32(out + pos + x->disp_at, (uint32_t)d);
+            }
+            if (push) {
+                out[pos + x->modrm_at] = (uint8_t)((x->modrm & ~0x38u) | 0x20u);
+                const unsigned mod = x->modrm >> 6, rm = x->modrm & 7;
+                if (mod != 3 && rm == 4 && (b[x->modrm_at + 1] & 7) == 4 && !(x->rex & 1)) {
+                    if (mod == 1) out[pos + x->disp_at] = (uint8_t)(int8_t)((int8_t)b[x->disp_at] + 8);
+                    else if (mod == 2) {
+                        int32_t v;
+                        memcpy(&v, b + x->disp_at, 4);
+                        put32(out + pos + x->disp_at, (uint32_t)(v + 8));
+                    }
+                }
+            }
+            pos += x->len;
+            if (last && (x->flow == HK_X86_RET || x->flow == HK_X86_JMP_IND || x->flow == HK_X86_STOP)) *runs_on = 0;
+            break;
+        }
+        }
+    }
+    return pos;
+}
+
 size_t hk_place_move(const struct hk_code *c, const struct hk_place *p, uint64_t to, uint8_t *out, size_t cap, int *runs_on) {
-    if (c->bits != 32 || p->why || !p->n) return 0;
+    return hk_place_move_at(c, p, to, out, cap, runs_on, NULL);
+}
+
+size_t hk_place_move_at(const struct hk_code *c, const struct hk_place *p, uint64_t to, uint8_t *out, size_t cap, int *runs_on, uint8_t *offs) {
+    if (p->why || !p->n) return 0;
+    if (c->bits == 64) return move64(p, to, out, cap, runs_on, offs);
+    if (c->bits != 32) return 0;
     const uint8_t *src = p->bytes;
     size_t pos = 0, o = 0;
     *runs_on = 1;
@@ -329,6 +445,7 @@ size_t hk_place_move(const struct hk_code *c, const struct hk_place *p, uint64_t
         const uint8_t *b = src + o;
         const uint64_t ia = p->at + o, here = to + pos;
         const int last = i == p->n - 1;
+        if (offs) offs[i] = (uint8_t)pos;
         if (pos + 16 > cap) return 0;
         const uint32_t t = (uint32_t)hk_x86_target(x, b, ia);
         switch (x->flow) {
@@ -382,6 +499,10 @@ const char *hk_place_why(int why) {
     case HK_PLACE_OVERLAP_HOOK: return "the bytes its jump would cover overlap another hook's";
     case HK_PLACE_OVERLAP_PATCH: return "the bytes its jump would cover overlap a [[patch]]'s";
     case HK_PLACE_NOT_YET: return "hooks in 64-bit code: not yet";
+    case HK_PLACE_CALL_MOVE:
+        return "a call among the bytes its jump would cover can't be moved so it returns into the game's code (an indirect call before the "
+               "last instruction covered, or one through [rsp])";
+    case HK_PLACE_REACH: return "an instruction among the bytes its jump would cover addresses a place more than 2 GB from HIRAKU's code";
     }
     return "?";
 }

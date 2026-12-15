@@ -88,6 +88,8 @@ fi
 if [ -e "$root/bin/pc/hiraku-pc64.exe" ]; then
   [ -f "$root/bin/pc/nvEncodeAPI64.dll" ] && ok "bin/pc: the 64-bit loader with its stand-in DLL" ||
     bad "bin/pc/hiraku-pc64.exe without nvEncodeAPI64.dll beside it (runtime/pc64/nvenc_stub.c)"
+  [ -f "$root/bin/pc/hiraku-lua64.dll" ] && ok "bin/pc: the 64-bit games' scripts' DLL" ||
+    bad "bin/pc/hiraku-pc64.exe without hiraku-lua64.dll beside it (runtime/pc64/hooks.c)"
 fi
 # the PC games' cabinet DLLs: with pop'n's, the C02's (IIDX 9th style on) and the C33's (the ee'MALL station)
 if [ -e "$root/bin/pc/ezusb.dll" ]; then

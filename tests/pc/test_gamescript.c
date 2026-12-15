@@ -192,6 +192,7 @@ int main(int argc, char **argv) {
              "  hk.shared.set('seen', (hk.shared.get('from_host') or 0) + 1)\n"
              "  hk.shared.set('speed', hk.setting('speed') or -1); hk.shared.set('nosetting', hk.setting('none') == nil and 1 or 0)\n"
              "  local base, size, preferred = hk.program(); hk.shared.set('moved', hk.unmoved(hk.moved(preferred + 16)) == preferred + 16 and 1 or 0)\n"
+             "  hk.store_set('n', (hk.store_get('n') or 0) + 1); hk.shared.set('store', hk.store_get('n'))\n"
              "end\n"
              "function on_picture() pics = pics + 1; hk.shared.set('pics', pics); hk.shared.set('cnt', hk.counter('cn')) end\n"
              "function on_key(down) hk.shared.set(down and 'key_down' or 'key_up', (hk.shared.get(down and 'key_down' or 'key_up') or 0) + 1) end\n"
@@ -211,12 +212,14 @@ int main(int argc, char **argv) {
     // the lists, as hiraku-pc writes them (runtime/pc/hooklist.h)
     snprintf(path, sizeof path, "%s\\mods-scripts.txt", dir);
     snprintf(text, sizeof text,
-             "0\tscripted\tScripted\t%s\\game0.lua\thook,game-script,game-memory,game-call,settings\n"
+             "0\tscripted\tScripted\t%s\\game0.lua\thook,game-script,game-memory,game-call,settings,store\n"
              "1\tbad\tBad\t%s\\game1.lua\thook,game-script\n"
              "2\tloopy\tLoopy\t%s\\game2.lua\thook,game-script\n",
              dir, dir, dir);
     write_file(path, text);
     set_env("HK_PC_GAME_SCRIPTS", path);
+    snprintf(path, sizeof path, "%s\\mod-store", dir);   // (the kept store: a fresh folder, a first run)
+    set_env("HK_PC_STORE_DIR", path);
     char dll[MAX_PATH];
     GetModuleFileNameA(NULL, dll, sizeof dll);
     strcpy(strrchr(dll, '\\') + 1, "hiraku-lua32.dll");
@@ -288,6 +291,7 @@ int main(int argc, char **argv) {
     check(shared("scripted", "seen") == 78, "the shared store: hiraku-pc's value (77) seen by the game script");
     check(shared("scripted", "speed") == 6 && shared("scripted", "nosetting") == 1, "hk.setting: hiraku-pc's value (6); none: nil");
     check(shared("scripted", "moved") == 1, "hk.program, hk.moved, hk.unmoved");
+    check(shared("scripted", "store") == 1, "the kept store (requires \"store\"): hk.store_set, then hk.store_get (1)");
     check(shared("loopy", "nomem") == 1, "hk.read32 without game-memory in requires: an error");
     // re-entry 8 deep
     f_rec(0);

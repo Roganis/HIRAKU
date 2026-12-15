@@ -530,6 +530,8 @@ int main(int argc, char **argv) {
         return 2;
     }
     pc64_files_install(game, save || data_apart ? data_root : NULL, contents);
+    pc64_fonts_install(game);   // fonts.c: the game's own fonts found on a Windows that isn't Japanese
+    pc64_glyphs_install(game);   // glyphs.c: the mods' fallback faces for letters the game's lack (none: nothing hooked)
     if (pc64_game_is_iidx()) pc64_clock_install(game);   // a 64-bit PC IIDX's clock record, first-boot TEST (clock.c)
     pc64_display_install(game);
     if (pc64_game_is_iidx()) pc64_afp_names_install();   // the music select's picture names (display.c)
@@ -545,6 +547,8 @@ int main(int argc, char **argv) {
     pc64_crt_install(game);
     pc64_songs_install(game);
     pc64_patches_install(game);
+    pc64_texts_install(game);   // texts.c: the mods' longer texts moved (the others are patches)
+    pc64_hooks_install(game);   // hooks.c: the mods' [[hook]]s and game scripts (none: nothing added), after their patches
     pc64_inspect_install(game);
     pc64_waits_install(game);   // waits.c: the game's own frame limiter off; the wait accounting when the frame log is on
     pc64_netlog_install(core, game);
@@ -676,6 +680,7 @@ int main(int argc, char **argv) {
     pc64_script_start();
     const DWORD main_at = GetTickCount();
     int r = entry_main();
+    pc64_hooks_exit();   // (the mods' kept stores written now: hooks.c)
     unsigned long miss_err = 0;
     const char *miss = pc64_files_last_miss(&miss_err);
     // a game that stopped within its first minute: each time that was a file missing from its data (the

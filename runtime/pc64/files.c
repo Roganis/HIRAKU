@@ -325,8 +325,34 @@ static BOOL WINAPI GetFileAttributesExW_(LPCWSTR path, GET_FILEEX_INFO_LEVELS le
     return r;
 }
 
+// A folder with nothing to lay over the game's files (a mod of memory patches alone: its mod.toml, a
+// note) is left out: else every file the game opens is looked for there first, a failed look each
+// (seen in the 64-bit PC IIDX's scene changes, 2026-12-05). HK_PC64_EMPTY_LAYERS=1: laid over all the same
+static int has_files(const char *dir) {
+    const char *keep = getenv("HK_PC64_EMPTY_LAYERS");
+    if (keep && *keep == '1') return 1;
+    char pat[MAX_PATH * 2];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 1;   // (can't tell: as before)
+    int any = 0;
+    do {
+        const char *n = fd.cFileName, *dot = strrchr(n, '.');
+        if (!strcmp(n, ".") || !strcmp(n, "..")) continue;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && (!_stricmp(n, "mod.toml") || !_strnicmp(n, "readme", 6) || (dot && !_stricmp(dot, ".md"))))
+            continue;   // (the mod's own description, never one of the game's files)
+        any = 1;
+    } while (!any && FindNextFileA(h, &fd));
+    FindClose(h);
+    return any;
+}
 static void add_layer(const char *dir, const char *under) {
     if (g_nlayers >= (int)(sizeof g_layers / sizeof g_layers[0]) || !*dir) return;
+    if (!has_files(dir)) {
+        pc64_log("overlay: %s holds none of the game's files: not laid over them", dir);
+        return;
+    }
     snprintf(g_layers[g_nlayers].dir, sizeof g_layers[0].dir, "%s", dir);
     snprintf(g_layers[g_nlayers].under, sizeof g_layers[0].under, "%s", under);
     g_nlayers++;

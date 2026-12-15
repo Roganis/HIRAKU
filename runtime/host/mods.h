@@ -124,19 +124,37 @@ struct Layer {
 };
 std::vector<Layer> layers();
 
-// [[text]]: a string of the game's (Shift-JIS here, converted from the mod's UTF-8) replaced
-// wherever it is, as a whole string (a zero before and after it), by one that fits its room (the
-// string, its zero and the zeros after it), the rest zeros; from, to (0: not given) where to look
+// [[text]]: a string of the game's (Shift-JIS here, converted from the mod's UTF-8; or UTF-16, unit
+// 2) replaced wherever it is, as a whole string (a zero unit before and after it), by one that fits
+// its room (the string, its zero and the zeros after it), the rest zeros; from, to (0: not given)
+// where to look. The 64-bit PC loader's (module, refs; runtime/pc/textplan.h) also moves a longer one
 struct TextPatch {
     std::string mod, line, label;   // the mod; its table's place in mod.toml; find as written
     std::vector<uint8_t> find, replace;
-    uint32_t from = 0, to = 0;
+    uint64_t from = 0, to = 0;      // (the 64-bit loader's: offsets in the module, or its preferred base's addresses)
     bool every = false;   // each place it is; else it must be in one place only
+    int unit = 1;         // 1 Shift-JIS (bytes), 2 UTF-16 (little-endian, its places 2-byte aligned)
+    std::string module;   // the 64-bit loader's: the module it's in ("": the game's DLL)
+    std::vector<uint64_t> refs;   // ... the code using it by a rip-relative operand, as the mod lists it (else found)
 };
 std::vector<TextPatch> text_patches();   // the core takes them (frame() then leaves them alone)
 // Where `t` is in `mem` (n bytes, its first at address `base`): a patch for each place it can go.
 // None and *why empty: not there; *why says why it can't go in (several places, no room)
 std::vector<MemoryPatch> find_text(const TextPatch &t, const uint8_t *mem, size_t n, uint32_t base, std::string *why);
+// A mod's UTF-8 as UTF-16LE bytes (no zero at the end); false: not UTF-8
+bool to_utf16(const std::string &utf8, std::vector<uint8_t> &out);
+
+// [[font]] (the 64-bit PC games, runtime/pc64/glyphs.c): letters the game's GDI face lacks drawn from
+// a fallback face. fallback: its family; file: a font file of the mod's (absolute; "": an installed
+// family); for_face: only the game's fonts of this face ("": all); weight 0: the game font's own;
+// scale: its em against the game font's; rise: moved up by this part of the em; chars (UTF-8): only
+// these letters ("": any the face lacks)
+struct FontFallback {
+    std::string mod, where, fallback, file, for_face, chars;
+    int weight = 0;
+    double scale = 1, rise = 0;
+};
+std::vector<FontFallback> font_fallbacks();
 
 // ---- The mod API (docs/MODS.md, "Hooks, settings and actions") -------------------------------
 // A mod saying `api = 1` may have [[hook]]s (run on the program's instructions, Core::mod_hook),

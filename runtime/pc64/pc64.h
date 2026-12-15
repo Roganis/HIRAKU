@@ -29,6 +29,7 @@ int pc64_game_is_iidx(void);            // main.c: this run's game is a 64-bit P
 void pc64_keystub_install(HMODULE game); // keystub.c: the license key (kbt.dll, kld.dll), shared by the boards
 void pc64_files_install(HMODULE game, const char *game_dir, const char *program_dir);   // files.c: the data mounted from
                                                                                           // the game's folder (program_dir: modules\, prop\)
+void pc64_fonts_install(HMODULE game);   // fonts.c: the game's Shift-JIS face names and letters read as such on any Windows (HK_PC64_FONT_SJIS=0: not)
 const char *pc64_files_last_miss(unsigned long *err);   // files.c: the last of its data files the game couldn't open (NULL: none)
 const char *pc64_data_folder(void);        // files.c: the game's data folder's name (plain_data, or data)
 const char *pc64_game_folder(void);        // ... the game's folder ("": the current one)
@@ -166,6 +167,18 @@ void pc64_chart_format(unsigned chart, int old);
 // patches.c: the mods' memory patches (HK_PC_PATCHES), put in once the game is loaded, then each frame
 void pc64_patches_install(HMODULE game);
 void pc64_patches_apply(void);
+int pc64_patch_overlaps(uintptr_t lo, uintptr_t hi, uintptr_t *at);   // patches.c: a patch's bytes in [lo, hi) (*at: its address)
+// texts.c: the mods' [[text]]s longer than their room (HK_PC64_TEXTS), moved to a block near their module
+void pc64_texts_install(HMODULE game);
+BYTE *pc64_block_near(uintptr_t lo, uintptr_t hi, size_t size);   // texts.c: committed memory every byte of [lo, hi) reaches by 32 bits (read-write)
+// hooks.c: the mods' [[hook]]s and game scripts (HK_PC_FINDS, HK_PC_HOOKS, HK_PC_GAME_SCRIPTS: docs/MODS.md),
+// put in once the game's DLL is loaded and patched; each frame: those waiting for their bytes, the
+// scripts' on_picture; at exit: the kept stores written
+void pc64_hooks_install(HMODULE game);
+void pc64_hooks_frame(void);
+void pc64_hooks_exit(void);
+// glyphs.c: the mods' [[font]]s (HK_PC64_FONTS): letters the game's GDI face lacks drawn from a fallback face
+void pc64_glyphs_install(HMODULE game);
 void pc64_songs_install(HMODULE game);   // songs.c: songs the game left out, back from the mods' music data   // crt.c: its play screen's characters, scaled to the 4:3 picture
 void pc64_inspect_install(HMODULE game); // inspect.c: the debug switches' logs (HK_PC64_FILE/WIN/DISP/THREAD_LOG, off by default)
 void pc64_holdup_part(const void *fn, const char *name); // inspect.c: one of HIRAKU's functions, named in the hold-ups' lines

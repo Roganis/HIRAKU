@@ -266,6 +266,7 @@ struct hk_pc_quad {
 #define HK_PC_HOOK_WHY_FUNCTION 68u   // a call: its game script has no such function, or the script didn't load
 #define HK_PC_HOOK_WHY_LUA 69u        // a call: the game scripts' DLL (hiraku-lua32.dll) couldn't be loaded
 #define HK_PC_HOOK_WHY_FIND 70u       // its at (or skip_to) a [[find]] that wasn't found (once)
+#define HK_PC_HOOK_WHY_PROGRAM 71u    // (the 64-bit loader's) its original bytes aren't there: another program, left out
 // The game scripts (game_script = "...", runtime/pc/gamescript.c): the shared store, a named number
 // either side's script reads and writes (name "<mod folder>/<name>": a slot taken by setting its state
 // from 0 to 1, its name written, then 2: ready); the settings of the mods with a game script, as

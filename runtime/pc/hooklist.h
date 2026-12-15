@@ -111,8 +111,9 @@ inline std::string hook_refusal(unsigned state) {
     if (why == HK_PC_HOOK_WHY_LINE) return "its line in the list couldn't be read";
     if (why == HK_PC_HOOK_WHY_ORIGINAL) return "its original bytes weren't there when another hook at its address went in";
     if (why == HK_PC_HOOK_WHY_FUNCTION) return "its game script has no such function (or didn't load: pc.log says why)";
-    if (why == HK_PC_HOOK_WHY_LUA) return "the game scripts' DLL (hiraku-lua32.dll) couldn't be loaded";
+    if (why == HK_PC_HOOK_WHY_LUA) return "the game scripts' DLL (hiraku-lua32.dll, hiraku-lua64.dll) couldn't be loaded";
     if (why == HK_PC_HOOK_WHY_FIND) return "the [[find]] it names wasn't found (once)";
+    if (why == HK_PC_HOOK_WHY_PROGRAM) return "its original bytes aren't there: this isn't the program the mod was made for";
     return hk_place_why((int)why);
 }
 

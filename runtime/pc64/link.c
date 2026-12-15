@@ -825,6 +825,7 @@ static void late_waits_flush(void) {   // the lines kept from the last frame: be
 
 void pc64_link_picture(unsigned w, unsigned h) {
     pc64_patches_apply();   // (the mods' patches: each frame, as the 32-bit games' DLL)
+    pc64_hooks_frame();     // (the mods' game scripts' on_picture and actions: hooks.c)
     struct hk_pc_link *l = pc64_link();
     cpu_time(l);
     LARGE_INTEGER q0;

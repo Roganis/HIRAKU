@@ -35,7 +35,11 @@ enum {
                             // a short jump into the covered bytes
     HK_PLACE_OVERLAP_HOOK,  // the covered bytes overlap another hook's (why_at: its place)
     HK_PLACE_OVERLAP_PATCH, // ... a [[patch]]'s (why_at: its address)
-    HK_PLACE_NOT_YET,       // 64-bit code: not moved yet
+    HK_PLACE_NOT_YET,       // (no longer given: 64-bit code is moved since 2026-12-07)
+    HK_PLACE_CALL_MOVE,     // 64-bit code: a call among the covered that can't be moved so it returns into
+                            // the game's code (an indirect call before the last, one through [rsp])
+    HK_PLACE_REACH,         // 64-bit code: a rip-relative operand or a jump among the covered that doesn't
+                            // reach its target from HIRAKU's code (more than 2 GB away)
 };
 
 // The program as mapped: map[0] at address `base`, `size` bytes (SizeOfImage); its executable
@@ -49,6 +53,7 @@ struct hk_code {
     struct { uint32_t lo, hi; } text[16];
     int ntext;
     uint32_t relocs, relocs_size;
+    uint32_t pdata, pdata_size;   // 64-bit: the exception directory (each function's start; 0: none)
 };
 // The PE image mapped at `map` (its address `base`): its sections and relocation table. 0: not a PE image
 int hk_code_open(struct hk_code *c, const void *map, uint64_t base);
@@ -79,8 +84,16 @@ void hk_place_check(const struct hk_code *c, struct hk_place *places, int n);
 // to land where it did (a short one long), a call last of them made a push of its return address
 // (the instruction after the covered ones) and a jump, so the function called returns into the
 // game's code. *runs_on: the code after them must be jumped back to (0 when they end in a jump, a
-// ret, or that call). The bytes in out (cap: 96 is room for any), or 0 when they can't be
+// ret, or that call). The bytes in out (cap: 96 is room for any), or 0 when they can't be.
+// 64-bit code (2026-12-07): rip-relative operands re-pointed too, `to` within 2 GB of their targets
+// (0 when one isn't: HK_PLACE_REACH); a call last pushes its 8-byte return address without touching a
+// register or a flag (lea rsp, [rsp-8]; two dword movs; then a jmp, or the indirect call's own operand
+// as a jmp)
 size_t hk_place_move(const struct hk_code *c, const struct hk_place *p, uint64_t to, uint8_t *out, size_t cap, int *runs_on);
+// ... and where each covered instruction starts in that moved code (offs[i] for p->ins[i]), so a hook
+// that skips to an instruction among the covered goes on at its moved copy; the same bytes as
+// hk_place_move's
+size_t hk_place_move_at(const struct hk_code *c, const struct hk_place *p, uint64_t to, uint8_t *out, size_t cap, int *runs_on, uint8_t *offs);
 
 // A refusal in words, for the logs ("a jump at 0x1000a0b2 lands inside its bytes")
 const char *hk_place_why(int why);

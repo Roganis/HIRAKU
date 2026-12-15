@@ -97,6 +97,7 @@ extern char **environ;
 #include "pc/owed.h"
 #include "pc/process.h"
 #include "pc/readahead.h"
+#include "pc/textplan.h"
 #include "shell/logall.h"
 #include "eamuse/server.h"
 #include "eamuse/lobby.h"
@@ -910,7 +911,30 @@ public:
         // their memory patches ([[patch]], with module = "popn.dll" at an offset in it): the loader
         // puts them in (runtime/pc64/patches.c), a line each: "WHERE ONCE ORIGINAL REPLACE"
         patches_ = hk::mods::memory_patches();
+        // ... and their [[text]]s, found in the module's file: in place (patches, after the mods'
+        // own) or moved by the loader (runtime/pc/textplan.h, the loader's HK_PC64_TEXTS)
+        const std::string game_dll = !m["exe"].empty() ? m["exe"] : "popn.dll";
+        if (!pc64_texts(game_dll)) return false;
+        // ... and their [[font]]s (runtime/pc64/glyphs.c, HK_PC64_FONTS: a line each, "FALLBACK<tab>FILE
+        // <tab>FOR<tab>WEIGHT<tab>SCALE<tab>RISE<tab>CHARS", "-" for none)
+        std::string flist;
+        for (const auto &f : hk::mods::font_fallbacks()) {
+            char nums[64];
+            snprintf(nums, sizeof nums, "\t%d\t%.4f\t%.4f\t", f.weight, f.scale, f.rise);
+            flist += f.fallback + "\t" + (f.file.empty() ? "-" : win_path(f.file)) + "\t" + (f.for_face.empty() ? "-" : f.for_face) + nums +
+                     (f.chars.empty() ? "-" : f.chars) + "\n";
+        }
+        std::ofstream(save_ + "/mods-fonts.txt", std::ios::trunc) << flist;
+        set_env("HK_PC64_FONTS", flist.empty() ? "" : win_path(save_ + "/mods-fonts.txt"));
+        if (!flist.empty()) printf("mods: %zu fallback face%s for the game's letters\n", hk::mods::font_fallbacks().size(),
+                                   hk::mods::font_fallbacks().size() == 1 ? "" : "s");
         std::string plist;
+        for (size_t i = patches_.size(); i-- > 0;)   // (the 64-bit loader's patches go by module and offset)
+            if (patches_[i].find >= 0) {
+                fprintf(stderr, "mods: %s: a [[patch]] at a [[find]]'s place isn't the 64-bit games' yet (left out; a [[hook]]'s at can be one)\n",
+                        patches_[i].mod.c_str());
+                patches_.erase(patches_.begin() + (long)i);
+            }
         for (const auto &p : patches_) {
             char a[96];
             snprintf(a, sizeof a, "%s%s%08x %d ", p.module.c_str(), p.module.empty() ? "" : "+", p.address, p.once ? 1 : 0);
@@ -920,13 +944,20 @@ public:
             for (uint8_t v : p.replace) snprintf(x, sizeof x, "%02x", v), r += x;
             plist += a + (o.empty() ? std::string("-") : o) + " " + r + "\n";
         }
-        if (patches_.size() > 256) {
-            fprintf(stderr, "mods: %zu memory patches; a PC game takes 256\n", patches_.size());
-            return false;
-        }
+        // (no limit to their number: the loader reads them all; the link tells of the first 256)
         std::ofstream(save_ + "/mods-patches.txt", std::ios::trunc) << plist;
         set_env("HK_PC_PATCHES", plist.empty() ? "" : win_path(save_ + "/mods-patches.txt"));
         if (!plist.empty()) printf("mods: %zu memory patches go to the game\n", patches_.size());
+        // ... and their [[find]]s, [[hook]]s and game scripts (runtime/pc64/hooks.c, hiraku-lua64.dll)
+        finds_ = hk::mods::find_specs();
+        if (finds_.size() > HK_PC_FINDS) {
+            fprintf(stderr, "mods: %zu [[find]]s; a PC game takes %u\n", finds_.size(), HK_PC_FINDS);
+            return false;
+        }
+        const std::string fl = hk::pc::find_list(finds_);
+        std::ofstream(save_ + "/mods-finds.txt", std::ios::trunc) << fl;
+        set_env("HK_PC_FINDS", fl.empty() ? "" : win_path(save_ + "/mods-finds.txt"));
+        if (!hand_hooks("hiraku-lua64.dll")) return false;
         { std::ofstream(save_ + "/pc.log", std::ios::trunc); }
         if (pc64_program_ != contents_)
             printf("hiraku-pc: %s from %s, its data from %s; saves in %s\n", game_.c_str(), pc64_program_.c_str(), contents_.c_str(), save_.c_str());
@@ -1058,8 +1089,8 @@ public:
     bool frame_repeated() const override { return repeating_; }
     bool mod_memory() const override { return false; }   // (mem(): the watched words only)
     // Hooks ([[hook]], docs/MODS.md, "The PC games"): in the game's own process, HIRAKU's DLL there
-    // putting each in place (runtime/pc/hooks.c); the 32-bit games' (x86) registers; not the 64-bit
-    // loader's game yet
+    // putting each in place (runtime/pc/hooks.c); the 32-bit games' (x86) registers; the 64-bit
+    // loader's (x64: runtime/pc64/hooks.c) since 2026-12-07
     void mod_for(const std::string &root, const std::string &game) override {
         auto m = hk::read_kv(root + "/dumps/" + game + "/machine.txt");
         mods_pc64_ = m["loader"] == "pc64";
@@ -1098,10 +1129,14 @@ public:
     }
     // hooks and game scripts (in the game's process): the 32-bit games
     std::vector<std::string> mod_capabilities() const override {
-        return mods_pc64_ ? std::vector<std::string>{} : std::vector<std::string>{"hook", "game-script", "game-memory", "game-call", "find"};
+        // (the 64-bit loader's: [[font]], and [[text]]s moved when longer than their room; its hooks and
+        // game scripts since 2026-12-07, runtime/pc64/hooks.c; the kept store both, runtime/pc/modstore.h)
+        return mods_pc64_ ? std::vector<std::string>{"fonts", "text-move", "hook", "game-script", "game-memory", "game-call", "find", "store"}
+                          : std::vector<std::string>{"hook", "game-script", "game-memory", "game-call", "find", "store"};
     }
     std::vector<std::string> mod_registers() const override {
-        if (mods_pc64_) return {};
+        if (mods_pc64_)   // (runtime/pc64/hooks.c's numbers: their places here)
+            return {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rflags"};
         return {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "eflags"};   // (hooks.c's numbers: their places here)
     }
     bool mod_hooks_elsewhere() const override { return true; }
@@ -2166,7 +2201,7 @@ private:
             }
         }
         for (const auto &t : texts) {
-            uint32_t from = t.to ? t.from : image_base, to = t.to ? t.to : image_base + image_size;
+            uint32_t from = t.to ? (uint32_t)t.from : image_base, to = t.to ? (uint32_t)t.to : image_base + image_size;
             from = std::max(from, image_base), to = std::min(to, image_base + image_size);
             std::string why;
             auto found = to > from ? hk::mods::find_text(t, image.data() + (from - image_base), to - from, from, &why)
@@ -2175,6 +2210,50 @@ private:
             else if (found.empty()) fprintf(stderr, "mods: %s: \"%s\" isn't in %s (%s)\n", t.mod.c_str(), t.label.c_str(), exe_.c_str(), t.line.c_str());
             out.insert(out.end(), found.begin(), found.end());
         }
+        return true;
+    }
+
+    // The 64-bit loader's [[text]]s (runtime/pc/textplan.h): each module's looked for in its file in
+    // the game's modules/; those that fit their room become patches (patches_), the longer ones the
+    // loader's moves (HK_PC64_TEXTS). False: a module can't be read
+    bool pc64_texts(const std::string &game_dll) {
+        const auto texts = hk::mods::text_patches();
+        std::map<std::string, std::vector<hk::mods::TextPatch>> by_module;   // (lower case)
+        for (const auto &t : texts) {
+            std::string mod = t.module.empty() ? game_dll : t.module;
+            for (char &c : mod) c = (char)std::tolower((unsigned char)c);
+            by_module[mod].push_back(t);
+        }
+        std::vector<hk::pc::TextMove> moves;
+        size_t in_place = 0;
+        for (const auto &[module, list] : by_module) {
+            const std::string path = pc64_program_ + "/modules/" + module;
+            std::string file;
+            if (hk::sys::is_dir(pc64_program_ + "/modules")) {   // (its name as the folder has it)
+                for (const auto &e : std::filesystem::directory_iterator(pc64_program_ + "/modules")) {
+                    std::string n = e.path().filename().string(), low = n;
+                    for (char &c : low) c = (char)std::tolower((unsigned char)c);
+                    if (low == module) {
+                        std::ifstream in(e.path(), std::ios::binary);
+                        file.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                    }
+                }
+            }
+            hk::pc::PeFile pe;
+            if (file.empty() || !pe.open(file)) {
+                fprintf(stderr, "mods: %s isn't a Windows module (its [[text]]s not looked for)\n", path.c_str());
+                return false;
+            }
+            const hk::pc::TextPlan plan = hk::pc::plan_texts(pe, list, module);
+            for (const std::string &s : plan.said) fprintf(stderr, "mods: %s\n", s.c_str());
+            patches_.insert(patches_.end(), plan.patches.begin(), plan.patches.end());
+            in_place += plan.patches.size();
+            moves.insert(moves.end(), plan.moves.begin(), plan.moves.end());
+        }
+        const std::string list = hk::pc::move_list(moves);
+        std::ofstream(save_ + "/mods-texts.txt", std::ios::trunc) << list;
+        set_env("HK_PC64_TEXTS", list.empty() ? "" : win_path(save_ + "/mods-texts.txt"));
+        if (!texts.empty()) printf("mods: %zu texts: %zu in place, %zu moved\n", texts.size(), in_place, moves.size());
         return true;
     }
 
@@ -2325,7 +2404,7 @@ private:
 
     // The mods' hooks to the game's process (HK_PC_HOOKS: runtime/pc/hooks.c puts them in as the
     // program is loaded; their operands that follow a setting in the link, hooks_said)
-    bool hand_hooks() {
+    bool hand_hooks(const char *lua_dll = "hiraku-lua32.dll") {
         const auto hooks = hk::mods::hook_specs();
         if (hooks.size() > HK_PC_HOOKS) {
             fprintf(stderr, "mods: %zu hooks; a PC game takes %u\n", hooks.size(), HK_PC_HOOKS);
@@ -2346,12 +2425,15 @@ private:
         const std::string list = hk::pc::game_script_list(scripts_, [&](const std::string &f) { return win_path(f); });
         std::ofstream(save_ + "/mods-scripts.txt", std::ios::trunc) << list;
         set_env("HK_PC_GAME_SCRIPTS", list.empty() ? "" : win_path(save_ + "/mods-scripts.txt"));
-        const std::string lua = bin_dir() + "/pc/hiraku-lua32.dll";
+        const std::string lua = bin_dir() + "/pc/" + lua_dll;
         if (!scripts_.empty() && file_size(lua) == UINT64_MAX) {
             fprintf(stderr, "mods: no %s: the game scripts can't run\n", lua.c_str());
             return false;
         }
         set_env("HK_PC_LUA_DLL", scripts_.empty() ? "" : win_path(lua));
+        // the mods' kept stores (requires "store": runtime/pc/modstore.h), a file a mod in the save folder
+        // (which follows --nvram and the mod set's own saves)
+        set_env("HK_PC_STORE_DIR", scripts_.empty() ? "" : win_path(save_ + "/mod-store"));
         if (!scripts_.empty()) printf("mods: %zu game script%s to the game\n", scripts_.size(), scripts_.size() == 1 ? " goes" : "s go");
         hook_values();
         return true;
@@ -2459,7 +2541,7 @@ private:
     // patch_done: 1 in place, 2 its bytes seen there (a mod that goes in whole waits for all of its:
     // mods::patch_fits)
     void patches_said() {
-        for (size_t i = 0; i < patches_.size(); i++) {
+        for (size_t i = 0; i < patches_.size() && i < sizeof link_->patch_done; i++) {   // (the 64-bit loader's after 256: its log alone)
             if (link_->patch_done[i] && !patch_fit_[i]) {
                 patch_fit_[i] = true;
                 hk::mods::patch_fits(patches_[i]);
@@ -3570,7 +3652,7 @@ private:
     uint32_t msg_seen_ = 0, script_said_[HK_PC_SCRIPTS] = {};
     uint8_t hook_said_[HK_PC_HOOKS] = {};
     int32_t hook_value_[HK_PC_HOOKS] = {};
-    bool mods_pc64_ = false;   // (mod_for: the game's loader is the 64-bit one, which has no hooks yet)
+    bool mods_pc64_ = false;   // (mod_for: the game's loader is the 64-bit one: its registers, its capabilities)
     bool ahead_ = false;   // --game-ahead
     // --gpu-picture (host/gpupicture.h, link.h v17): asked for; the loader's textures opened (their
     // set: the link's gpu_ready then); the texture of the last picture shown (-1: its pixels); what was

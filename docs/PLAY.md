@@ -165,7 +165,10 @@ songs, modes) for you; **Unlocks** lists each code and where to type it.
 **Floppy disk (beatmania III):** a player's data lives on a floppy disk. Right-click the game >
 **Floppy disk** gives it one (the game's own `floppy.img`, or a 1.44 MB image of yours; all five
 beatmania III can share it). Have it in before pressing Start; **Insert** takes it out and puts it
-in, but not while FD LOADING or FD WRITING shows.
+in, but not while FD LOADING or FD WRITING shows. THE FINAL's mod **Floppy disk: saved after every
+stage** (Mods…) writes the disk after each stage as well, not only at the end of the credit, while
+you choose the next song; a song chosen within about 8 s starts once the disk is written
+([MODS.md](MODS.md#beatmania-iiis-floppy-disk-after-every-stage-gamesbm3finalmodssave-every-stage)).
 
 **Memory cards (System 573: DDR 2ndMIX Link Ver. to EXTREME, GuitarFreaks 2ndMIX Link Kit to
 4thMIX):** the cabinet's reader takes PlayStation memory cards, with the home version's link and

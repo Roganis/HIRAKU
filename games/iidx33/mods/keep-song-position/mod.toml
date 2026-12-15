@@ -1,0 +1,51 @@
+# Song list: start where the player's last credit stopped (docs/MODS.md, "The 64-bit PC beatmania
+# IIDX's song list position"). The game itself opens a music select on the last song chosen in the
+# credit (its folder opened, the cursor on the song) and forgets it when the credit ends. This mod
+# keeps the song each player chose last and the difficulty it was played on (by the player's IIDX ID,
+# in the mod's kept store, so over a restart too) and gives both back at the first music select of
+# that player's next credit. Later
+# stages of a credit are left to the game. Two hooks, each at a `call` of the game's: the music
+# select's "song chosen" (the record of the song in rcx, the list in r12) and its "last song chosen"
+# read (rax; the select takes the difficulty for that song from 0x18acd79a8[side] right after). Made
+# for the program of data version 2026081900: each hook carries the game's bytes at its place
+# (`original`), so on another program it is left out ("isn't the program this mod was made for" in
+# pc.log) and the game is as it is.
+name = "Song list: start where the last credit stopped"
+version = "0.3"
+game = "iidx33"
+author = "HIRAKU"
+description = "A player's first music select of a credit opens on the last song that player chose (in an earlier credit, or before the game was restarted), at the difficulty it was played on, with its folder open, instead of on the newest version's folder. Kept per player by IIDX ID (or one place for the whole cabinet, as a setting). A guest, a player with nothing kept, or a song the game can't show opens where the game always does; later stages of a credit are the game's own. For the program of data version 2026081900 only (left out on any other)."
+api = 1
+requires = ["hook", "game-script", "game-memory", "game-call", "store", "settings"]
+game_script = "game.lua"
+
+[[setting]]
+name = "per_player"
+label = "Each player's own last song (0: one for the whole cabinet)"
+min = 0                          # 0: whoever chose last, one place (as 0.1); 1: each player's, by IIDX ID
+max = 1
+default = 1
+
+[[setting]]
+name = "difficulty"
+label = "Back at its difficulty too (0: the game's)"
+min = 0                          # 1: the kept song opens at the difficulty it was played on
+max = 1
+default = 1
+
+# The music select's "song chosen": call 0x1809495f0 (the game's setter of its last song), rcx = the
+# song's record (its music id at +0x67c), r12 = the music select's list (the chart each side has
+# under the cursor: 0x180607030(list, side), 0 BEGINNER .. 4 LEGGENDARIA). The call runs as it is.
+[[hook]]
+at = 0x8ecc2e
+original = "e8 bd c9 05 00"
+call = "on_decide"
+
+# The music select's opening: call 0x1809493b0 (the game's getter of its last song); after it, rax 0
+# means the usual opening, a record its song, and then the select opens it at 0x18acd79a8[side] (the
+# difficulty the script writes there first, when it has one kept). The script gives rax itself only
+# at a credit's first stage when the game has no song of its own; otherwise the call runs as it is.
+[[hook]]
+at = 0x8eb1b9
+original = "e8 f2 e1 05 00"
+call = "on_open"

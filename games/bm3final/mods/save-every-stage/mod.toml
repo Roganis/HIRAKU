@@ -1,0 +1,97 @@
+name = "Floppy disk: saved after every stage"
+version = "0.2"
+game = "bm3final"
+description = "The player's floppy disk is written after every stage, not only at the end of the credit: the scores of the stages played so far are on the disk even if the credit never reaches its name entry. The save starts after each stage's result screen and runs while the game goes on, with no FD WRITING box; if a song is chosen before it ends, the song starts once it has. The game's own save at the end of the credit is as before. For the program HIKARU.EXE of GCC01-JC."
+
+# What the game does (docs/MODS.md, "beatmania III's floppy disk after every stage"): a thread of
+# its own does the disk's work from a queue; asking for a save (0x800915bc) puts one in it and sets
+# the status word 0x8010d448 to 1, which the thread sets to 2 (FD OK) or an error when done. After
+# each stage's result screen the game brings the player's data in memory up to date (0x8008e54c),
+# but asks for the save only at the end of the credit, after the name entry, under a box that holds
+# the game until it's done. 0x80253624 bit 0: this credit has a disk; 0x80253628: whose it is.
+#
+# This mod asks right after that update, when a stage is left to play (after the last one the game
+# saves itself), the credit has a disk, its player played the stage, and no load or save is under
+# way (status 0 or 1). The text score sheet's player count is kept at the request: on the way to
+# CONTINUE the game clears the players for a moment, and the sheet would be named for 0 players.
+# The song chosen next loads once the save has ended (a frame at a time, 30 s at most), so the save
+# never runs beside a song. tsunagi (its stages one after the other, no sound select between them)
+# and event mode (which never saves) are left as they are.
+#
+# The file is scrambled with the game's one random number generator (seeded 0x8005cbf4, drawn
+# 0x8005ccb8), seeded again before every number it draws. The kernel switches threads at
+# interrupts, so in the background the game's own threads drew and seeded it between the
+# scrambler's seed and its draw, and the file came out unreadable (DATA ERROR (3)). Here each of
+# the save's draws is a system call of ours (the kernel runs it with interrupts off): the
+# generator's state put aside, seeded with the kept seed, the number drawn, the state put back. The
+# numbers are the ones the game's own save draws, and the game's random numbers are left as they
+# were (a save no longer seeds them from the clock).
+#
+# Our code at 0x80002bc0-0x80002e13 (after iidx-1p-side's, which ends at 0x80002bb4); our data at
+# 0x80002e20-0x80002f13 (the generator's state while put aside, the kept seeds and player count),
+# in memory the program leaves unused. iidx-turntable patches only its own function.
+
+[[patch]]                      # our code: the system call's function, the seed and draw stubs, the player count, the request, the two loops' calls after the update, the wait before a song loads
+address = 0x80002bc0
+original = "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+replace = "9421fff07c0802a69001001493e1000c7c7f1b783d2080253929686c3d408000394a2e1c396000397d6903a685690004956a00044200fff87fe3fb7848059ff94805a0b97c7f1b783d20800039292e1c3d408025394a686c396000397d6903a685690004956a00044200fff87fe3fb7883e1000c800100147c0803a6382100104e8000203d808000906c2f084e8000203d808000906c2f0c4e8000209421fff07c0802a6900100143d808000808c2f083c60800038632bc0480c2601800100147c0803a6382100104e8000209421fff07c0802a6900100143d808000808c2f0c3c60800038632bc0480c25d1800100147c0803a6382100104e8000209421fff07c0802a690010014480362755463043e2c0300004082000c3d808000a06c2f10800100147c0803a6382100104e8000209421fff07c0802a690010014386300017c0320004080004c3d808025806c3624706300014182003c3d808011806cd448280300014081002c48058cf53d808025808c36287c6324307063000141820014480361fd3d808000b06c2f104808e871800100147c0803a6382100104e8000209421fff07c0802a6900100144808b7e17fa3eb787f64db784bffff79800100147c0803a6382100104e8000209421fff07c0802a6900100144808b7b57fc3f3787fa4eb784bffff4d800100147c0803a6382100104e8000209421fff07c0802a69001001493e1000c93c100087c7f1b783bc007083d808011800cd4482c0000014082001838600001480ba8953bdeffff2c1e00004181ffe07fe3fb7883c1000883e1000c800100147c0803a63821001048037a44"
+
+[[patch]]                      # kobako and shikomi (the stage loop at 0x8003fbdc): the call of the stage's data update (0x8008e54c) after its result screen -> the update, then the request (stage index r29, stages r27)
+address = 0x8003fec8
+original = "4804e685"
+replace = "4bfc2e99"
+
+[[patch]]                      # the third stage loop (0x80040428, the mode select's mode 3; not reached in a test): the same (stage index r30, stages r29)
+address = 0x80040640
+original = "4804df0d"
+replace = "4bfc274d"
+
+[[patch]]                      # kobako and shikomi: the call that loads the chosen song (0x8003a854) -> wait while a save runs, then load it
+address = 0x8003fd7c
+original = "4bffaad9"
+replace = "4bfc303d"
+
+[[patch]]                      # the third stage loop: the same
+address = 0x80040544
+original = "4bffa311"
+replace = "4bfc2875"
+
+[[patch]]                      # the save's file (0x80090c54): the generator's seed from the clock (bl 0x8005cbf4) -> kept, the generator left alone
+address = 0x80090c78
+original = "4bfcbf7d"
+replace = "4bf71fd9"
+
+[[patch]]                      # ... the file header's seed (bl 0x8005ccb8) -> drawn after that seed in one system call
+address = 0x80090cb8
+original = "4bfcc001"
+replace = "4bf71fd5"
+
+[[patch]]                      # the scrambler (0x800da9c4): its first seed (bl 0x8005cbf4) -> kept
+address = 0x800da9f0
+original = "4bf82205"
+replace = "4bf28255"
+
+[[patch]]                      # ... each number it draws (bl 0x8005ccb8) -> drawn after the kept seed in one system call
+address = 0x800daa28
+original = "4bf82291"
+replace = "4bf28235"
+
+[[patch]]                      # ... its seed again for the next two bytes (bl 0x8005cbf4) -> kept
+address = 0x800daa64
+original = "4bf82191"
+replace = "4bf281e1"
+
+[[patch]]                      # ... the checksum's last number (bl 0x8005ccb8) -> drawn after the kept seed in one system call
+address = 0x800daa8c
+original = "4bf8222d"
+replace = "4bf281d1"
+
+[[patch]]                      # the text score sheet (0x80090e54): its player count (bl 0x80038f3c) -> the live one, or the one kept at the request when the live one is 0
+address = 0x80090e78
+original = "4bfa80c5"
+replace = "4bf71e45"
+
+[[patch]]                      # ... and for the sheet's file name
+address = 0x80090ea8
+original = "4bfa8095"
+replace = "4bf71e15"

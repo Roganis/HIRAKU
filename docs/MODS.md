@@ -1780,6 +1780,77 @@ feels. Checked in a scripted stage, the scratch state read each frame: three fli
 were one scratch for 18 frames, now three of 2; a flick, one back and one forward 2 frames apart
 were a scratch that ended at the turn back, now three. Not checked on real hardware or by ear.
 
+## beatmania III's floppy disk after every stage (`games/bm3final/mods/save-every-stage`)
+
+THE FINAL (program HIKARU.EXE of GCC01-JC) writes a player's floppy disk once a credit, after the
+name entry, under a box (FD WRITING, FD OK) that holds the game until it's done: a credit that
+never gets there (a long session, the power cut, a mod that keeps the stages coming) leaves nothing
+on the disk. After each stage's result screen the game brings the player's data in memory up to
+date; this mod, off until ticked, asks for the save right then too. `[[patch]]`s only: a few calls
+of the game's pointed at code of the mod's own (no game code in the mod), for that program only.
+
+- **When:** after the data update of each stage but the last (the game saves after the last one
+  itself), in kobako and shikomi and in the third loop with a sound select before each stage (the
+  mode select's mode 3, not one of the three it shows at first); only when the credit has a disk,
+  its player played the stage and no load or save is under way. The save then runs during the
+  sound select (or the CONTINUE screen after a failed stage), with no box. A song chosen before it
+  has ended loads once it has: the screen stays dark after the choice (the select's own fade out)
+  until then, 30 s at most. The text score sheet's player count is kept at the request: on the way
+  to CONTINUE the game clears the players for a moment, and the sheet would be named for 0 players.
+- **The scrambling:** the game's file (`BM35.DAT`) is scrambled with the game's one random number
+  generator, seeded again before each number drawn. The kernel switches threads at interrupts and
+  the floppy thread also gives the processor up every 64 bytes, right after a seed and before the
+  next draw, so in the background the game's own threads drew and seeded the generator in between
+  and the file came out unreadable (DATA ERROR (3) at the next load). The mod makes each of the
+  save's draws one system call of its own, which the kernel runs with interrupts off: the
+  generator's state put aside, seeded with the seed the save asked for, the number drawn, the state
+  put back. The numbers are the ones the game's own save draws, and the game's random numbers are
+  left as they were (the game's save at the end of the credit no longer seeds them from the clock
+  either).
+- **Memory:** the mod's code at 0x80002bc0-0x80002e13 and its data at 0x80002e20-0x80002f13, which
+  the program leaves unused, after iidx-1p-side's code (which ends at 0x80002bb4); iidx-turntable
+  patches only its own function.
+- **Left out:** tsunagi (its stages follow each other with no sound select between them); event
+  mode, which never saves (the game's own way).
+
+Checked (2026-12-08, headless; a test script clears every stage and picks the song as soon as the
+sound select opens, or after 12 s on it; `HK_FDC_LOG` and `oracle/fdc.py list`; the disk's files
+read with mtools):
+
+- A three-stage kobako credit on a new disk, then a second credit: the drive wrote after stages 1
+  and 2 and at the end of the credit; the disk has `BM35.DAT` and `BASIC1P.TXT` only, the sheet with
+  the three songs played once each; the second credit loaded it (FD OK). A machine started afresh
+  loads the disk too (FD OK, the credit with its disk), as well as one from a run cut right after
+  stage 1's save, whose sheet has stage 1's song only. The same in `hiraku-bm3final` and
+  `hiraku-firebeat` (the same disk, byte for byte, after stage 1).
+- A failed stage with CONTINUE taken: the save ran during the CONTINUE screen; the sheet keeps its
+  name (`BASIC1P.TXT`, no `BASIC0P.TXT`).
+- The disk taken out (the Floppy control) before stage 1's save: that save ends in WRITE ERROR,
+  silently, and the next song doesn't wait for it; put back, stage 2's save and the end-of-credit
+  save wrote it and it loads afresh. A different disk put in instead would be written over, as by
+  the game's own save at the end.
+- With iidx-1p-side ticked as well: every patch of both in place, the same saves, the disk loads.
+- Against the same script without the mod, the song chosen after 12 s: the stages start on the same
+  frames in both runs, the end-of-credit save is asked for on the same frame, and the songs' sound
+  is the same (the third stage's to the sample, the second's within 5 samples); the save ended about
+  8 s into the sound select. The pictures differ in single frames here and there (about 1 % of a
+  stage's, the first stage's too, before any save: the patched stage loop runs interpreted, which
+  moves where interrupts are taken), and on the sound select while the save runs, where its timer
+  runs about a second behind.
+- The song chosen at once: the song waits for the save, its start about 6.4 s later (dark screen),
+  then plays at its full level. The music's place against the stage's own clock depends on the
+  moment the song starts, in the game without the mod too (two runs without it, the songs started at
+  other moments, differ by up to a frame from 6 s into the third song on), so a song started later
+  can sit a frame off the run without the mod; no run here had a song while a save ran.
+- Host cost: the frames during a save took no more host work than without the mod (p99 3.6 to 5.8
+  ms either way, both programs): the generator stays the game's recorded code; the scrambler's
+  patched body and the mod's own code run interpreted, about 5.7 million instructions a save.
+
+Not checked: the third loop's mode (not reached in a script); two players (the second player's
+Start wasn't taken in the scripts tried); a stage shorter than a save, so that the end-of-credit
+save would be asked for while a background one still runs (its box would then show FD OK when the
+first one ends); a disk changed for another player's mid-credit; real disks; by ear.
+
 ## beatmania's 1P side as IIDX's (`games/<id>/mods/iidx-1p-side`)
 
 beatmania on DJ Main draws both players' fields with the turntable lane on the right of the five
@@ -2462,6 +2533,149 @@ newer mode), no touch and no second screen used. Not checked on a cabinet with a
 The mode's mix is louder: the same attract music and demonstration song measured 15.0 dB louder
 than in the standard mode (the core's sound), so the mod's `[sound] level_db = -1` takes the place
 of the game's +14 dB while it's on (above, "The game's sound level").
+
+## The 64-bit PC beatmania IIDX's straight start (`games/iidx33/mods/premium-start`)
+
+STANDARD goes straight to the music select, as in free play, with the two paid choices a player
+makes after it taken for him: Premium Start paid by PASELI without the payment window, and the DJ
+VIP PASS BLACK used without the pass screen. Two settings, both on by default:
+
+| setting | |
+|---|---|
+| Premium start | PASELI usable for the card, STANDARD chosen (the payment window's mode 0) and one player in: the window doesn't open, the game's own PASELI consume for Premium Start is sent at once and its "PASELI used" box shows. Every other case is the game's own: its window in the other modes or with two players, the credit payment when PASELI isn't usable |
+| DJ VIP PASS BLACK | in STANDARD with one player in (a player with data): the pass set to BLACK and marked used, then the music select. Neither pass screen shows (the BLACK one, nor GOLD / PLATINUM after a PASELI start), whatever the player's V-discs |
+
+Three patches in the game's own code (the payment window's opening state, the STANDARD flow's
+choice of the screen after the mode select, and the mode select's "does a pass screen follow?" for
+its music fade), made for the program of data version 2026081900. Each carries the game's bytes it
+replaces: on another program they aren't there, the patch never goes in (the run log lacks its
+`patch at ... in place` line) and the game is as it is. The rewritten function keeps its own
+prologue and stack frame, as its unwind entries describe it.
+
+What the player sees: STANDARD, the payment window's frame for a moment as it opens, the "PASELI
+used" box, then the music select. With only "Premium start", the DJ VIP PASS screen follows as
+without the mod; with only "DJ VIP PASS BLACK", the game's own payment window, then the music select.
+
+Seen on the rig (2026-12-07, HIRAKU's server with its test settings, docs/EAMUSE3.md): the premium
+consume sent (paseli-log-LDJ: detail=/eacoin/sp_start_1p payment=130); three stages, all failed,
+the same song on each (BLACK's same song again), the pass card in the music select's corner; pc
+save's V-discs with `vip_pass_black` on: 0 -> 7 (earned 7), 250 -> 150; a refused payment (the test
+setting paseli 2): the game's "insufficient balance", the entry cancelled, the next start working;
+STEP UP, CLASS and PREMIUM FREE with their own windows; PASELI off (credit start), and beside the
+French translation and "Credits at start", straight to the music select. Not seen: two players in.
+
+Cautions:
+- BLACK is used whatever the player's V-discs. With the network's `<vip_pass_black/>` the game
+  takes the pass's 100 off the count it sends back (pc save's orb_data rest_orb, never below 0)
+  and says the pass was used (use_vip_pass): a network may refuse that, or count it otherwise, for
+  a player with fewer than 100.
+- In free play (or the event mode) the game opens no payment window: the premium part never runs
+  there (the BLACK part does).
+- The premium part spends the player's PASELI at each credit (130 in the cabinet's own price table
+  against 100 for a standard start).
+
+## The 64-bit PC beatmania IIDX's song list position (`games/iidx33/mods/keep-song-position`)
+
+Without the mod, the first music select of a credit opens on the newest version folder's bar. With
+it (0.3), a player's first music select of a credit opens on the last song **that player** chose, in
+its folder, the cursor on it, at the difficulty it was played on (BEGINNER to LEGGENDARIA): chosen in
+the credit before, in any earlier credit, or before the game was restarted. Each player is known by the IIDX ID of the card that logged in; two players in one
+credit get the song of the one who chose last, each at the difficulty of their own last pick. A kept
+difficulty is given only when the game's own check says the player can choose it on that song now
+(the chart is there and open to the player: on the test rig ANOTHER and HYPER of a new song were
+open only with the premium start); otherwise the song comes back at the difficulty the game opens a
+credit on, since the music select looks for the song at the difficulty it is given and would stay
+on the song's folder. It goes with the straight start
+(`premium-start`) and with `credits-at-start`.
+
+- **Later stages** of a credit are the game's own: it opens them on the song just played when it can
+  play it again (with DJ VIP PASS BLACK), on the newest folder otherwise. The mod changes nothing there.
+- **Who gets the usual opening**: a guest (no card: never another player's song), a player with
+  nothing kept yet, a player the game itself opens on its recommendations for beginners (the game's
+  navigation on, or a player it still treats as new: a fresh test player kept getting them over
+  three credits), a song the game doesn't have.
+- **The setting** "Each player's own last song" (the launcher, **Mods…**, the mod, **Settings…**):
+  1 (the default) per player; 0, one place for the whole cabinet: whoever chose last, guests
+  included, as 0.1 did. "Back at its difficulty too": 1 (the default) the kept difficulty; 0, the
+  song only, at the difficulty the game opens a credit on.
+- **Where it is kept**: the mod's kept store, `<saves>/mod-store/keep-song-position.txt` in the
+  game's save folder (see "The kept store"): one line a player, the player's IIDX ID with the music
+  id of the song and its difficulty (0 BEGINNER, 1 NORMAL, 2 HYPER, 3 ANOTHER, 4 LEGGENDARIA; the
+  cabinet's own players' IDs, so the file stays in that folder; delete it to forget every player).
+  A line kept by 0.2 (no difficulty) still gives the song, at the game's difficulty. The run log
+  says how many entries were read and "kept for 1P (A)" / "restored for 1P (A)" (B, N, H, A, L),
+  never an ID.
+
+How: two hooks with a game script, each at a `call` of the game's music select: where a song is
+chosen (the game's setter of its own "last song", the song's record in rcx: its music id is kept for
+each card's player on the credit, by IIDX ID, `/dp` added in DP, with the chart that side has under
+the cursor, asked of the music select's own list), and where the music select reads
+that "last song" to open on it (at a credit's first stage, when the game has none of its own, the
+script gives the player's song instead: the music id turned back into the game's record by the game's
+own lookup, and the kept difficulty written first in the word the select opens a given song at,
+0x18acd79a8 for each side, which it reads right after that call; the check is the game's
+0x180893fa0, the one the music select runs for every bar). What the game then does with the song is its own: find its folder, open it, put the
+cursor on it, or open where it always does when the song isn't in the list it shows. Made for the
+program of data version 2026081900: each hook carries the game's bytes at its place, so on another
+program both are left out ("isn't the program this mod was made for" in `pc.log`) and the game is
+as it is. A fault in the script stops it (said in `pc.log` and on the window) and its hooks then do
+nothing: the game's own opening, nothing lost but the mod's help.
+
+What isn't changed: the CLASS mode (no song list), the demonstration in the attract, the game's own
+saving of the player's options and difficulty.
+
+## The 64-bit PC beatmania IIDX's way back to the attract (`games/iidx33/mods/back-to-attract`)
+
+Holding **1, 5 and 9** together on either 10-key (a player's own, beside the turntable, as the
+older-cabinet mode reads it, or HIRAKU's keypad keys) ends the credit being played and brings the game
+back to its title, ready for the next coin or card: for a cabinet left with a credit running, or a
+player who wants out. It ends the credit only through the game's own ways, so the players' sessions
+close as they always do:
+
+- **Inside a play mode** (STANDARD and the others: the music select, a folder open or not, its option
+  panels, a song being played, the stage result, the screens between stages): the mode ends as after
+  its last stage. The game shows its own card out (the players' information pages, "saved", GAME OVER)
+  and sends what it sends at any game over, the same calls in the same order: `pc.visit`, `pc.save`
+  (the credit's plays, the player's options and settings), `cardmng.inquire` (its update) for each
+  card, then the title. That takes as long as the game's card out (about 40 s on the test rig; START
+  doesn't shorten it). A song cut short is never sent (`music.reg` comes only at a stage's result,
+  which it doesn't reach) nor counted: the save lists only the stages the credit finished. For a
+  guest (no card) the game sends its guest play log, `pc.playend`, as at any guest's game over, and
+  no card calls. At a song's start the game takes no TEST: the mod waits for the moment it does, a
+  second or so.
+- **Before a play mode** (card entry and PIN, name entry, the mode select, the DJ VIP PASS screens,
+  the tutorial a new player or a guest is shown): the game's own forced card out, what it does when
+  the TEST switch is pressed in a credit: `pc.logout` for the card already read, the cards given
+  back, then the game's own PASELI abort step (its scene for a payment left half done). Nothing was
+  played, so nothing is saved; a guest's credit sends nothing more (the game's TEST press doesn't
+  send its `pc.playend` either). The game would then open its test menu; the mod sends it to the
+  title instead (the game's own step after a card out): within a second.
+- **Nothing** in the attract, the title, the test menu, the game's start-up checks or a card out
+  already running ("no credit being played: nothing done" in the run log); a second hold while the
+  credit is ending does nothing more.
+- **The setting** "Hold 1 + 5 + 9 this long" (the launcher, **Mods…**, the mod, **Settings…**): in
+  milliseconds, 1000 by default; 0 acts as soon as the three are down together. The keys must stay
+  down that long together; after acting, they must come up before they count again.
+- **The run log** says on which 10-key (1P, 2P) and where ("at the music select"), which way the
+  credit ended, and "back at the title" with the seconds it took. The 10-key is read for 1, 5 and 9
+  only: no other key, PIN digit or card number is kept or logged.
+
+How: four hooks with a game script. The 10-key is read where the game reads it (after each poll of its
+reader unit, the unit's key level: digits 1, 5 and 9 together). Every scene's update asks the game's
+own "TEST pressed?" test: once, the script answers yes, when the game itself takes TEST (its own flag
+for that), so the game's code for a TEST press in a credit runs. Inside a play mode the script then,
+at the top sequence's choice of what follows, takes back the forced card out the TEST asked for, so
+the game takes the case it takes after a mode's last stage: its card out, then the title. Before a
+play mode the forced card out runs as it is, and after it the top sequence is given the step it takes
+after a card out (the title), not its test menu. Nothing of the game's is copied or replaced: four
+`call`s or instructions hooked, two of them only read. Made for the program of data version
+2026081900: each hook carries the game's bytes at its place, so on another program all are left out
+("isn't the program this mod was made for" in `pc.log`) and the game is as it is. It goes with
+`older-cabinet`, `premium-start`, `keep-song-position` and `credits-at-start`.
+
+What isn't checked: a real cabinet's 10-key and reader, and a real network server (the test rig's
+server answered `logout` and `save`); two players in one credit with two cards (the rig reads one
+card).
 
 ## beatmania IIDX EMPRESS's timing panel (`games/iidx16/mods/timing-panel`)
 

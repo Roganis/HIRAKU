@@ -1,0 +1,49 @@
+# Back to the attract: 1 + 5 + 9 held on a 10-key ends the credit (docs/MODS.md, "The 64-bit PC
+# beatmania IIDX's way back to the attract"). Through the game's own ways only: inside a play mode the
+# mode ends as after its last stage (the game's card out: pc.visit, pc.save, the card's update), before
+# one the game's forced card out (pc.logout), then the title. Nothing in the attract, the title, test
+# mode or a card out. Four hooks with a game script, made for the program of data version 2026081900:
+# each carries the game's bytes at its place (`original`), so on another program they are left out
+# ("isn't the program this mod was made for" in pc.log) and the game is as it is.
+name = "Back to the attract (1 + 5 + 9)"
+version = "0.1"
+game = "iidx33"
+author = "HIRAKU"
+description = "Hold 1, 5 and 9 together on either 10-key to end the credit being played and go back to the title, ready for the next coin or card. A play mode (music select, a song, the result) ends as after its last stage, with the game's own card out and saving; before one (card entry, PIN, mode select) the game's own forced card out. A song cut short isn't saved. Nothing in the attract, title or test mode. For the program of data version 2026081900 only (left out on any other)."
+api = 1
+requires = ["hook", "game-script", "game-memory", "settings"]
+game_script = "game.lua"
+
+[[setting]]
+name = "hold_ms"
+label = "Hold 1 + 5 + 9 this long (ms; 0: at once)"
+min = 0
+max = 5000
+default = 1000
+step = 100
+
+# After each poll of a 10-key (the game's libacio unit update, after its get-status call): rbx = the
+# unit (+8 its number, +0x3c its key level). Read only.
+[[hook]]
+at = 0x94ce12
+original = "8b 43 38 8b c8"
+call = "on_keys"
+
+# GotoScene of every sequence (rcx the sequence, edx the scene or mode it goes to): where the credit is.
+[[hook]]
+at = 0x970d00
+original = "48 89 5c 24 08"
+call = "on_scene"
+
+# Each scene's update: `call` of the game's "TEST switch pressed" test (ecx = 0x4000). Skipped once with
+# al = 1 when 1 + 5 + 9 were held and the game takes TEST (0x18aab19ae set); else runs as it is.
+[[hook]]
+at = 0x968cc5
+original = "e8 26 bf c2 ff"
+call = "on_test_check"
+
+# The top sequence's `call` of its chooser of what follows (edx = the scene or mode that ended).
+[[hook]]
+at = 0x853cb0
+original = "e8 8b f0 ff ff"
+call = "on_next"

@@ -9,7 +9,11 @@ file missing; --write-py2 writes a .py2 for a folder's files. Made-up files only
 named like MAME's, tiny CHDs under the disks' names (an APA partition name in the hard disk's
 first sector), a .py2 naming a disk of zeros; no game data.
 
-    tests/tools/test_ingest_python_set.py      exit 0 when all hold
+    tests/tools/test_ingest_python_set.py [--no-chd]      exit 0 when all hold
+
+--no-chd leaves out the cases that read a hard disk CHD (through libchdr_mini and hiraku-chdcat),
+each said by a "skip" line: for a cross build, whose libchdr_mini and hiraku-chdcat this machine's
+Python can't use. Without it a missing library is a failure.
 """
 import hashlib, os, shutil, struct, subprocess, sys, tempfile, zipfile
 
@@ -17,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 INGEST = os.path.join(HERE, "..", "..", "tools", "ingest.py")
 T = tempfile.mkdtemp(prefix="hk-pyset-")
 failed = 0
+NO_CHD = "--no-chd" in sys.argv[1:]
 
 
 def check(ok, what, log=""):
@@ -25,6 +30,13 @@ def check(ok, what, log=""):
     if not ok and log:
         print("      " + log.replace("\n", "\n      "))
     failed += not ok
+
+
+def reads_chd(what):
+    """whether the cases reading a hard disk CHD are run; with --no-chd they are said to be left out"""
+    if NO_CHD:
+        print("skip  " + what)
+    return not NO_CHD
 
 
 def tiny_chd(path, frames=16):
@@ -215,34 +227,35 @@ try:
 
     # (h) Python 2 from MAME's set and CHD, no .py2: each file found by its name and size, the game
     # added (it waits for the keys, which no set has); the BIOS from kpython2.zip beside the set
-    h = os.path.join(T, "h", "roms")
-    out_h = os.path.join(T, "h", "dumps")
-    zh = mame_set(os.path.join(h, "drmnvj.zip"))
-    mame_set(os.path.join(h, "kpython2.zip"), skip=("ps2_nvram", "ps2_hdd_id", "ds2430_black_gee02jaa.bin",
-                                                    "ds2430_white_gee02jaa.bin"), bios=True)
-    ch = hdd_chd(os.path.join(h, "drmnvj", "e02_jaa_2005050201.chd"))
-    rc, log = ingest(out_h, zh, ch)
-    err = errors(log)
-    check(rc == 1 and "the game is added from them, no .py2 needed" in log and "py2      NvRamPath=ps2_nvram" in log
-          and "partition E02-JA" in log and "KEPT     the BIOS" in log and len(err) == 1 and "MagicGate key files" in err[0]
-          and os.path.exists(os.path.join(out_h, "drmnvj", "machine.pending")), f"(h) set + CHD: added, waits for the keys (exit {rc})", log)
-    rc, log = ingest(out_h, keys_folder(os.path.join(T, "h", "keys")))
-    m = machine(out_h, "drmnvj") if os.path.exists(os.path.join(out_h, "drmnvj", "machine.txt")) else {}
-    check(rc == 0 and m.get("hdd") == "e02_jaa_2005050201.chd" and m.get("hdd_id") == "rom/ps2_hdd_id"
-          and m.get("nvram") == "rom/ps2_nvram" and m.get("dongle_black") == "rom/ds2430_black_gee02jaa.bin"
-          and m.get("dongle_white") == "rom/ds2430_white_gee02jaa.bin" and m.get("game_id") == "GEE02JAA"
-          and "ilink_id" not in m and m.get("bios") == "bios/ps2-0190j-20030822.bin",
-          f"(h) the keys dropped: machine.txt as from a .py2 ({m})", log)
-    check(not any(n.startswith(".py2-") for n in os.listdir(out_h)), "(h) nothing left of the set's unpacked files")
-    # ... the CHD alone, in its set's folder beside the set (a MAME rompath): the set found beside it
-    out_h2 = os.path.join(T, "h", "dumps2")
-    rc, log = ingest(out_h2, ch, os.path.join(T, "h", "keys"))
-    check("no .py2 needed" in log and os.path.exists(os.path.join(out_h2, "drmnvj", "machine.txt")),
-          f"(h) the CHD alone in a rompath: the set beside it used (exit {rc})", log)
-    # ... the folder holding them all
-    out_h3 = os.path.join(T, "h", "dumps3")
-    rc, log = ingest(out_h3, os.path.join(T, "h"))
-    check(rc == 0 and os.path.exists(os.path.join(out_h3, "drmnvj", "machine.txt")), f"(h) their folder dropped (exit {rc})", log)
+    if reads_chd("(h) set + CHD, no .py2: added, its keys dropped, the CHD alone in a rompath, their folder dropped"):
+        h = os.path.join(T, "h", "roms")
+        out_h = os.path.join(T, "h", "dumps")
+        zh = mame_set(os.path.join(h, "drmnvj.zip"))
+        mame_set(os.path.join(h, "kpython2.zip"), skip=("ps2_nvram", "ps2_hdd_id", "ds2430_black_gee02jaa.bin",
+                                                        "ds2430_white_gee02jaa.bin"), bios=True)
+        ch = hdd_chd(os.path.join(h, "drmnvj", "e02_jaa_2005050201.chd"))
+        rc, log = ingest(out_h, zh, ch)
+        err = errors(log)
+        check(rc == 1 and "the game is added from them, no .py2 needed" in log and "py2      NvRamPath=ps2_nvram" in log
+              and "partition E02-JA" in log and "KEPT     the BIOS" in log and len(err) == 1 and "MagicGate key files" in err[0]
+              and os.path.exists(os.path.join(out_h, "drmnvj", "machine.pending")), f"(h) set + CHD: added, waits for the keys (exit {rc})", log)
+        rc, log = ingest(out_h, keys_folder(os.path.join(T, "h", "keys")))
+        m = machine(out_h, "drmnvj") if os.path.exists(os.path.join(out_h, "drmnvj", "machine.txt")) else {}
+        check(rc == 0 and m.get("hdd") == "e02_jaa_2005050201.chd" and m.get("hdd_id") == "rom/ps2_hdd_id"
+              and m.get("nvram") == "rom/ps2_nvram" and m.get("dongle_black") == "rom/ds2430_black_gee02jaa.bin"
+              and m.get("dongle_white") == "rom/ds2430_white_gee02jaa.bin" and m.get("game_id") == "GEE02JAA"
+              and "ilink_id" not in m and m.get("bios") == "bios/ps2-0190j-20030822.bin",
+              f"(h) the keys dropped: machine.txt as from a .py2 ({m})", log)
+        check(not any(n.startswith(".py2-") for n in os.listdir(out_h)), "(h) nothing left of the set's unpacked files")
+        # ... the CHD alone, in its set's folder beside the set (a MAME rompath): the set found beside it
+        out_h2 = os.path.join(T, "h", "dumps2")
+        rc, log = ingest(out_h2, ch, os.path.join(T, "h", "keys"))
+        check("no .py2 needed" in log and os.path.exists(os.path.join(out_h2, "drmnvj", "machine.txt")),
+              f"(h) the CHD alone in a rompath: the set beside it used (exit {rc})", log)
+        # ... the folder holding them all
+        out_h3 = os.path.join(T, "h", "dumps3")
+        rc, log = ingest(out_h3, os.path.join(T, "h"))
+        check(rc == 0 and os.path.exists(os.path.join(out_h3, "drmnvj", "machine.txt")), f"(h) their folder dropped (exit {rc})", log)
 
     # (i) a set missing a file: named by what it is and its name in MAME's set, nothing added
     i = os.path.join(T, "i")
@@ -285,20 +298,21 @@ try:
           f"(k) --write-py2: every file found, the .py2 written (exit {rc}): {text!r}", log)
     rc, log = write_py2(k)
     check(rc == 1 and "is there already: not written over" in log, f"(k) a .py2 there already: kept (exit {rc})", log)
-    rc, log = ingest(os.path.join(T, "k", "dumps"), py2, keys_folder(os.path.join(T, "k", "keys")))
-    check("partition E02-JA" in log and "bios" not in errors(log) and "needs the BIOS" in log,
-          f"(k) the .py2 written: read, the game waits for the BIOS (exit {rc})", log)
-    # (l) the same folder (its .py2 taken away) dropped as it is: the disk told by its game partition,
-    # the files by their names and sizes, the game added without a .py2
-    os.remove(py2)
-    open(os.path.join(T, "k", "ps2-0190j-20030822.bin"), "wb").write(b"\0" * (4 << 20))
-    out_l = os.path.join(T, "l", "dumps")
-    rc, log = ingest(out_l, k, os.path.join(T, "k", "keys"), os.path.join(T, "k", "ps2-0190j-20030822.bin"))
-    m = machine(out_l, "drmnvj") if os.path.exists(os.path.join(out_l, "drmnvj", "machine.txt")) else {}
-    check(rc == 0 and "which game" not in log and m.get("hdd_id") == "rom/HDD_ID_gfdm.bin" and m.get("nvram") == "rom/console.nvm"
-          and m.get("ilink_id") == "rom/ILINK_ID_gfdm.bin" and m.get("game_id") == "GEE02JAA"
-          and not any(n.endswith((".img", ".cue", ".part")) for _, _, ns in os.walk(out_l) for n in ns),
-          f"(l) a folder of files named otherwise, no .py2: added, nothing extracted (exit {rc}, {m})", log)
+    if reads_chd("(k) the .py2 written, read; (l) the folder dropped without its .py2"):
+        rc, log = ingest(os.path.join(T, "k", "dumps"), py2, keys_folder(os.path.join(T, "k", "keys")))
+        check("partition E02-JA" in log and "bios" not in errors(log) and "needs the BIOS" in log,
+              f"(k) the .py2 written: read, the game waits for the BIOS (exit {rc})", log)
+        # (l) the same folder (its .py2 taken away) dropped as it is: the disk told by its game partition,
+        # the files by their names and sizes, the game added without a .py2
+        os.remove(py2)
+        open(os.path.join(T, "k", "ps2-0190j-20030822.bin"), "wb").write(b"\0" * (4 << 20))
+        out_l = os.path.join(T, "l", "dumps")
+        rc, log = ingest(out_l, k, os.path.join(T, "k", "keys"), os.path.join(T, "k", "ps2-0190j-20030822.bin"))
+        m = machine(out_l, "drmnvj") if os.path.exists(os.path.join(out_l, "drmnvj", "machine.txt")) else {}
+        check(rc == 0 and "which game" not in log and m.get("hdd_id") == "rom/HDD_ID_gfdm.bin" and m.get("nvram") == "rom/console.nvm"
+              and m.get("ilink_id") == "rom/ILINK_ID_gfdm.bin" and m.get("game_id") == "GEE02JAA"
+              and not any(n.endswith((".img", ".cue", ".part")) for _, _, ns in os.walk(out_l) for n in ns),
+              f"(l) a folder of files named otherwise, no .py2: added, nothing extracted (exit {rc}, {m})", log)
     k2 = os.path.join(T, "k", "two")
     os.makedirs(k2)
     for n, size in (("ds2430_black_gee02jaa.bin", 40), ("ds2430_black_gef02jaa.bin", 40), ("ps2_nvram", 1024)):

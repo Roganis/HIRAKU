@@ -894,7 +894,15 @@ add_test(NAME pc_owed_pictures COMMAND test_owed)
 if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)
   add_test(NAME ingest_python_support COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python.py)
   # ... and one given by its MAME set or CHD: added from its .py2/.py1 beside them, or told what it needs
-  add_test(NAME ingest_python_set COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python_set.py)
+  # (its made-up hard disk CHDs read through the built libchdr_mini and hiraku-chdcat; a cross build's
+  # are Windows files this machine's Python can't use, so its cases reading a CHD are left out)
+  if(CMAKE_CROSSCOMPILING)
+    add_test(NAME ingest_python_set COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python_set.py --no-chd)
+  else()
+    add_test(NAME ingest_python_set COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python_set.py)
+    set_tests_properties(ingest_python_set PROPERTIES
+      ENVIRONMENT "HK_LIBCHDR=$<TARGET_FILE:chdr_mini>;HK_CHDCAT=$<TARGET_FILE:hiraku-chdcat>")
+  endif()
   # ... and a 64-bit PC game's program folder (contents/): told by its DLL and model
   add_test(NAME ingest_pc64 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_pc64.py)
   # ... and the ee'MALL station's drive (C33/JAx, its data the C33 folder), as its backup holds it

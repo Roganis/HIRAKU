@@ -1,6 +1,6 @@
-// Diagnostic logging of one run, each behind its own environment switch, all off by default but the
-// hold-ups' (below, HK_PC64_HOLDUP_MS), and with a switch off nothing is hooked (the run is as
-// without this file; tests):
+// Diagnostic logging of one run, each behind its own environment switch, all off by default (the
+// hold-ups' below too: HK_PC64_HOLDUP_MS or HK_LOG_ALL_SLOW=1), and with a switch off nothing is
+// hooked (the run is as without this file; tests):
 //   HK_PC64_WIN_LOG=1    who ends the run — PostQuitMessage, ExitProcess, FreeLibraryAndExitThread,
 //                       DestroyWindow, each with the caller as module+offset — and the messages the
 //                       game's windows receive (WM_CLOSE, WM_DESTROY, WM_QUIT, WM_ACTIVATEAPP,
@@ -19,6 +19,7 @@
 //                       time while the main screen's pictures are LO..HI, into FILE (below)
 #include "pc64.h"
 #include "../pc/link.h"
+#include "gowait.h"
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -404,9 +405,10 @@ static void pf_install(void) {
     pc64_log("inspect: HK_PC64_PROFILE on: %s, %u a second, pictures %u..%u", g_pf_path, g_pf_hz, g_pf_lo, g_pf_hi);
 }
 
-// --- The game's hold-ups: ON by default (HK_PC64_HOLDUP_MS=0: off; =N: the shortest one logged, in
-// ms, default 80). Where the game's main thread was while it made no picture. A thread of the loader's
-// looks at the main screen's picture count every 4 ms and does nothing else while pictures come; once
+// --- The game's hold-ups: off by default (HK_PC64_HOLDUP_MS=N: on, the shortest one logged in ms, 20
+// at least; HK_LOG_ALL_SLOW=1: on from 80 ms unless HK_PC64_HOLDUP_MS says otherwise, =0 keeps it
+// off). Where the game's main thread was while it made no picture. A thread of the loader's looks at
+// the main screen's picture count every 4 ms and does nothing else while pictures come; once
 // none has come for 16 ms it stops the main thread for the moment of a stack walk, every 4 ms (as the
 // profile above: the modules' own unwind tables, each module checked as still mapped and the stack as
 // the thread's own before it is read; nothing allocated, logged or locked while the thread is stopped).
@@ -430,7 +432,7 @@ static int g_hu_nmod;
 static HANDLE g_hu_main;
 static HMODULE g_hu_game;   // the game's DLL
 static uintptr_t g_hu_stack_lo, g_hu_stack_hi;
-static unsigned g_hu_min_ms = 80;
+static unsigned g_hu_min_ms;   // (0: not watched, the default)
 static unsigned g_hu_every_ms = 4;   // a sample every (Windows 4 ms; under Wine, where a stop costs a millisecond or more, 20,
                                      // from 40 ms on rather than 16)
 static int64_t g_hu_fhz, g_hu_t0;   // QPC frequency; the loader's start (QPC)
@@ -748,7 +750,7 @@ static double hu_run_second(int64_t from, uint32_t go_host) {
     return fine + k * wrap;
 }
 // ... for link.c's late waits' lines: the second of a go given at go_host (with the hold-ups' watch off,
-// HK_PC64_HOLDUP_MS=0: from HK_PC_RUN_US alone, its wraps not told apart; -1: not known)
+// the default: from HK_PC_RUN_US alone, its wraps not told apart; -1: not known)
 double pc64_run_second(uint32_t go_host) {
     LARGE_INTEGER q;
     if (g_hu_fhz && QueryPerformanceCounter(&q)) return hu_run_second(q.QuadPart, go_host);
@@ -943,11 +945,10 @@ static DWORD WINAPI hu_thread(void *arg) {
 static void hu_install(HMODULE game) {
     g_hu_game = game;
     pc64_holdup_part((const void *)pc64_link_picture, "its wait for hiraku-pc's go");
-    const char *v = getenv("HK_PC64_HOLDUP_MS");
-    if (v && *v) g_hu_min_ms = (unsigned)atoi(v);
-    if (!g_hu_min_ms) { pc64_log("hold-ups: not watched (HK_PC64_HOLDUP_MS=0)"); return; }
-    if (g_hu_min_ms < 20) g_hu_min_ms = 20;
     const char *all = getenv("HK_LOG_ALL_SLOW");
+    g_hu_min_ms = (unsigned)pc64_diag_ms(getenv("HK_PC64_HOLDUP_MS"), all, 80);
+    if (!g_hu_min_ms) { pc64_log("hold-ups: not watched (HK_LOG_ALL_SLOW=1 or HK_PC64_HOLDUP_MS=80: on)"); return; }
+    if (g_hu_min_ms < 20) g_hu_min_ms = 20;
     if (all && *all == '1') g_hu_max_lines = 20000;
     const char *ev = getenv("HK_PC64_HOLDUP_EVERY_MS");
     g_hu_every_ms = ev && atoi(ev) > 0 ? (unsigned)atoi(ev) : pc64_under_wine() ? 20 : 4;

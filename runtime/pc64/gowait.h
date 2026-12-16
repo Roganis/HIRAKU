@@ -50,6 +50,17 @@ static inline int pc64_go_spin_ms(const char *v) {
 // The lines' limit (HK_LOG_ALL_SLOW=1: hiraku-pc's switch for a long session)
 static inline unsigned pc64_late_lines_max(const char *all) { return all && *all == '1' ? 20000u : 300u; }
 
+// A diagnostic's threshold in ms, 0: off (the hold-ups' HK_PC64_HOLDUP_MS, the slow frames'
+// HK_PC64_SLOW_MS: `v`). Off by default; its own switch's number when set (0 or less: off), else
+// `dflt` with HK_LOG_ALL_SLOW=1 (`all`)
+static inline double pc64_diag_ms(const char *v, const char *all, double dflt) {
+    if (v && *v) {
+        const double n = atof(v);
+        return n > 0 ? n : 0;
+    }
+    return all && *all == '1' ? dflt : 0;
+}
+
 // The time from one to the next, in the bins hiraku-pc's exit line uses (runtime/pc/core.cpp gap_bin)
 enum { PC64_GAP_BINS = 12 };
 static inline int pc64_gap_bin(double s) {

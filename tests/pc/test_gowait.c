@@ -57,6 +57,20 @@ int main(void) {
     // the lines' limit
     CHECK(pc64_late_lines_max(NULL) == 300);
     CHECK(pc64_late_lines_max("1") == 20000);
+    // the diagnostics' thresholds: off by default, on by their own switch or HK_LOG_ALL_SLOW=1
+    CHECK(pc64_diag_ms(NULL, NULL, 80) == 0);
+    CHECK(pc64_diag_ms("", "", 80) == 0);
+    CHECK(pc64_diag_ms(NULL, "0", 80) == 0);
+    CHECK(pc64_diag_ms(NULL, "1", 80) == 80);
+    CHECK(pc64_diag_ms(NULL, "1", 8) == 8);
+    CHECK(pc64_diag_ms("", "1", 8) == 8);   // (an empty switch: as not set)
+    CHECK(pc64_diag_ms("120", NULL, 80) == 120);
+    CHECK(pc64_diag_ms("8", NULL, 8) == 8);
+    CHECK(pc64_diag_ms("0.5", NULL, 8) == 0.5);
+    CHECK(pc64_diag_ms("30", "1", 80) == 30);   // (the switch's own number first)
+    CHECK(pc64_diag_ms("0", "1", 80) == 0);     // (=0 keeps it off)
+    CHECK(pc64_diag_ms("-5", "1", 8) == 0);
+    CHECK(pc64_diag_ms("x", NULL, 80) == 0);
     // the spacing's bins (hiraku-pc's)
     CHECK(pc64_gap_bin(0.5) == 0);
     CHECK(pc64_gap_bin(2.8) == 3);

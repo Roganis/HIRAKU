@@ -696,8 +696,8 @@ beyond each half second all the same, a jump into the next screen's animation af
 report's list of `the game's hold-ups` says after which ones frames were made up (`251.1 s: 17 (17
 made up)`). Test switches: `HK_PC_OWED_MS=N` (a pause from N ms on, any PC game), `HK_PC_PAUSE_OWES=1`
 (a long pause's frames beyond the limit made up, as before), `HK_PC_MAKE_UP=0` (nothing ever made
-up). The 64-bit PC games' loader also writes each hold-up of 80 ms or more into `pc.log` with where
-the game's main thread was during it: `hold-up: 640 ms from 251.1 s (picture 30122, scene -1): 160
+up). The 64-bit PC games' loader can also write each hold-up of 80 ms or more into `pc.log` with
+where the game's main thread was during it (off by default; on with `HK_LOG_ALL_SLOW=1`): `hold-up: 640 ms from 251.1 s (picture 30122, scene -1): 160
 samples ...: running 74 %, waiting 20 %, in file calls 6 % ...; Direct3D on the stack 45 %, HIRAKU's
 code 1 %`, then its three commonest places and the game's own calls it was in (a thread of the
 loader's looks at the main thread every 4 ms once no picture has come for 16 ms; under Wine, where
@@ -705,7 +705,9 @@ each look stops it for a millisecond or two, every 20 ms from 40 ms on; a look t
 longer than 20 ms, 250 under Wine, ends the looks for that hold-up, and the third after the first
 minute for the run; at
 most 400 lines a run, 20,000 with `HK_LOG_ALL_SLOW=1`;
-`HK_PC64_HOLDUP_MS=N`: from N ms, 0: off).
+`HK_PC64_HOLDUP_MS=N`: on from N ms, 20 at least, 0: off even with `HK_LOG_ALL_SLOW=1`).
+`HK_LOG_ALL_SLOW=1` also turns on its `frame log: picture N took ...` lines, a frame of 8 ms or more
+from its go seen to its picture, by part, the first 600 (`HK_PC64_SLOW_MS=N`: from N ms, 0: off).
 
 **The 64-bit loader's waits that end late (Windows).** Short hitches between songs (the 64-bit PC
 beatmania IIDX's song list and result screens) came from waits of the game's main thread that ended

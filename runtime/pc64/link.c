@@ -674,9 +674,10 @@ void pc64_link_pixels_writing(int begin) {   // display.c: around each write of 
     if (begin) MemoryBarrier();   // (odd before the first pixel is written)
 }
 
-// A frame the game took long over, from its go seen to its picture (HK_PC64_SLOW_MS, 8 by default; 0:
-// off), a line each, the first 600: its controls read, its Present called, the GPU's copy and the
-// wait for it, the game's main thread's CPU cycles in it (much less than the time at 3 GHz: it waited,
+// A frame the game took long over, from its go seen to its picture (off by default; HK_PC64_SLOW_MS=N:
+// from N ms; HK_LOG_ALL_SLOW=1: from 8 ms unless HK_PC64_SLOW_MS says otherwise, =0 keeps it off),
+// a line each, the first 600: its controls read, its Present called, the GPU's copy and the wait for
+// it, the game's main thread's CPU cycles in it (much less than the time at 3 GHz: it waited,
 // or wasn't run), its waits from the game's DLL (with HK_PC64_SLOW_WAITS=1 or the frame log: their
 // time and the longest site), and how long it had waited for that go. hiraku-pc's "the game late"
 // lines name the same picture number
@@ -690,10 +691,10 @@ static void slow_frame_line(struct hk_pc_link *l) {
     static int thr_us = -1;
     static unsigned said;
     if (thr_us < 0) {
-        const char *v = getenv("HK_PC64_SLOW_MS");
-        thr_us = (int)((v ? atof(v) : 8.0) * 1000);
+        thr_us = (int)(pc64_diag_ms(getenv("HK_PC64_SLOW_MS"), getenv("HK_LOG_ALL_SLOW"), 8) * 1000);
         if (thr_us > 0) pc64_log("frame log: frames of %.1f ms or more from their go seen to their picture said, the first 600 (HK_PC64_SLOW_MS=0: off)",
                                  thr_us / 1000.0);
+        else pc64_log("frame log: slow frames not said (HK_LOG_ALL_SLOW=1 or HK_PC64_SLOW_MS=8: on)");
     }
     uint32_t wsum = 0, wn = 0, wtop_rva = 0, wtop_us = 0;
     const char *wtop = NULL;

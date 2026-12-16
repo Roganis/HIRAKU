@@ -895,8 +895,9 @@ if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)
   add_test(NAME ingest_python_support COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python.py)
   # ... and one given by its MAME set or CHD: added from its .py2/.py1 beside them, or told what it needs
   # (its made-up hard disk CHDs read through the built libchdr_mini and hiraku-chdcat; a cross build's
-  # are Windows files this machine's Python can't use, so its cases reading a CHD are left out)
-  if(CMAKE_CROSSCOMPILING)
+  # are Windows files this machine's Python can't use, and a sanitizer build's library can't be loaded
+  # into a Python built without the sanitizer, so there its cases reading a CHD are left out)
+  if(CMAKE_CROSSCOMPILING OR HK_SANITIZE OR HK_SANITIZE_THREAD)
     add_test(NAME ingest_python_set COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python_set.py --no-chd)
   else()
     add_test(NAME ingest_python_set COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_python_set.py)

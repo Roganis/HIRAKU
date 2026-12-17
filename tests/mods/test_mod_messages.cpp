@@ -209,6 +209,41 @@ std::vector<uint8_t> made_up_font() {
 }
 
 
+// two TCP ports in a row nothing listens on: the first for the mod's local server, probed as
+// runtime/host/messages.cpp takes it (127.0.0.1; SO_REUSEADDR on Linux, SO_EXCLUSIVEADDRUSE on
+// Windows), the second for the one held here as another program's, probed as it is held (a plain
+// bind). 28000-31999: below 32768, outside the ports Linux (32768-60999) and Windows (49152-65535)
+// give outgoing connections, so no connection of another program's can hold one, and apart from
+// test_room's 20000-27999; from the clock, so two runs side by side start apart; a pair taken: the
+// next pair. 0 if none is free
+int free_ports() {
+    constexpr int first = 28000, pairs = 2000;
+    const int start = (int)(std::chrono::steady_clock::now().time_since_epoch().count() / 1000 % pairs);
+    auto free_one = [](int port, bool as_server) {
+        const int fd = hk::net::socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0) return false;
+        if (as_server) {
+#ifndef _WIN32
+            hk::net::set_int(fd, SOL_SOCKET, SO_REUSEADDR, 1);
+#else
+            hk::net::set_int(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
+#endif
+        }
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        a.sin_port = htons((uint16_t)port);
+        const bool ok = bind(fd, (sockaddr *)&a, sizeof a) == 0 && listen(fd, 1) == 0;
+        hk::net::close(fd);
+        return ok;
+    };
+    for (int i = 0; i < pairs; i++) {
+        const int port = first + (start + i) % pairs * 2;
+        if (free_one(port, true) && free_one(port + 1, false)) return port;
+    }
+    return 0;
+}
+
 // A raw HTTP request to 127.0.0.1:port: the status it answers (0: none, the connection dropped)
 int http(int port, const std::string &raw, int wait_ms = 3000) {
     const int fd = hk::net::socket(AF_INET, SOCK_STREAM, 0);
@@ -579,7 +614,13 @@ int main(int argc, char **argv) {
 
     // ---- the local source: other programs' messages over HTTP on 127.0.0.1 ---------------------------
     {
-        const int port = 40000 + (int)(std::chrono::steady_clock::now().time_since_epoch().count() % 9000);   // (a made-up free one)
+        const int port = free_ports();   // (and port + 1: the one taken below)
+        check(port != 0, "two free TCP ports in a row found in 28000-31999");
+        if (port == 0) {
+            printf("FAILED\n");   // (the local source not tried: nothing to point it at)
+            return 1;
+        }
+        printf("      ports %d and %d\n", port, port + 1);
         const std::string toml = "name = \"Local\"\ngame = \"*\"\napi = 1\nrequires = [\"script\", \"memory\", \"settings\", \"choose\", \"messages\"]\n"
                                  "script = \"mod.lua\"\n[[messages]]\nsource = \"local\"\nport = \"setting:port\"\ntoken = \"setting:token\"\nwhen = \"on=1\"\n"
                                  "[[setting]]\nname = \"on\"\nmin = 0\nmax = 1\ndefault = 1\n"

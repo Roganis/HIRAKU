@@ -1,4 +1,4 @@
-# beatmania IIDX 20 tricoro (China) (JDZ J:A:A), Konami 2013: a Windows PC, the C02 cabinet
+# beatmania IIDX 20 tricoro (China) (JDZ C:B:A), Konami 2013: a Windows PC, the C02 cabinet
 id = "iidx20cn"
 title = "beatmania IIDX 20 tricoro (China)"
 family = "iidx"         # IIDX cabinet: 7 keys and a turntable per player, VEFX, Effect, 5 effector sliders
@@ -7,11 +7,13 @@ core = "pc"             # Konami's own program in HIRAKU's cabinet (runtime/pc/,
 [pc]
 exe = "bm2dx.exe"       # in JDZ-001/contents/modules/, its data in contents/data/; an unmodified unpacked copy runs
 mark = "beatmania IIDX TRICORO STARTUP"  # both China games are JDZ, so the model's names do not tell them apart
+mark_also = "GKJDZCAA"  # and the China builds' security code: the Japanese 18 program has the title too
+unpacked = true        # the copy with its strings in the clear is the one that runs
 layout = "revisions"    # found by the mark; modules is not a revision folder, and ingest says so
 board = "c02-driver"    # the C02 cabinet's board under its driver; this game imports libacio_old.dll, not libacio.dll
 io = "fx2"              # the later IO2 board (an FX2), as DJ TROOPERS on
 security = "GKJDZCAA"   # the security plug (the third of its three codes; GCJDZJAA is refused)
-sidcode = "JDZ:J:A:A"   # the software id used here (not read from the program); ingest adds S, the last letter of modules (not a revision)
+sidcode = "JDZ:C:B:A:2013083000"   # in the checked dump's contents/sidcode.txt, and shown on a 2016 WGC photograph of the China tricoro title screen; complete, so ingest adds no folder letter or date
 drive = 'D:\JDZ-001'    # written in the program: D:/JDZ-001/contents
 data_as = 'D:\JDZ-001\contents\data'
 map_drive = true        # the whole D:\JDZ-001, last in HK_PC_MAP: contents itself is named, not only its data

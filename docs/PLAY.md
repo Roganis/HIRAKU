@@ -848,7 +848,7 @@ Drop the PS2 BIOS `ps2-0190j-20030822.bin` and the MagicGate `keys` folder once,
 MAME's set and CHD alone are not enough: given without the `.py2`, adding the game says so (a
 `.py2` beside them is used). From a terminal: `tools/ingest.py /path/to/drmnvj.py2`.
 
-## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS
+## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS and 18 and 20 China
 
 HIRAKU runs Konami's own Windows program, under Wine on Linux, with its own window, sound,
 controls and cards around it.
@@ -894,6 +894,8 @@ start and run.
 | 14 GOLD | `GLD` | IC |
 | 15 DJ TROOPERS | `HDD` | IC |
 | 16 EMPRESS | `I00` | IC |
+| 18 Resort Anthem (China) | `contents` | none |
+| 20 tricoro (China) | `contents` | none |
 
 - A new cabinet starts set up, and test mode's changes are kept. They play offline with movies,
   both players' keys, turntables, Effect, VEFX and the effector sliders.
@@ -913,6 +915,11 @@ start and run.
   default (HIRAKU's server gave RED none before, which RED took as its first phase: by its program,
   no 9th or 10th dan); a change counts from the game's next start.
 - Not yet: KONAMI ID, rivals, most rankings; lamps and ticker unchecked. Under Wine only so far.
+- **18 and 20 China:** an unpacked copy of the program is needed (its strings in the clear; 18's
+  packed copy is not taken and does not start), in `contents/modules` beside `contents/data`.
+  There is no e-AMUSEMENT for them. The games name their whole `D:\JDZ-001` drive, so HIRAKU maps
+  it to the dump's folder, after the data, the program's copy and the backup drives: anything a
+  game writes under that drive outside its data goes into the dump's folder.
 
 **ee'MALL 1st Avenue** (Konami's e-AMUSEMENT shop station, the C33 cabinet): drop the station's
 drive D (the folder holding `C33`, or `C33` itself). An extracted C: drive isn't needed. Its backup

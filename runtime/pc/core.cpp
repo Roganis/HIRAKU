@@ -95,6 +95,7 @@ extern char **environ;
 #include "pc/c33.h"
 #include "pc/owed.h"
 #include "pc/process.h"
+#include "pc/drivepath.h"
 #include "pc/readahead.h"
 #include "shell/logall.h"
 #include "eamuse/server.h"
@@ -469,28 +470,10 @@ public:
         // Where the drive is here comes from the data folder and the name the game gives it
         // (D:\JDZ-001\contents\data under D:\JDZ-001: two folders up). Only when asked for, and
         // only when that name really is under the drive: the other PC games are as they were, and a
-        // dump whose data is not in the drive's shape gets no guess.
-        std::string drive_root;
-        if (m["map_drive"] == "1") {
-            auto plain = [](std::string p) {
-                for (char &c : p) c = c == '/' ? '\\' : (char)std::tolower((unsigned char)c);
-                while (p.size() > 3 && p.back() == '\\') p.pop_back();
-                return p;
-            };
-            const std::string as = plain(data_as_), drv = plain(drive);
-            if (as.size() > drv.size() && as.compare(0, drv.size(), drv) == 0 && as[drv.size()] == '\\') {
-                int up = 1;
-                for (size_t i = drv.size() + 1; i < as.size(); i++) up += as[i] == '\\';
-                drive_root = data;
-                while (drive_root.size() > 1 && (drive_root.back() == '/' || drive_root.back() == '\\')) drive_root.pop_back();
-                for (int i = 0; i < up && !drive_root.empty(); i++) {
-                    const size_t p = drive_root.find_last_of("/\\");
-                    drive_root = p == std::string::npos || p == 0 ? "" : drive_root.substr(0, p);
-                }
-            }
-            if (drive_root.empty())
-                fprintf(stderr, "hiraku-pc: map_drive=1, but %s is not under %s: the drive itself is not mapped\n", data_as_.c_str(), drive.c_str());
-        }
+        // dump whose real folders are not in the drive's shape gets no guess (pc/drivepath.h).
+        const std::string drive_root = m["map_drive"] == "1" ? hk::pc::drive_root(data, data_as_, drive) : "";
+        if (m["map_drive"] == "1" && drive_root.empty())
+            fprintf(stderr, "hiraku-pc: map_drive=1, but %s is not under %s: the drive itself is not mapped\n", data_as_.c_str(), drive.c_str());
 
         // What the DLLs are told (runtime/pc/cabinet.h)
         set_env("HK_PC_MAP", data_as_ + "=" + win_path(data) + ";" + drive + "\\prog=" + win_path(save_ + "/prog") + ";" +

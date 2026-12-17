@@ -7,7 +7,8 @@
 # - a push of a tag v*: both packages, published as a GitHub release (a draft, to look over first),
 #   with the libraries' sources beside them (FFmpeg, SDL, x264), and hiraku-server's own Linux package, EXPERIMENTAL
 #   (hiraku-server-VERSION-linux-x86_64-experimental.tar.xz: the server job, below);
-# - a push to main or to a branch named ci/... (or a pull request): both packages as the run's
+# - a push to main, to beta (the branch new features go to after 1.0) or to a branch named ci/...
+#   (or a pull request): both packages as the run's
 #   artifacts, kept 14 days, and the unit tests (ctest; the Windows programs' under Wine; on
 #   Linux again under ASan and UBSan): what fails on one system only shows before a release is
 #   tagged, and a ci/... branch shows it before main has the change;
@@ -16,7 +17,7 @@ name: release
 
 on:
   push:
-    branches: [main, "ci/**"]   # ci/...: to try a change with these compilers before main has it
+    branches: [main, beta, "ci/**"]   # ci/...: to try a change with these compilers before main has it
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

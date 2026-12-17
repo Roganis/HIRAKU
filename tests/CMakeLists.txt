@@ -2,12 +2,24 @@
 
 # A Windows build made on Linux: ctest starts the tests' programs under Wine, where there is one
 # (the release workflow's Windows job does; by hand: WINEPREFIX=... WINEDEBUG=-all ctest, with no
-# DISPLAY for nothing to show). The Python tests are the build machine's own: those that start one
-# of the programs are left to the Linux build.
-if(WIN32 AND CMAKE_CROSSCOMPILING AND NOT CMAKE_CROSSCOMPILING_EMULATOR)
-  find_program(HK_WINE wine)
-  if(HK_WINE)
-    set(CMAKE_CROSSCOMPILING_EMULATOR ${HK_WINE})
+# DISPLAY for nothing to show), through wine-run.sh: Wine's own processes get a file of its for the
+# output, not ctest's pipe, which they would hold open after the test. The Python tests are the
+# build machine's own: those that start one of the programs are left to the Linux build.
+if(WIN32 AND CMAKE_CROSSCOMPILING)
+  if(NOT CMAKE_CROSSCOMPILING_EMULATOR)
+    find_program(HK_WINE wine)
+    if(HK_WINE)
+      set(CMAKE_CROSSCOMPILING_EMULATOR ${HK_WINE})
+    endif()
+  endif()
+  # (Wine found here or named by the toolchain file, cmake/x86_64-w64-mingw32.cmake: either way
+  # through wine-run.sh)
+  if(CMAKE_CROSSCOMPILING_EMULATOR)
+    list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 hk_emulator)
+    get_filename_component(hk_emulator ${hk_emulator} NAME)
+    if(hk_emulator MATCHES "^wine(64)?$")
+      set(CMAKE_CROSSCOMPILING_EMULATOR ${CMAKE_CURRENT_SOURCE_DIR}/wine-run.sh ${CMAKE_CROSSCOMPILING_EMULATOR})
+    endif()
   endif()
 endif()
 
@@ -353,6 +365,8 @@ if(TARGET hiraku_host)
   target_link_libraries(test_menu PRIVATE hiraku_menu hiraku_shell)
   add_test(NAME game_menu COMMAND test_menu ${CMAKE_SOURCE_DIR}/games ${CMAKE_CURRENT_BINARY_DIR})
   # ... and hiraku-menu itself, driven by a script as an IIDX cabinet drives it: the game it gives
+  # (a program made outside this folder: the tests' emulator, wine-run.sh, given to it here)
+  set_property(TARGET hiraku-menu PROPERTY CROSSCOMPILING_EMULATOR ${CMAKE_CROSSCOMPILING_EMULATOR})
   add_test(NAME game_menu_pick COMMAND hiraku-menu --list ${CMAKE_CURRENT_SOURCE_DIR}/menu/list.txt --family iidx
            --script ${CMAKE_CURRENT_SOURCE_DIR}/menu/pick.his --frames 400 --out ${CMAKE_CURRENT_BINARY_DIR}/menu-run)
   set_tests_properties(game_menu_pick PROPERTIES PASS_REGULAR_EXPRESSION "menu: chosen iidx16")
@@ -733,14 +747,14 @@ if(Qt6_FOUND)
   endif()
   # NET TAISEN rooms, the launcher's side (launcher/roomcode.h, room.h): the room's code, the server's
   # and the games' arguments, Settings left as saved, the games' net_battle, and the real hiraku-eamuse
-  # as the room's child on ports of the test's own (HK_TEST_ROOM_PORT: four free ones from it)
+  # as the room's child on ports of the test's own (four it finds free below 32768, outside the
+  # systems' outgoing ports: none of another test's connections can hold one)
   if(TARGET Qt6::Network AND NOT CMAKE_CROSSCOMPILING)   # (hiraku-eamuse: made later in the top CMakeLists.txt)
     add_executable(test_room launcher/test_room.cpp ${CMAKE_SOURCE_DIR}/launcher/room.cpp ${CMAKE_SOURCE_DIR}/launcher/roomcode.cpp)
     set_target_properties(test_room PROPERTIES AUTOMOC ON)
     target_include_directories(test_room PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
     target_link_libraries(test_room PRIVATE Qt6::Core Qt6::Network)
-    set(HK_TEST_ROOM_PORT 47391 CACHE STRING "test_room's first TCP port (it uses four from it)")
-    add_test(NAME launcher_room COMMAND test_room $<TARGET_FILE:hiraku-eamuse> ${CMAKE_SOURCE_DIR}/games ${CMAKE_CURRENT_BINARY_DIR}/room ${HK_TEST_ROOM_PORT})
+    add_test(NAME launcher_room COMMAND test_room $<TARGET_FILE:hiraku-eamuse> ${CMAKE_SOURCE_DIR}/games ${CMAKE_CURRENT_BINARY_DIR}/room)
     set_tests_properties(launcher_room PROPERTIES TIMEOUT 120)
   endif()
   # one game's own e-AMUSEMENT server (launcher/room.h: GameServer, serverFor): what is stored, and
@@ -751,6 +765,7 @@ if(Qt6_FOUND)
     target_include_directories(test_gameserver PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
     target_link_libraries(test_gameserver PRIVATE Qt6::Core Qt6::Network)
     add_test(NAME launcher_game_server COMMAND test_gameserver ${CMAKE_CURRENT_BINARY_DIR}/gameserver)
+    set_tests_properties(launcher_game_server PROPERTIES TIMEOUT 60)   # (under a second; under Wine seconds, its start included: a hang costs little)
   endif()
   # the games as cards (launcher/gamecards.h): their shelves, and a game picked there or in the list
   if(TARGET Qt6::Widgets)

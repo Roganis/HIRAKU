@@ -39,9 +39,7 @@ static Session aRoom() {
     return r;
 }
 
-int main(int argc, char **argv) {
-    QCoreApplication app(argc, argv);
-    const QString dir = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::tempPath() + "/hk-test-gameserver";
+static void checks(const QString &dir) {
     QDir().mkpath(dir);
     const QString file = dir + "/launcher.ini";
     QFile::remove(file);
@@ -156,7 +154,18 @@ int main(int argc, char **argv) {
     }
     // an empty id (the old functions'): never a game's
     CHECK(room::gameServer(s, "").use == GameServer::AsSettings);
+    s.sync();
+    CHECK(s.status() == QSettings::NoError);
+}
 
+int main(int argc, char **argv) {
+    {
+        QCoreApplication app(argc, argv);
+        checks(argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::tempPath() + "/hk-test-gameserver");
+    }
+    // (the settings and the application gone before the last line: a run that stops after it is held
+    // up outside the test, in the process's end or, under Wine, by one of Wine's own processes started
+    // during the run, which keeps its output open and ctest waits for that)
     fprintf(stderr, g_failed ? "%d failed\n" : "all hold\n", g_failed);
     return g_failed ? 1 : 0;
 }

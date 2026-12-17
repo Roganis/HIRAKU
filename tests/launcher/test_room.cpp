@@ -12,7 +12,8 @@
 //     count read, Join's check of it, closed with its stdin; a port taken: said, no room
 //
 //   test_room HIRAKU-EAMUSE GAMES-DIR SCRATCH-DIR [PORT]     exit 0 when all hold (PORT, and PORT+1..3:
-//                                                           free TCP ports for the server; default 47391)
+//                                                           free TCP ports for the server; none given:
+//                                                           four found free below 32768, see freePorts)
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -276,6 +277,7 @@ static void server(const QString &program, const QString &top, quint16 port) {
     QString why = "(none)";
     r.host(plan, shown, [&](const QString &w) { done = true, why = w; });
     CHECK(waitFor([&] { return done; }, 15000));
+    if (!why.isEmpty()) fprintf(stderr, "      not hosted: %s\n", qPrintable(why));
     CHECK(why.isEmpty());
     CHECK(r.session().mode == room::Session::Hosting && r.session().where == shown && r.session().key == room::keyOf(shown.secret));
     CHECK(r.serverPid() > 0);
@@ -311,9 +313,11 @@ static void server(const QString &program, const QString &top, quint16 port) {
     new RoomReach(made("127.0.0.1", port + 3, port + 1), 5, [&](const QString &w) { reached = w; });
     CHECK(waitFor([&] { return reached != "(none)"; }, 8000) && reached.contains(QString::number(port + 3)));
     // a room whose server stops by itself (killed here): out of the room, and said
-    done = false;
+    done = false, why = "(none)";
     r.host(plan, shown, [&](const QString &w) { done = true, why = w; });
-    CHECK(waitFor([&] { return done; }, 15000) && why.isEmpty() && r.in());
+    const bool again = waitFor([&] { return done; }, 15000);
+    if (!why.isEmpty()) fprintf(stderr, "      not hosted again: %s\n", qPrintable(why));
+    CHECK(again && why.isEmpty() && r.in());
 #ifndef Q_OS_WIN
     if (const qint64 pid = r.serverPid(); pid > 0) kill((pid_t)pid, SIGKILL);
     CHECK(waitFor([&] { return !r.in(); }, 5000));
@@ -330,11 +334,36 @@ static void server(const QString &program, const QString &top, quint16 port) {
     CHECK(!r.in() && changes >= 4);
 }
 
+// four TCP ports in a row nothing listens on (the games', the relay's, the clash's relay held here,
+// one left unanswered), as hiraku-eamuse takes them (IPv4, every address). below 32768: outside the
+// ports Linux (32768-60999) and Windows (49152-65535) give outgoing connections, so no connection of
+// another program's can hold one; from the process id, so two runs side by side start apart; four
+// taken or refused: the next four. 0 if none are
+static quint16 freePorts() {
+    constexpr int kFirst = 20000, kSets = 2000;   // (20000-27999)
+    const int start = (int)(QCoreApplication::applicationPid() % kSets);
+    for (int i = 0; i < kSets; i++) {
+        const int base = kFirst + (start + i) % kSets * 4;
+        bool all = true;
+        for (int k = 0; k < 4 && all; k++) {
+            QTcpServer probe;
+            all = probe.listen(QHostAddress::AnyIPv4, (quint16)(base + k));
+        }
+        if (all) return (quint16)base;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
     QCoreApplication app(argc, argv);
     const QString program = QString::fromLocal8Bit(argv[1]), games = QString::fromLocal8Bit(argv[2]), top = QString::fromLocal8Bit(argv[3]);
-    const quint16 port = (quint16)(argc > 4 ? atoi(argv[4]) : 47391);
+    const quint16 port = argc > 4 ? (quint16)atoi(argv[4]) : freePorts();
+    if (port == 0) {
+        fprintf(stderr, "FAIL no four free TCP ports\n");
+        return 1;
+    }
+    fprintf(stderr, "      ports %d to %d\n", port, port + 3);
     QDir(top).removeRecursively();
     QDir().mkpath(top);
     codes();

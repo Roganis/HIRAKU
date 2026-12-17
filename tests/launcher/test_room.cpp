@@ -9,7 +9,8 @@
 //     byte), and out of the room the games get Settings' again
 //   - the declaration: games/*/game.toml's net_battle = "relay" is pop'n music 12 to 18's
 //   - the real hiraku-eamuse as the room's child (ports here's own, never the defaults): opened, its
-//     count read, Join's check of it, closed with its stdin; a port taken: said, no room
+//     count read, Join's check of it, closed with its stdin; a port taken (the relay's, the games'):
+//     said, at once, no room
 //
 //   test_room HIRAKU-EAMUSE GAMES-DIR SCRATCH-DIR [PORT]     exit 0 when all hold (PORT, and PORT+1..3:
 //                                                           free TCP ports for the server; none given:
@@ -308,6 +309,19 @@ static void server(const QString &program, const QString &top, quint16 port) {
     CHECK(waitFor([&] { return done; }, 15000));
     fprintf(stderr, "      taken: %s\n", qPrintable(why));
     CHECK(!why.isEmpty() && why.contains(QString::number(port + 2)) && r.session().mode == room::Session::None && r.serverPid() == 0);
+    // ... the games' port taken (the relay's free, port + 1): said as soon as the server ends, its
+    // stdin still open, not at the 15 s timeout
+    done = false, why = "(none)";
+    const room::HostPlan clashGames{program, plan.data, plan.keyFile, (quint16)(port + 2), (quint16)(port + 1)};
+    QElapsedTimer answered;
+    answered.start();
+    r.host(clashGames, made("192.168.1.20", port + 2, port + 1), [&](const QString &w) { done = true, why = w; });
+    CHECK(waitFor([&] { return done; }, 15000));
+    const qint64 ms = answered.elapsed();
+    fprintf(stderr, "      taken: %s (%lld ms)\n", qPrintable(why), (long long)ms);
+    CHECK(ms < 5000);
+    CHECK(why.contains("couldn't listen on TCP port " + QString::number(port + 2)));
+    CHECK(!why.isEmpty() && why.contains(QString::number(port + 2)) && r.session().mode == room::Session::None && r.serverPid() == 0);
     // Join's check of a room that isn't there
     reached = "(none)";
     new RoomReach(made("127.0.0.1", port + 3, port + 1), 5, [&](const QString &w) { reached = w; });
@@ -334,7 +348,7 @@ static void server(const QString &program, const QString &top, quint16 port) {
     CHECK(!r.in() && changes >= 4);
 }
 
-// four TCP ports in a row nothing listens on (the games', the relay's, the clash's relay held here,
+// four TCP ports in a row nothing listens on (the games', the relay's, one held here for the clashes,
 // one left unanswered), as hiraku-eamuse takes them (IPv4, every address). below 32768: outside the
 // ports Linux (32768-60999) and Windows (49152-65535) give outgoing connections, so no connection of
 // another program's can hold one; from the process id, so two runs side by side start apart; four

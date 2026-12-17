@@ -170,11 +170,14 @@ int main(int argc, char **argv) {
         }).detach();
     }
     const int status = listener.serve(server, data);
-    if (parent && parent_gone) {
-        printf("hiraku-eamuse: stopped (the launcher closed the room)\n");
+    if (parent) {
+        if (parent_gone) printf("hiraku-eamuse: stopped (the launcher closed the room)\n");
         fflush(stdout);
+        fflush(stderr);
         // (the relay's thread still runs on serve()'s RelayServer, gone with serve(): the process
-        // ends here, at once, before that thread looks at it again)
+        // ends here, at once, before that thread looks at it again. And a serve() that failed, the
+        // games' port taken, ends it at once too: exit()'s flush of every stream would wait for
+        // stdin, held by the thread above until the launcher closes it)
         std::_Exit(status);
     }
     return status;

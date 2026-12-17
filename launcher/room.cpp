@@ -204,7 +204,13 @@ Room::Room() {
     });
     connect(&m_proc, &QProcess::finished, this, [this] {
         if (m_stopping) return;
+        m_err += QString::fromLocal8Bit(m_proc.readAllStandardError());   // (its last words, read before they're shown)
         const QString last = m_err.trimmed().section('\n', -1);
+        if (m_done && !m_sawServer && last.contains(": the games' port ")) {
+            // TR: %1 is a TCP port number (5739), %2 what the program said (in English), or nothing
+            fail(tr("The room's server couldn't listen on TCP port %1: another program may use it. %2").arg(m_pending.where.port).arg(last));
+            return;
+        }
         if (m_done) {
             // TR: %1 is what the program said last (in English), or nothing
             fail(tr("hiraku-eamuse stopped before the room opened. %1").arg(last));

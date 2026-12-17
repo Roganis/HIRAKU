@@ -4486,6 +4486,13 @@ msgctxt "Room"
 msgid "hiraku-eamuse could not be started: %1"
 msgstr ""
 
+#. %1 is a TCP port number (5739), %2 what the program said (in English), or nothing
+#: launcher/room.cpp
+#, qt-format
+msgctxt "Room"
+msgid "The room's server couldn't listen on TCP port %1: another program may use it. %2"
+msgstr ""
+
 #. %1 is what the program said last (in English), or nothing
 #: launcher/room.cpp
 #, qt-format

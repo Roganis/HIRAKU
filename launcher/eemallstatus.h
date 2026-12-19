@@ -43,6 +43,13 @@ struct Status {
 };
 Status parse(const QByteArray &json);
 
+// The shop at another price than the setting's (song_price): a call to make it again
+// (tools/eemall_catalogue.py --if-stale, which has the last word: a shop made by hand before --price
+// became the setting is left as it is, and a run that failed isn't run again for the same price).
+// "": none (no answer, no shop, the same price); else what was seen, as a key: the launcher runs the
+// tool once for a key, never again for the same one (no run after run when the tool can't make it)
+QString shopPriceCall(const Status &);
+
 // hiraku-eamuse's arguments for it: the e-AMUSEMENT data folder, HIRAKU's folder, card ("": none)
 QStringList statusArguments(const QString &data, const QString &root, const QString &card);
 

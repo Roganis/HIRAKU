@@ -1067,6 +1067,13 @@ msgctxt "Eemall"
 msgid "Shop:"
 msgstr "Boutique :"
 
+#. after the shop's price, when the station's setting "A song's price" is another (%1 points)
+#: launcher/eemall.cpp
+#, qt-format
+msgctxt "Eemall"
+msgid "The price setting is %1 points: the shop isn't made again at it yet."
+msgstr ""
+
 #: launcher/eemall.cpp
 msgctxt "Eemall"
 msgid "<b>Shop:</b> none. It sells the ee'MALL songs of pop'n music 12 and 13, and neither is added: add pop'n music 12 or 13 to open RECORDS and POLICE BOX."
@@ -3085,6 +3092,11 @@ msgstr "Aucun jeu %1"
 msgctxt "MainWindow"
 msgid "%1 is not ready to play."
 msgstr "%1 n'est pas prêt à jouer."
+
+#: launcher/mainwindow.cpp
+msgctxt "MainWindow"
+msgid "The ee'MALL shop is being made: the station starts when it is ready…"
+msgstr ""
 
 #: launcher/mainwindow.cpp
 #, qt-format

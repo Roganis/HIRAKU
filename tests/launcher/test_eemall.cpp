@@ -71,6 +71,29 @@ int main(int argc, char **argv) {
     // not an answer: nothing shown
     CHECK(!eemall::parse("").ok && !eemall::parse("hiraku-eamuse: no").ok && !eemall::parse("[1]").ok && !eemall::parse("{}").ok);
 
+    // ---- the shop at another price than the setting's: a call to make it again, once for each
+    s = eemall::parse(full);
+    CHECK(eemall::shopPriceCall(s).isEmpty());   // the same price
+    s.settings["song_price"] = 25;   // (changed in the web pages, or by hiraku-eamuse --set)
+    const QString call = eemall::shopPriceCall(s);
+    CHECK(!call.isEmpty());
+    CHECK(eemall::shopPriceCall(s) == call);   // the same status again: the same call (not run again)
+    s.settings["song_price"] = 40;
+    CHECK(!eemall::shopPriceCall(s).isEmpty() && eemall::shopPriceCall(s) != call);   // another price: a new call
+    s.settings["song_price"] = 25;
+    s.madeAt = "2026-12-01T10:00:00Z";
+    CHECK(eemall::shopPriceCall(s) != call);   // the shop made again since, still not at it: a new call
+    s.price = 25;
+    CHECK(eemall::shopPriceCall(s).isEmpty());   // made at it
+    s.settings.remove("song_price");
+    CHECK(eemall::shopPriceCall(s).isEmpty());   // an older hiraku-eamuse, no setting said: nothing
+    CHECK(eemall::shopPriceCall(eemall::parse(none)).isEmpty());   // no shop: the tool's own rules (--if-stale as the launcher starts)
+    s = eemall::parse(full);
+    s.settings["song_price"] = 25;
+    s.price = -1;   // (a shop whose price isn't said)
+    CHECK(eemall::shopPriceCall(s).isEmpty());
+    CHECK(eemall::shopPriceCall(eemall::Status{}).isEmpty());   // no answer
+
     CHECK(eemall::statusArguments("D", "R", "") == QStringList({"--data", "D", "--eemall-status", "--root", "R"}));
     CHECK(eemall::statusArguments("D", "", "E004000000000001") == QStringList({"--data", "D", "--eemall-status", "E004000000000001"}));
 

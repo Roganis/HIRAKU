@@ -154,7 +154,10 @@ QString Eemall::shopLine(const eemall::Status &s, bool making) {
         QString l = "<b>" + tr("Shop:") + "</b> " + language::trn("Eemall", "%n song", "%n songs", std::max(0, s.shopSongs)) + " " + from;
         // TR: a song's price in RECORDS, after the songs' count
         if (s.price > 0) l += ", " + language::trn("Eemall", "%n point each", "%n points each", s.price);
-        return l + ".";
+        l += ".";
+        // TR: after the shop's price, when the station's setting "A song's price" is another (%1 points)
+        if (!eemall::shopPriceCall(s).isEmpty()) l += " " + tr("The price setting is %1 points: the shop isn't made again at it yet.").arg(s.setting("song_price", 0));
+        return l;
     }
     if (s.whyNone == "no_popn12_13" || s.whyNone == "no_station")
         return tr("<b>Shop:</b> none. It sells the ee'MALL songs of pop'n music 12 and 13, and neither is added: add pop'n music 12 "

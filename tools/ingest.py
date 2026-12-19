@@ -2155,14 +2155,15 @@ def pc_folder(folder: str) -> tuple[dict, str, str] | None:
 
 def revision_game(path: str) -> dict | None:
     """The game a revision's program is (IIDX 9th style, 10th style and RED are all bm2dx.exe): the
-    one whose game.toml's mark (a string in its program: its model's module names) is in it. A
+    one whose game.toml's mark (a string in its program: its model's module names) is in it, and
+    its mark_also too where it has one (a title another region's program also holds). A
     program packed or changed by someone since (RED's JAB: rebuilt in 2006, PECompact) has none of
     its strings in the clear and isn't taken."""
     with open(path, "rb") as fh:
         program = fh.read()
     for g in all_games():
         pc = g.get("pc", {})
-        if pc.get("layout") == "revisions" and pc.get("exe", "").lower() == os.path.basename(path).lower() and pc.get("mark", "").encode() in program:
+        if pc.get("layout") == "revisions" and pc.get("exe", "").lower() == os.path.basename(path).lower() and pc.get("mark", "").encode() in program and pc.get("mark_also", "").encode() in program:
             return g
     return None
 
@@ -2193,8 +2194,9 @@ def revisions_folder(folder: str) -> tuple[dict, str, str] | None:
             print(f"note     {d}: not a revision's folder by its name, left aside")
     _, program, game = max(named or programs, key=lambda p: p[0])
     if not named:
-        print(f"note     {program}: not a revision's folder by its name (three letters, as JAD); "
-              "a program changed since the cabinet may not start")
+        print(f"note     {program}: not a revision's folder by its name (three letters, as JAD); " +
+              ("an unpacked copy of the program is the one that runs" if game["pc"].get("unpacked")
+               else "a program changed since the cabinet may not start"))
     if game["pc"].get("data_folder") == "..":   # (ee'MALL: the drive's C33 folder holds JAx and its data)
         return game, os.path.abspath(program), os.path.abspath(os.path.dirname(program))
     if not datas:
@@ -2473,9 +2475,14 @@ def ingest_pc(args, game: dict, program: str, data: str) -> int:
     lines = ["core=pc", f"family={game.get('family', 'pcpopn')}", f"exe={pc['exe']}", f"program={program}",
              f"data={data}", f"drive={pc.get('drive', 'D:' + chr(92) + gid)}", f"save_drive={pc.get('save_drive', 'E:' + chr(92))}"]
     lines += [f"{k}={pc[k]}" for k in ("save_drive2", "data_as", "board", "io", "security") if k in pc]
+    if pc.get("map_drive"):   # the game names its whole drive, not only its data (runtime/pc/core.cpp)
+        lines.append("map_drive=1")
     if "sidcode" in pc:   # the cabinet's software id: the model's, the revision's letter added (JAD: D),
-        rev = os.path.basename(program)   # or from GOLD on the revision's folder, a date (2007072301)
-        lines.append(f"sidcode={pc['sidcode']}:{rev if rev.isdigit() else rev[-1:].upper()}")
+        sid = pc["sidcode"]   # or from GOLD on the revision's folder, a date (2007072301). A code already
+        if not sid.rsplit(":", 1)[-1].isdigit():   # ending in its date is complete (the China games: modules is no revision)
+            rev = os.path.basename(program)
+            sid += f":{rev if rev.isdigit() else rev[-1:].upper()}"
+        lines.append(f"sidcode={sid}")
     with open(os.path.join(outdir, "machine.txt"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
     print(f"game     {gid}: {game.get('title', gid)} (a PC game)")

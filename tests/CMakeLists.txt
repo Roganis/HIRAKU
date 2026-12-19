@@ -285,6 +285,10 @@ add_test(NAME pc_winplace COMMAND test_winplace)
 add_executable(test_gowait pc/test_gowait.c)
 target_include_directories(test_gowait PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc64)
 add_test(NAME pc_gowait COMMAND test_gowait)
+# The Direct3D 8 games' texture capabilities as the cabinet's card said (runtime/pc/texcaps.h)
+add_executable(test_texcaps pc/test_texcaps.c)
+target_include_directories(test_texcaps PRIVATE ${CMAKE_SOURCE_DIR}/runtime/pc)
+add_test(NAME pc_texcaps COMMAND test_texcaps)
 
 # The picture's shader engine: FrameCount, frame history, feedback (needs a display and OpenGL
 # 3.3; skipped without them)

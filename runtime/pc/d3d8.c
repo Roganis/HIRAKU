@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "cabinet.h"
+#include "texcaps.h"
 
 typedef HRESULT(WINAPI *CreateDevice8_t)(IDirect3D8 *, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS *, IDirect3DDevice8 **);
 typedef HRESULT(WINAPI *Reset8_t)(IDirect3DDevice8 *, D3DPRESENT_PARAMETERS *);
@@ -645,6 +646,25 @@ static HRESULT WINAPI my_Present(IDirect3DDevice8 *d, const RECT *src, const REC
     return D3D_OK;
 }
 
+// The capabilities the game reads, its texture sizes as the cabinet's card said (texcaps.h: a movie's
+// texture rounded up to powers of two by the game's D3DX, as its drawing expects). Both ways in:
+// the device's (D3DX reads that one) and Direct3D's
+typedef HRESULT(WINAPI *D3DCaps8_t)(IDirect3D8 *, UINT, D3DDEVTYPE, D3DCAPS8 *);
+typedef HRESULT(WINAPI *DevCaps8_t)(IDirect3DDevice8 *, D3DCAPS8 *);
+static D3DCaps8_t g_D3DCaps;
+static DevCaps8_t g_DevCaps;
+
+static HRESULT WINAPI my_D3DCaps(IDirect3D8 *self, UINT adapter, D3DDEVTYPE type, D3DCAPS8 *caps) {
+    const HRESULT r = g_D3DCaps(self, adapter, type, caps);
+    if (SUCCEEDED(r) && caps) caps->TextureCaps = hk_cabinet_texture_caps(caps->TextureCaps);
+    return r;
+}
+static HRESULT WINAPI my_DevCaps(IDirect3DDevice8 *d, D3DCAPS8 *caps) {
+    const HRESULT r = g_DevCaps(d, caps);
+    if (SUCCEEDED(r) && caps) caps->TextureCaps = hk_cabinet_texture_caps(caps->TextureCaps);
+    return r;
+}
+
 // A light's alpha: Direct3D lights a vertex with the material's diffuse alpha and ignores the lights'
 // own, but Wine multiplies the light's in. DistorteD's light has diffuse alpha 0 and its MODE SELECT
 // blends by the lit alpha (source alpha, zero), so under Wine the whole screen came out black
@@ -685,6 +705,7 @@ static HRESULT WINAPI my_CreateDevice(IDirect3D8 *self, UINT adapter, D3DDEVTYPE
         if (was) g_Present = (Present8_t)was;
         was = hk_patch_slot((void **)&vt->SetLight, (void *)my_SetLight);
         if (was) g_SetLight = (SetLight8_t)was;
+        if ((was = hk_patch_slot((void **)&vt->GetDeviceCaps, (void *)my_DevCaps))) g_DevCaps = (DevCaps8_t)was;
         // in-between pictures (smooth motion): the frame's drawing recorded while hiraku-pc asks
 #define HOOK(slot, fn, var, type) if ((was = hk_patch_slot((void **)&vt->slot, (void *)fn))) var = (type)was
         HOOK(SetRenderState, my_RS, g_RS, RS8_t);
@@ -732,6 +753,7 @@ void *__stdcall hk_Direct3DCreate8(unsigned sdk) {
     if (d) {
         void *was = hk_patch_slot((void **)&d->lpVtbl->CreateDevice, (void *)my_CreateDevice);
         if (was) g_CreateDevice = (CreateDevice8_t)was;
+        if ((was = hk_patch_slot((void **)&d->lpVtbl->GetDeviceCaps, (void *)my_D3DCaps))) g_D3DCaps = (D3DCaps8_t)was;
     }
     return d;
 }

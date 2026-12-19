@@ -386,6 +386,11 @@ add_executable(test_directsound host/test_directsound.cpp)
 target_include_directories(test_directsound PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_link_libraries(test_directsound PRIVATE Threads::Threads)
 add_test(NAME host_directsound COMMAND test_directsound)
+# Display sync's steering of the sound queue (runtime/host/audiofill.h): silence only where it can't be
+# avoided, against a simulated queue (late bursts, a re-synced grid, a device taking buffers)
+add_executable(test_audiofill host/test_audiofill.cpp)
+target_include_directories(test_audiofill PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME host_audiofill COMMAND test_audiofill)
 
 add_executable(test_soundwatch host/test_soundwatch.cpp)
 target_include_directories(test_soundwatch PRIVATE ${CMAKE_SOURCE_DIR}/runtime)

@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
 
     // every game in games/: a family of the table's, else one of those known to have none
     if (argc > 1) {
-        const std::set<std::string> without = {"eemall"};
+        const std::set<std::string> without = {"eemall", "eemall2"};   // (the ee'MALL stations)
         int n = 0;
         for (const auto &e : std::filesystem::directory_iterator(argv[1])) {
             const std::filesystem::path p = e.path() / "game.toml";

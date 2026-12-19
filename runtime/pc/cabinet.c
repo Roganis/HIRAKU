@@ -488,6 +488,10 @@ static const char *mapped(const char *p, char *buf) {
             const char a = p[k] == '/' ? '\\' : p[k], b = g_map[i].from[k];
             if ((a | 0x20) != (b | 0x20) && a != b) break;
         }
+        // a drive mapped whole ("E:\") named without its backslash, as a program making a path's
+        // folders one by one asks for it (ee'MALL 2nd avenue: GetFileAttributesA("E:"), else
+        // CreateDirectoryA("E:"), failing on the Wine prefix's drive, and its shop's download with it)
+        if (k == n - 1 && n == 3 && !p[k] && g_map[i].from[k] == '\\') return strcpy(buf, g_map[i].to);
         if (k < n) continue;
         // a whole folder name: "D:\popn15" doesn't take "D:\popn15x"
         if (g_map[i].from[n - 1] != '\\' && p[n] && p[n] != '\\' && p[n] != '/') continue;

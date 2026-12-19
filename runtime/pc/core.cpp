@@ -2161,9 +2161,17 @@ private:
         printf("e-AMUSEMENT: HIRAKU's server, data in %s\n", dir.c_str());
         // the ee'MALL station without a shop (tools/eemall_catalogue.py makes it from pop'n music 12 or
         // 13): what that closes, said once, so it isn't taken for a fault (docs/PLAY.md)
-        if (c33_ && !hk::sys::exists(server_->eemall_shop + "/sum/file.xml"))
+        if (c33_ && exe_ == "eemall.exe" && !hk::sys::exists(server_->eemall_shop + "/sum/file.xml"))   // (1st Avenue's: 2nd avenue's shop is a later step)
             printf("ee'MALL: no shop in %s/eemall-shop (it is made from pop'n music 12 or 13, when added): RECORDS and POLICE BOX "
                    "stay closed, and test mode's SHOP SERVER CHECK says FAILED\n", dir.c_str());
+        // 2nd avenue's catalogue (D33/downdata.xml) was Konami's shop server's and is lost: without one
+        // the station starts only through the cabinet DLL's guard (runtime/pc/ezusb_c33.c), with
+        // nothing for sale; and a card stops after its password: the avatar's pictures (items\malls_a,
+        // malls_b, icon) came with the catalogue, and the program stops at SYSTEM ERROR (FILE) without them
+        if (c33_ && exe_ == "eemall2.exe" && !hk::sys::exists(server_->eemall_shop + "/D33/downdata.xml"))
+            printf("ee'MALL 2nd avenue: no catalogue in %s/eemall-shop/D33 (Konami's is lost): the station starts with nothing for sale, "
+                   "and a card stops after its password at SYSTEM ERROR (FILE) (the avatars' pictures came with the catalogue); "
+                   "if pc.log says the catalogue's first character wasn't found, it can't start at all\n", dir.c_str());
         std::thread([this] { serve(); }).detach();
         return true;
     }

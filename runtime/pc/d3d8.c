@@ -232,6 +232,8 @@ static HRESULT WINAPI my_STR(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE t, const
     return g_STR(d, t, m);
 }
 static HRESULT WINAPI my_SVP(IDirect3DDevice8 *d, const D3DVIEWPORT8 *v) {
+    if (logging() && v)
+        hk_log("draw %u: SetViewport %lu,%lu %lux%lu", g_frame, (unsigned long)v->X, (unsigned long)v->Y, (unsigned long)v->Width, (unsigned long)v->Height);
     if (recording() && v) {
         struct op *o = add(OP_VIEWPORT, 0, 0, 0);
         if (o) o->at = keep(v, sizeof *v);
@@ -250,6 +252,13 @@ static HRESULT WINAPI my_LE(IDirect3DDevice8 *d, DWORD i, BOOL on) {
     return g_LE(d, i, on);
 }
 static HRESULT WINAPI my_CL(IDirect3DDevice8 *d, DWORD n, const D3DRECT *r, DWORD flags, D3DCOLOR c, float z, DWORD s) {
+    if (logging()) {
+        D3DVIEWPORT8 vp = {0};
+        IDirect3DDevice8_GetViewport(d, &vp);
+        hk_log("draw %u: Clear %lu rects (%ld,%ld %ld,%ld) flags %#lx color %08lx, viewport %lu,%lu %lux%lu", g_frame, (unsigned long)n,
+               r && n ? r->x1 : 0L, r && n ? r->y1 : 0L, r && n ? r->x2 : 0L, r && n ? r->y2 : 0L, (unsigned long)flags, (unsigned long)c,
+               (unsigned long)vp.X, (unsigned long)vp.Y, (unsigned long)vp.Width, (unsigned long)vp.Height);
+    }
     if (recording()) {
         struct op *o = add(OP_CLEAR, n, flags, c);
         if (o) {
@@ -491,6 +500,7 @@ static HRESULT WINAPI my_DIPUP(IDirect3DDevice8 *d, D3DPRIMITIVETYPE t, UINT a, 
     return g_DIPUP(d, t, a, b, n, ix, f, v, s);
 }
 static HRESULT WINAPI my_SRT(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
+    if (logging()) hk_log("draw %u: SetRenderTarget %p %p", g_frame, (void *)rt, (void *)z);
     if (recording()) cant("SetRenderTarget");
     return g_SRT(d, rt, z);
 }
@@ -662,7 +672,22 @@ static HRESULT WINAPI my_SetLight(IDirect3DDevice8 *d, DWORD i, const D3DLIGHT8 
     return g_SetLight(d, i, &c);
 }
 
+// A device made full screen on Windows has its window cover the screen, at the display mode's size;
+// in HIRAKU's window (the game's hidden) the game's window is sized so, as some games measure their
+// screen by its client area (ee'MALL 2nd avenue sets its viewport from GetClientRect: left at the
+// windowed size, the viewport was taller than the back buffer, refused, and its Clear cleared a
+// sprite's leftover viewport only)
+static HWND g_focus;
+static void full_screen_window(const D3DPRESENT_PARAMETERS *pp) {
+    HWND w = pp->hDeviceWindow ? pp->hDeviceWindow : g_focus;
+    if (!w || pp->Windowed || !pp->BackBufferWidth || !pp->BackBufferHeight || !hk_host_shows()) return;
+    SetWindowPos(w, NULL, 0, 0, (int)pp->BackBufferWidth, (int)pp->BackBufferHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 static HRESULT WINAPI my_Reset(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) {
+    static int said;
+    if (said++ < 5) hk_log("hiraku-pc: the game's Direct3D 8 reset: %ux%u, %s", pp->BackBufferWidth, pp->BackBufferHeight, pp->Windowed ? "windowed" : "full screen");
+    full_screen_window(pp);
     windowed(pp);
     state_blocks_gone(d);
     return g_Reset(d, pp);
@@ -674,8 +699,10 @@ static HRESULT WINAPI my_CreateDevice(IDirect3D8 *self, UINT adapter, D3DDEVTYPE
            pp->Windowed ? "windowed" : "full screen", pp->FullScreen_RefreshRateInHz, (int)pp->BackBufferFormat);
     D3DDISPLAYMODE mode;
     if (SUCCEEDED(IDirect3D8_GetAdapterDisplayMode(self, adapter, &mode))) g_desktop = mode.Format;
-    windowed(pp);
+    g_focus = focus;
     hk_place_window(pp->hDeviceWindow ? pp->hDeviceWindow : focus);
+    full_screen_window(pp);
+    windowed(pp);
     const HRESULT r = g_CreateDevice(self, adapter, type, focus, flags, pp, dev);
     if (r == D3D_OK && dev && *dev) {
         IDirect3DDevice8Vtbl *vt = (IDirect3DDevice8Vtbl *)(*dev)->lpVtbl;

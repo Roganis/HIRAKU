@@ -296,6 +296,7 @@ const std::vector<Game> &games() {
         {"gfdm573-dm", "DrumMania (System 573)", "?40", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"eemall", "ee'MALL 1st Avenue", "C33", Family::eemall, {&S::answer_eemall, shared, popn9},
          {EEMALL_STATION, EEMALL_OPEN, EEMALL_CREDIT, EEMALL_PRICE, EEMALL_GIFT, EEMALL_SPECIALS}},
+        {"eemall2", "ee'MALL 2nd avenue", "D33", Family::eemall, {&S::answer_eemall2, shared}, {}, nullptr, /*unlisted*/ true},
         // the 64-bit PC beatmania IIDX (games/iidx33): its modules' prefix moves with each version
         {"iidx-pc-later", "beatmania IIDX, later PC versions", "LDJ", Family::iidx_pc_later, {&S::answer_ldj, later, shared, popn9},
          {SONGS_LDJ, CHARTS_LDJ, PASELI_LDJ, VDISCS_LDJ, BLACK_LDJ},&IIDX_READERS, /*unlisted*/ true, "IIDX33"},

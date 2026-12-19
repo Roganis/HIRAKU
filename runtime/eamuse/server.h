@@ -152,6 +152,12 @@ private:
     std::string answer_c02(const Game &, const Call &, const Request &r, const std::string &);
     // Konami's ee'MALL 1st Avenue station (C33: runtime/pc/ezusb_c33.c): its start-up's calls (server_eemall.cpp)
     std::string answer_eemall(const Game &, const Call &, const Request &r, const std::string &host);
+    std::string eemall_boot(const Request &r, const std::string &host);
+    // ee'MALL 2nd avenue (D33, the same cabinet): its start-up's calls (server_eemall.cpp)
+    std::string answer_eemall2(const Game &, const Call &, const Request &r, const std::string &host);
+    // ... its own module's calls (D33.login, first, write, logout and the places'): one player per
+    // card with 1st Avenue's (points, tickets), its avatar and address book apart ("": not one)
+    std::string eemall2_visit(const Request &r);
     // ... a visit's calls: the card's player, its KONAMI ID, tickets, points and items ("": not one)
     std::string eemall_visit(const Game &, const Call &, const Request &r);
     // ... and the shop server it then downloads from by plain GETs: the file at path, or false

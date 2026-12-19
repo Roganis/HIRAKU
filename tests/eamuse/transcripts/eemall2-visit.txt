@@ -1,0 +1,69 @@
+# ee'MALL 2nd avenue (D33): a visit (made-up cards: pop'n music 9's registered card header, the
+# number in bytes 6-13 backwards; made-up names). Its D33 calls go in clear, its userid calls
+# encrypted. A card with no KONAMI ID: D33.login answers 112 (the station's KONAMI ID page);
+# checkid's status is its answer (113 taken, 0 free); adduser; then the card's first visit to
+# ee'MALL (userid_seq, played 1: the avatar's set-up, D33.first); then a player of 2nd avenue (eid,
+# its avatar, points and tickets): write adds what changed, logout; the next login shows the totals
+model D33:J:A:A
+> <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="112" card_id="2003010000000033" card_model="C00" softidcode="C00:J:A:A"></D33></response>
+> <D33 method="checkid" konami_id="hiraku33"/>
+< 200 <response><D33 status="0"></D33></response>
+>e <userid method="adduser" user="hiraku33" pass="1234" card="2003010000000033" aflag="0"/>
+< 200 info=1-484b0001-0001 <response><userid status="0" alter=""></userid></response>
+> <D33 method="checkid" konami_id="hiraku33"/>
+< 200 <response><D33 status="113"></D33></response>
+> <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="0" userid_seq="1" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" played="1"></D33></response>
+> <D33 method="first" card_model="C00" card_id="2003010000000033" userid_seq="1" ticket="0" name="MALLNAME" eyes_type="2" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="0" ticket="0" mail="0"><malls name="MALLNAME" eyes_type="2" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33></response>
+> <D33 method="infomsg"/>
+< 200 <response><D33 status="0" message=""></D33></response>
+# coins to tickets, a mini-game's points, a face changed: each write sends what changed since
+> <D33 method="write" eid="2003010000000033" card_id="2003010000000033" inc_point="0" inc_ticket="10" shop_no="0" minigame_no="0"><malls update="false" eyes_type="2" hair_type="3" mouth_type="1"/></D33>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="write" eid="2003010000000033" card_id="2003010000000033" inc_point="5" inc_ticket="-2" shop_no="1" minigame_no="4"><malls update="true" name="MALLNAME" eyes_type="4" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="restaurant"/>
+< 200 <response><D33 status="0" event_code="0"></D33></response>
+> <D33 method="restaurant"/>
+< 200 <response><D33 status="0" event_code="9999"></D33></response>
+> <D33 method="getibook" eid="2003010000000033"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="setabook" eid="2003010000000033"><address malls="FRIEND" konami_id="friend33"/><address malls="" konami_id=""/></D33>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="getabook" eid="2003010000000033"/>
+< 200 <response><D33 status="0"><address malls="FRIEND" konami_id="friend33"/></D33></response>
+> <D33 method="recvbox" eid="2003010000000033"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="sendbox" eid="2003010000000033"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="getpb"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="logout" eid="2003010000000033"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="5" ticket="8" mail="0"><malls name="MALLNAME" eyes_type="4" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33></response>
+
+# 1st Avenue's player (its record and KONAMI ID already there): played 2 ("data moved"), then the
+# same points and tickets at both stations. A card number with hex letters goes as the station's
+# card text (A-F as ":;<=>?")
+file users user=avenue1\tpass=4321\tcards=20030100000000AB\tactive=1
+file player-C33-20030100000000AB plays=2\tpoint=120\tticket=4\tseq=3\tdate=2003-05-20\tmodel=C00:J:A:A
+> <D33 method="login" card_header="68234101e9" card_data="00ab0000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="0" userid_seq="1" konami_id="avenue1" passwd="d93591bdf7860e1e4ee2fca799911215" card_id="20030100000000:;" card_model="C00" played="2"></D33></response>
+> <D33 method="first" card_model="C00" card_id="20030100000000:;" userid_seq="1" ticket="4" name="AVENUE" eyes_type="1" hair_type="1" mouth_type="1" area_code="27" sex="2" birth_month="12" birth_day="31" comments=""/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="login" card_header="68234101e9" card_data="00ab0000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
+< 200 <response><D33 status="0" konami_id="avenue1" passwd="d93591bdf7860e1e4ee2fca799911215" card_id="20030100000000:;" card_model="C00" eid="20030100000000AB" point="120" ticket="4" mail="0"><malls name="AVENUE" eyes_type="1" hair_type="1" mouth_type="1" area_code="27" sex="2" birth_month="12" birth_day="31" comments=""/></D33></response>
+>e <userid method="addcard" user="avenue1" pass="4321" card="20030100000000:<"/>
+< 200 info=1-484b0002-0002 <response><userid status="0"></userid></response>
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
+= f962ea06272399e9ea106c07b7704c84c44a3a5426409a21010c834082b32a85 49 player-C33-2003010000000033
+= b7433c2a982d65fb5ed4fc9e874b832babbc46ec2d3bbc6ccef4cbfae9f056f3 65 player-C33-20030100000000AB
+= d187d7a98f6c72dff5672cf7969f44df5c35785d42db22a14088f7ff25744845 139 player-D33-2003010000000033
+= d0980cdd989ae0be0102e16b0626ecdbc5c427a92e0ab40f832d4156624656ee 32 player-D33-2003010000000033-abook
+= 3b2a67873964082b7b458a52986c47e7f396ec554cc8e6756789bb92e96c18dd 123 player-D33-20030100000000AB
+= b617f4902c1db8b0591ba216eab389cf4a3e553e3d0499cacdeb0fbfe27de7f2 72 users

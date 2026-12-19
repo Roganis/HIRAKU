@@ -1951,6 +1951,47 @@ eemall.exe of revision JAE):
 - `tools/eemall_catalogue.py --items GAME IMAGE` prints what each item number opens in a pop'n
   game's disk (popn9-popn14; the tables are for the revisions games/*/game.toml's `ee_sha1` names).
 
+**2nd avenue** (`D33:J:A:A`, game id `eemall2`, the same cabinet; `answer_eemall2`, `eemall2_visit`).
+Its own library (eenet.dll over eam3lib.dll): `services`, `pcbtracker`, `posevent` and `userid`
+encrypted; `shopinf`, `package` and its game's module `D33` in clear, the answer element named `D33`,
+text in EUC-JP. The card is read as 1st Avenue reads it (`D33.login` sends the same `card_header` and
+`card_data`), so **one player a card for both stations**: points and tickets are 1st Avenue's
+`player-C33-CARD` (`point`, `ticket`, `date`: the same 60 days), the KONAMI ID the `users` table's;
+2nd avenue's own things are kept apart: `player-D33-CARD` (the avatar: `name`, `eyes_type`,
+`hair_type`, `mouth_type`, `area_code`, `sex`, `birth_month`, `birth_day`, `comments`, `dressed`;
+`items`, `number/wear` pairs) and `player-D33-CARD-abook` (the address book). Card text in its
+answers (`card_id`) is written as eenet.dll writes it: a byte's halves as `'0'` + nibble, so hex
+`A`-`F` are `:;<=>?` (its `userid` calls' `card` too, which the server reads back into hex).
+- `D33.login`: 112 with `card_id card_model softidcode` = a card with no KONAMI ID (the station's
+  KONAMI ID page: `D33.checkid`, then `userid.adduser` or `addcard`); status 0 with `userid_seq
+  konami_id passwd card_id card_model played` = a KONAMI ID new to 2nd avenue (`played` 1: new to
+  ee'MALL; 2: a 1st Avenue player, the station says its data moved over), which the station takes
+  to the avatar's set-up and `D33.first`; status 0 with `konami_id passwd card_id card_model eid
+  point ticket mail` and `<malls .../>` (and `<i n wear/>` items) = a player of 2nd avenue. `eid`,
+  which the later calls name the player by, is the card's number. `passwd`: the MD5 of the 4
+  characters, lower-case hex: the station compares it with what is typed.
+- `D33.first`: the avatar, kept. `D33.write` (sent several times in a visit): `inc_point` and
+  `inc_ticket` are changes, added to the shared totals (never below 0); `<malls>` the avatar
+  (`update="true"`: all of it, else the face's three parts); `<item num type wear>` the items.
+  `D33.logout`: status only.
+- The places' calls, with what this server keeps: `infomsg` an empty `message`; `restaurant`
+  `event_code` by 1st Avenue's rule and settings (the free dish once a day a card over both
+  stations); `getibook` the card's items; `getabook`/`setabook` the address book;
+  `recvbox`/`sendbox` none and `write`'s `<sendmail>`/`<readmail>` not kept (no mail between
+  players); `getpb` none, `setpb` accepted; `checkid` 113 for a KONAMI ID taken, else 0.
+  `geturl` (the addresses of its web pages) is answered without a `url`.
+- Its catalogue (`/D33/list.xml`: `<info date ver_major ver_minor>` of `<list path size sum size0
+  sum0/>`, MD5 sums, the files fetched as `/` + path; `D33/downdata.xml` in 1st Avenue's cipher)
+  was Konami's and is lost: the server lists none. Without one the program fails before its title
+  (the player record takes the catalogue's first pop'n music character as its default without
+  looking): hiraku-pc's cabinet DLL makes that one reader give "none" when the list is empty
+  (`runtime/pc/ezusb_c33.c`), so the station starts with nothing for sale. A card still stops
+  after its password: the avatars' pictures (`items\malls_a`, `malls_b`, `icon`, each a
+  `system.idx` archive) came with the catalogue's files, and the program stops at SYSTEM ERROR
+  (FILE) without them (a new player at the avatar's set-up, a 2nd avenue player at once). So
+  `D33.first`, `write` and the places' calls are answered as read from the program, not yet seen
+  from a station.
+
 ## The players' files
 
 What the server does so that a call, a cut file or another HIRAKU never costs a player

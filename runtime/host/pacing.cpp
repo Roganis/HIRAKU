@@ -108,6 +108,7 @@ bool g_overrun_seen = false;   // a late commit since the last window was judged
 int g_stall_every = 0;
 double g_stall_ms = 0;
 
+uint64_t n_fresh_starts = 0;   // (fresh_starts)
 uint64_t n_frames = 0, n_presented = 0, n_on_time = 0, n_late = 0, n_overrun = 0, n_resync = 0, n_discarded = 0,
          n_moved = 0;
 uint64_t n_extra = 0, n_extra_shown = 0, n_extra_late = 0, n_extra_discarded = 0;   // the frames' other refreshes' commits (commit_extra)
@@ -900,7 +901,7 @@ static bool frame_exact(double period, double hz) {
                      (double)g_budget / 1e6, (double)g_lead / 1e6);
         }
         g_resync_frame = n_frames, g_resync_at = now;
-        if (g_fresh) g_align = 64;   // (and on the real vblanks once the grid is: HK_PACING_EXACT_CATCHUP)
+        if (g_fresh) g_align = 64, n_fresh_starts++;   // (and on the real vblanks once the grid is: HK_PACING_EXACT_CATCHUP)
         g_fresh = false;
     } else {
         g_target += (int64_t)g_k * g_T;
@@ -1047,6 +1048,7 @@ bool frame(double period) {
         if (t < first) t += ((first - t + g_T - 1) / g_T) * g_T;
         g_target = t;
         g_fresh = false;
+        n_fresh_starts++;
         if (say(SAID_RESYNC)) line("frame %llu: started afresh (%s)", (unsigned long long)n_frames, g_fresh_why);
         g_resync_frame = n_frames, g_resync_at = now;
     } else {
@@ -1068,6 +1070,7 @@ bool frame(double period) {
 }
 
 bool active() { return g_active; }
+uint64_t fresh_starts() { return n_fresh_starts; }
 double refresh_hz() { return g_T > 0 ? 1e9 / (double)g_T : 0.0; }
 double speed() { return g_active ? g_speed : 1.0; }
 

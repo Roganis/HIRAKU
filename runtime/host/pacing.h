@@ -60,6 +60,10 @@ bool active();
 double refresh_hz();
 // Emulated seconds per real second (1 when off): the sound plays at this rate.
 double speed();
+// The times the pacing started afresh (its first frame, after a pause of the game's, the display or
+// smooth motion changed), a re-sync after a late frame not counted: after one, the sound's queue is
+// topped up by its old rule (host/audiofill.h)
+uint64_t fresh_starts();
 // Display pacing: wait for the frame's commit time, then call commit() right before the swap and
 // committed() right after it.
 void wait_commit();

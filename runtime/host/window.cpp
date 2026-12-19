@@ -43,6 +43,7 @@
 #include "wasapi.h"
 #include "soundwatch.h"
 #include "directsound.h"
+#include "audiofill.h"
 #include "lampview.h"
 #include "shaderview.h"
 #include "statsview.h"
@@ -716,6 +717,17 @@ void window_set_audio_own_clock(bool on) {
 }
 uint64_t g_fills = 0;             // steer_audio: the times the queue was topped up with silence, and how much
 double g_fill_ms = 0;
+// steer_audio's decision (host/audiofill.h; HK_AUDIO_FILL=half: the old rule), and what it knows of the
+// frame before: the device's short pulls then, the pacing's fresh starts, the frame it was called for
+hk::host::QueueSteer g_queue_steer = [] {
+    hk::host::QueueSteer s;
+    s.rule = hk::host::QueueSteer::rule_from_env();
+    return s;
+}();
+uint64_t g_steer_shorts = 0, g_steer_fresh = 0, g_steer_frame = 0;
+uint64_t g_next_frames = 0;       // next_frame's calls (steer_audio: whether the frame before was steered too)
+uint64_t g_fill_lines = 0;        // the top-ups' log lines (the first FILL_LINES, then a count)
+constexpr uint64_t FILL_LINES = 40;
 void window_set_split(bool on) { g_split_wanted = on; }
 
 namespace {
@@ -1328,52 +1340,76 @@ struct StartToSound {
 
 // Display pacing: steer the sound's playback rate to the game's speed, keeping the queue at its
 // target where it is lowest (as the burst starts). The device's clock is not the system's (a card's
-// crystal: 0.1-0.3 % off): a part learnt over seconds (g_steer_i) takes that up, or the queue settles
+// crystal: 0.1-0.3 % off): a part learnt over seconds (QueueSteer::learnt) takes that up, or the queue settles
 // short of its target by as much as it does (a card 0.25 % off: at half of it), and the lead tuner,
 // reading the shortfall as late frames, raised the target, and with it the shortfall, to 30 ms.
-double g_steer_i = 0;
 std::atomic<bool> g_direct{false};   // audio_direct_begin to audio_direct_end: the direct path's thread steers
 void steer_audio() {
     if (!g_audio || g_direct.load(std::memory_order_relaxed)) {   // (the direct path steers its own queue: audio_direct)
         g_low_frames = -1;
         return;
     }
-    double q_ms = queued_bytes() / 8 * 1000.0 / (g_rate * g_ratio);
+    const double now_ms = queued_bytes() / 8 * 1000.0 / (g_rate * g_ratio);
+    double q_ms = now_ms;
     // The queue is lowest as a frame's first sound comes, some way into the burst: after the whole
     // frame's work for a core that hands its sound on once a frame (DJ Main), after the frame's
     // in-between pictures are made for one that makes them first (Twinkle: 3-4 ms on the IIDX
     // cabinet). Steered at the burst's start, a 5 ms queue was down to 1 ms by then, under what the
     // card takes at a time (4 ms), and dry at the first frame a little late. What was left at the
     // lowest as the last frame's sound came is what is steered
-    if (g_low_frames >= 0) q_ms = g_low_frames * 1000.0 / (g_rate * g_ratio);
+    const bool sound = g_low_frames >= 0;
+    if (sound) q_ms = g_low_frames * 1000.0 / (g_rate * g_ratio);
     g_low_frames = -1;
-    double target_ms = g_target_frames * 1000.0 / g_rate;
-    // (not for sound that comes by its own clock, the 64-bit loader's: there the queue is low as a
+    const double target_ms = g_target_frames * 1000.0 / g_rate;
+    // Silence at once only where it can't be avoided (host/audiofill.h says when and why). Not a stall in
+    // a song, where the old rule stays (QueueSteer::In::fresh): the sound just opened (g_settle_until:
+    // the game's start, the device opened again), the frame before not steered (fast-forward, which
+    // empties the queue, or display sync off for it), or the pacing started afresh (a pause of the
+    // game's, the display or smooth motion changed). A frame with no sound of its own (sound handed on
+    // in pieces longer than a frame) is steered on the queue as it is now, by the same rule.
+    // (Not for sound that comes by its own clock, the 64-bit loader's: there the queue is low as a
     // frame's first sound comes by as much as the window waited before it (for the commit time, the
     // next burst: no sound is taken meanwhile), and that sound is waiting, not missing. Topped up,
     // each longer wait put 5 ms and more of silence into the music, and the steering below then
     // played the surplus away within a second or so, until the next: the 64-bit IIDX on a 240 Hz
     // display, 2026-11-26, a gap of 4.8-6.0 ms every 1.1-1.5 s in what reached the sound card, the
     // queue never short at the device. HK_AUDIO_OWN_CLOCK=0: topped up all the same)
-    if (q_ms < target_ms / 2 && !g_audio_own_clock) {   // starting, or after a stall: fill up at once, not over seconds
-        std::vector<float> silence((size_t)((target_ms - q_ms) * g_rate * g_ratio / 1000) * 2, 0.0f);
+    const uint64_t t = prof::now_ns();
+    const uint64_t shorts = g_device_short.load(std::memory_order_relaxed), fresh_starts = pacing::fresh_starts();
+    hk::host::QueueSteer::In in;
+    in.low_ms = q_ms, in.target_ms = target_ms, in.device_ms = g_device_frames * 1000.0 / g_rate;
+    in.shorts = shorts - g_steer_shorts;
+    in.fresh = t < g_settle_until || g_steer_frame + 1 != g_next_frames || fresh_starts != g_steer_fresh;
+    in.own_clock = g_audio_own_clock;
+    g_steer_shorts = shorts, g_steer_fresh = fresh_starts, g_steer_frame = g_next_frames;
+    const hk::host::QueueSteer::Out o = g_queue_steer.step(in);
+    if (o.silence_ms > 0) {
+        std::vector<float> silence((size_t)(o.silence_ms * g_rate * g_ratio / 1000) * 2, 0.0f);
         SDL_PutAudioStreamData(g_audio, silence.data(), (int)(silence.size() * sizeof(float)));
-        if (prof::now_ns() >= g_settle_until) g_fills++, g_fill_ms += target_ms - q_ms;
-        q_ms = target_ms;
+        if (t >= g_settle_until) {
+            g_fills++, g_fill_ms += o.silence_ms;
+            if (++g_fill_lines <= FILL_LINES)
+                fprintf(stderr, "audio: frame %llu: the queue topped up with %.1f ms of silence (its least as the frame's sound came "
+                                "%.2f ms, %.2f ms at the decision, target %.1f ms, floor %.1f ms; the device short %llu times "
+                                "since the frame before): %s\n",
+                        (unsigned long long)core().frame_count(), o.silence_ms, q_ms, now_ms, target_ms,
+                        hk::host::QueueSteer::floor_ms(in.device_ms, target_ms), (unsigned long long)in.shorts,
+                        hk::host::QueueSteer::why_text(o.why));
+            else if (g_fill_lines == FILL_LINES + 1)
+                fprintf(stderr, "audio: the queue's top-ups from here on are not listed; the exit report counts them all\n");
+        }
     }
-    if (q_ms > target_ms * 3 + 50) {   // far too long (the steering below takes minutes): back to the target at once
+    if (o.reset) {   // far too long (the steering takes minutes): back to the target at once
         SDL_ClearAudioStream(g_audio);
         std::vector<float> silence((size_t)(target_ms * g_rate * g_ratio / 1000) * 2, 0.0f);
         SDL_PutAudioStreamData(g_audio, silence.data(), (int)(silence.size() * sizeof(float)));
-        q_ms = target_ms;
     }
-    double e = std::clamp((q_ms - target_ms) / target_ms, -1.0, 1.0);
-    g_steer_i = std::clamp(g_steer_i + 0.00002 * e, -0.005, 0.005);   // a frame at a time: 0.12 % a second at e = 1 (60 Hz)
-    double r = pacing::speed() * (1.0 + 0.005 * e + g_steer_i);
+    double r = pacing::speed() * o.ratio;
     if (g_log_stalls) {
         static uint64_t last = 0;
-        if (const uint64_t t = prof::now_ns(); t - last > 1'000'000'000ull)
-            last = t, fprintf(stderr, "steer: queue %.2f ms, target %.2f, ratio %.5f (learnt %+.4f %%)\n", q_ms, target_ms, r, g_steer_i * 100);
+        if (t - last > 1'000'000'000ull)
+            last = t, fprintf(stderr, "steer: queue %.2f ms, target %.2f, ratio %.5f (learnt %+.4f %%)\n", o.q_ms, target_ms, r,
+                              g_queue_steer.learnt * 100);
     }
     if (std::fabs(r - g_ratio) > 1e-6) SDL_SetAudioStreamFrequencyRatio(g_audio, (float)r), g_ratio = r;
 }
@@ -2292,6 +2328,7 @@ static void sound_lag(double vsec) {
 }
 
 static bool next_frame(double vsec) {
+    g_next_frames++;
     // the picture kept for after its frame's sound (g_kept): the sound has gone, and what follows
     // here is the wait for it to play
     if (g_kept.has) {
@@ -2713,6 +2750,12 @@ std::string audio_describe() {
     if (g_fills)
         n = put(b, sizeof b, n, "\naudio: the queue read under half its target %llu times and was topped up with silence (%.0f ms in all): each a gap in the sound",
                 (unsigned long long)g_fills, g_fill_ms);
+    if (g_queue_steer.steered_back)
+        n = put(b, sizeof b, n, "\naudio: the queue read under half its target %llu other times, the device not short and the queue over its "
+                                "floor (%.1f ms: the device's buffer and %.0f ms): steered back by the rate, no silence put in",
+                (unsigned long long)g_queue_steer.steered_back,
+                hk::host::QueueSteer::floor_ms(g_device_frames * 1000.0 / g_rate, g_target_frames * 1000.0 / g_rate),
+                hk::host::QueueSteer::FLOOR_MARGIN_MS);
     if (g_late.worst[0].need > 0) {
         n = put(b, sizeof b, n, "\naudio: the latest chunks (the lead each needed; the time since the chunk "
                                            "before, the pacing's waits in it, and the host's work, present including waits):");

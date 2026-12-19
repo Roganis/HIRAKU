@@ -981,14 +981,21 @@ drives E: and F: are made in its save folder.
 - **The shop:** Konami's shop server and its catalogue are lost; HIRAKU makes its own from your
   games when the station, pop'n music 12 or 13 is added (`tools/eemall_catalogue.py`; the
   launcher makes it again after a new price, and the station's panel has "Make it again").
+  The price is written into the shop: after a new price set elsewhere than the launcher's
+  Station settings (the e-AMUSEMENT web pages, `hiraku-eamuse --set`), the launcher makes the
+  shop again once it sees it (its window back in front, the station chosen in the list, or the
+  station started from it: it then waits for the shop, a minute at most); until then the
+  station's panel says the setting isn't the shop's price yet.
   RECORDS sells the ee'MALL songs of your pop'n 12 and 13 (their
   titles, the game's name as the artist, and each song's own 10-second preview from your pop'n
   disk while the cursor rests on it); a song bought opens in their ee'MALL folder (CHALLENGE
   mode) for that card, which needs a KONAMI ID. With a station among your games these songs are
   locked until bought, as in the arcade. Points come from the mini-games and from pop'n credits
   played with the card (100 a credit, collected at your next visit); a song costs 300. Both are
-  HIRAKU's guesses: change them in the station's settings (below), or with `hiraku-eamuse --set
-  eemall song_price N` / `credit_points N` on the server's folder (then run the tool by hand). RECORDS' SELL buys a song back for half its price; it then leaves the games again.
+  HIRAKU's guesses: change them in the station's settings (below), the web pages, or with
+  `hiraku-eamuse --set eemall song_price N` / `credit_points N` on the server's folder (the
+  launcher makes the shop again for a new price; without the launcher, run
+  `tools/eemall_catalogue.py --if-stale`). RECORDS' SELL buys a song back for half its price; it then leaves the games again.
   POLICE BOX (lost and found) opens with the shop (nothing is ever handed in: it gives the ticket back). Konami's goods and the DJ mini-game's
   songs are lost: GOODS stays closed on the map and AMUSEMENT doesn't offer the DJ game, as on a
   station without shop data. Without your pop'n 12 or 13 there is no shop (the station

@@ -58,6 +58,13 @@ Status parse(const QByteArray &json) {
     return s;
 }
 
+QString shopPriceCall(const Status &s) {
+    if (!s.ok || !s.shopMade || s.price <= 0 || !s.settings.contains("song_price")) return {};
+    const int now = s.settings.value("song_price");
+    if (now <= 0 || now == s.price) return {};
+    return QString("%1>%2 %3").arg(s.price).arg(now).arg(s.madeAt);
+}
+
 QStringList statusArguments(const QString &data, const QString &root, const QString &card) {
     QStringList a{"--data", data, "--eemall-status"};
     if (!card.isEmpty()) a << card;

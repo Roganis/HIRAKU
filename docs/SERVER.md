@@ -88,6 +88,11 @@ analytics), and nothing is kept in the browser but the log-in's cookie. Songs ar
 number, and by their names where the server has a names pack for the game (below). Behind a proxy,
 `/` goes to the same port as `/api/` (below).
 
+The ee'MALL station's shop isn't served by `serve`: its stations find no catalogue (RECORDS and
+POLICE BOX shut), and the station setting `song_price` there changes nothing (docs/EAMUSE3.md,
+"ee'MALL"). On your own PC (below) it is: a price changed in the pages has the launcher make the
+shop again.
+
 ## On your own PC (the launcher's web pages)
 
 A HIRAKU player has no hosted server: the games run the server inside HIRAKU, which keeps its data

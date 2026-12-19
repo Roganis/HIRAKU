@@ -173,6 +173,63 @@ try:
     check(cat.stale(data) == '', 'a run that made none: not tried again until a game changes')
     os.remove(os.path.join(root, 'dumps', 'popn13', 'machine.txt'))
     check(cat.stale(data) != '', 'pop\'n 12 and 13 gone, a shop left: made again (removed)')
+
+    # 7. the price: the server doesn't put its setting song_price into the shop, the tool writes it in;
+    # --if-stale sees a setting changed anywhere (the web pages, hiraku-eamuse --set) even when the
+    # files' times can't (a setting put back to its default is its file removed)
+    put('popn13', 'core=python\nhdd=nowhere.chd\n', now - 1000)
+    put('eemall', 'core=pc\nprogram=' + os.path.join(T, 'nowhere') + '\n', now - 1000)
+    data = os.path.join(T, 'price')
+    setting = os.path.join(data, 'song_price-C33')
+    tried = os.path.join(data, cat.TRIED)
+
+    def set_price(v):   # as the server keeps it (an older time: only the price rule can see it)
+        if v is None:
+            os.remove(setting)
+            return
+        with open(setting, 'w') as f:
+            f.write(f'{v}\n')
+        os.utime(setting, (now - 500, now - 500))
+
+    def shop_says():
+        return cat.summary(os.path.join(data, 'eemall-shop', 'shop.txt'))
+    tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--quiet')
+    check(shop_says().get('price') == '300' and shop_says().get('setting') == '300' and cat.stale(data) == '',
+          'no setting: the shop at 300, shop.txt says the setting it was made with; up to date')
+    set_price(25)
+    check(cat.stale(data) == 'the price is 25, the shop\'s 300', f'the setting 25, the shop at 300: made again ({cat.stale(data)})')
+    tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--quiet')
+    check(shop_says().get('price') == '25' and cat.stale(data) == '', 'made again: at 25, up to date')
+    set_price(None)
+    check(cat.stale(data) == 'the price is 300, the shop\'s 25', f'the setting back to its default (its file gone): made again ({cat.stale(data)})')
+    # a run that makes none (the station's program gone): not tried again for the same price
+    done = tool('--data', data, '--root', root, '--if-stale', '--quiet')
+    check(done.returncode == 1 and 'SSRNet.dll' in done.stderr and shop_says().get('price') == '25',
+          'made again, the station\'s program gone: not made, the shop as it was')
+    marker = open(tried, encoding='utf-8').read().split('\n')
+    check('SSRNet.dll' in marker[0] and marker[1] == 'price=300', f'the marker: why, then the price that run had ({marker[:2]})')
+    check(cat.stale(data) == '', 'the same price again: not tried again (no run at every start)')
+    set_price(40)
+    check(cat.stale(data) == 'the price is 40, 300 when the shop was last tried', f'a new price after a failed try: tried once ({cat.stale(data)})')
+    tool('--data', data, '--root', root, '--if-stale', '--quiet')
+    check(cat.stale(data) == '', '... and not again when it fails too')
+    tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--quiet')
+    check(shop_says().get('price') == '40' and not os.path.exists(tried) and cat.stale(data) == '', 'made at last: at 40, the marker gone')
+    # --price by hand: kept as the setting, so --if-stale (the launcher) never makes it again at another
+    done = tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--price', '30')
+    check(done.returncode == 0 and 'the setting song_price is now 30' in done.stdout and open(setting).read() == '30\n' and
+          shop_says().get('price') == '30' and cat.stale(data) == '', f'--price 30: the shop at 30, the setting 30, up to date ({done.stdout.strip()})')
+    done = tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--price', '300', '--quiet')
+    check(not os.path.exists(setting) and shop_says().get('price') == '300' and cat.stale(data) == '',
+          '--price 300: the setting back to its default (its file removed), up to date')
+    done = tool('--data', data, '--table', table, '--test-key', KEY.hex(), '--price', '0')
+    check(done.returncode == 1 and '--price' in done.stderr and shop_says().get('price') == '300', '--price 0: refused, the shop as it was')
+    # a shop made before shop.txt said its setting may have had its price by hand: kept, until a setting is there
+    with open(os.path.join(data, 'eemall-shop', 'shop.txt'), 'w') as f:
+        f.write('songs=2\ngames=popn12,popn13\nprice=30\nmade=2026-12-01T00:00:00Z\n')
+    check(cat.stale(data) == '', 'an older shop at 30, no setting: kept')
+    set_price(25)
+    check(cat.stale(data) == 'the price is 25, the shop\'s 30', '... a setting of 25: made again')
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

@@ -29,6 +29,7 @@ class GameHead;
 struct Card;
 class MusicPlayer;
 class EemallWatch;
+namespace eemall { struct Status; }
 class RoomDialog;
 
 class MainWindow : public QMainWindow {
@@ -127,6 +128,14 @@ private:
     QHash<QString, QJsonObject> m_fileLists;
     QProcess m_shop;                  // tools/eemall_catalogue.py --if-stale: the ee'MALL station's shop, as the launcher starts
     void makeShop(bool again);        // ... run (again: made whether stale or not), its outcome in the log
+    // ... at another price than the setting's (one changed in the web pages, hiraku-eamuse --set): made
+    // again as the status shows it, and before the station starts (eemall::shopPriceCall)
+    QString m_shopPriceRun;           // the call the tool last ran for (never twice for the same)
+    QString shopPriceRun(const eemall::Status &st, const QString &when);   // started (or running already): the log's line
+    QString m_startAfterShop;         // the station, started once the shop is made (or after a time)
+    int m_shopWaits = 0;              // (each wait's time limit its own)
+    bool m_shopWaited = false;        // play(): the wait is over, start now
+    QString m_shopNote;               // ... and what the log says of it (the log is emptied as a game starts)
     // The ee'MALL station (eemall.h): its state, asked in the background, for the station's panel and
     // pop'n music 9 to 14's line; its settings; the notice before it starts from the window
     EemallWatch *m_eemall;

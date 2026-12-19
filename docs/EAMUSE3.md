@@ -1931,10 +1931,27 @@ eemall.exe of revision JAE):
 - Titles are drawn full-width only (ASCII shows as blank): the tool writes ASCII in its full-width
   forms. `target`'s bits are the SUPPORT box's machine icons (1 pop'n music, 2 GuitarFreaks, 4
   drummania, 8 beatmania IIDX: 1 seen alone, the others by their order): the tool writes 1.
-- Prices and rates are HIRAKU's guesses (Konami's are lost): `song_price` (default 300 points,
-  read by the tool) and `credit_points` (100), the station's settings (`hiraku-eamuse --settings
-  eemall`, `--set eemall song_price 500`; the tool must run again after a price changes). The
-  RESTAURANT's dishes pay 200-500 points (eemall.exe 0x442227).
+- Prices and rates are HIRAKU's guesses (Konami's are lost): `song_price` (default 300 points)
+  and `credit_points` (100), the station's settings (`hiraku-eamuse --settings eemall`, `--set
+  eemall song_price 500`, the launcher's Station settings, the web pages). The server doesn't put
+  `song_price` into the shop as it serves it: the tool writes the price into each song, so a new
+  price is a shop made again. `--if-stale` sees it (the setting's price, the data folder's
+  `song_price-C33`, against `shop.txt`'s `price`, also when a setting put back to its default
+  removed its file), and the launcher runs it whenever the station's status shows the two
+  differing: after its own settings dialog, when its window comes back to the front or the station
+  is chosen (a price set in the web pages or by `--set`), and before the station starts (it waits
+  for the shop, a minute at most, then starts anyway). A run that can't make the shop leaves
+  `eemall-shop.tried` (why, then the price it had) and isn't tried again for that price. `--price
+  N` by hand also keeps N as the setting (300: the setting back to its default), so the shop isn't
+  made again at another price later. The RESTAURANT's dishes pay 200-500 points (eemall.exe
+  0x442227).
+- A hosted `hiraku-server serve` (its SQLite database) serves no shop: the server it runs is made
+  without a shop folder, so its stations are told there is no catalogue (RECORDS and POLICE BOX
+  shut) and its `song_price` setting changes nothing. Serving one would need an option naming a
+  shop folder for `serve` (as `local` has its data folder's `eemall-shop`), and the shop made for
+  it by the tool on a PC with the station and pop'n 12 or 13 (`tools/eemall_catalogue.py --data
+  DIR --price N`, then `DIR/eemall-shop` copied to that folder): the tool can't read a database's
+  settings, so after a price change its operator would run it again with `--price N`.
 - RESTAURANT (`restrant.get`, no attributes: its `sub_code` is the visit's event, eemall.exe
   0x445236..0x4454b2). 0-99: the free service, one dish served with no menu (0: the dish paying
   500 points, 1-3: one paying 300, 4-99: one paying 200). 100 and up: the menu, the dishes' prices

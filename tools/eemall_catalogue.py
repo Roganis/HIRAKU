@@ -15,8 +15,11 @@ opens its ee'MALL songs by its event phase only: not sold either.
         games' built-in server keeps it; hiraku-eamuse: its --data). Without the station installed
         (dumps/eemall/machine.txt) a shop this tool made is removed and nothing is written.
         --if-stale: only when the shop isn't what the installed games make: missing while the station
-        and pop'n 12 or 13 are installed, older than their machine.txt or the price setting, or there
-        without them (tools/ingest.py after each add, the launcher as it starts). --quiet: the
+        and pop'n 12 or 13 are installed, older than their machine.txt or the price setting, at
+        another price than the setting's, or there without them (tools/ingest.py after each add, the
+        launcher as it starts, as the station's status changes and before the station starts).
+        --price N: the shop at N points, and N kept as the server's setting song_price (the price
+        stays when the shop is made again; 300 puts the setting back to its default). --quiet: the
         outcome's line only (none when --if-stale finds it up to date).
     tools/eemall_catalogue.py --items GAME IMAGE [--comments] [--all]
         what each ee'MALL item number opens in a pop'n music game (popn9..popn14), read from its disk
@@ -47,14 +50,18 @@ out of the repo's notes: the station's program was read for them):
     catalogue.txt                          the same songs for a person to read
     shop.txt                               the shop in a few lines, for HIRAKU's server and launcher
                                            (hiraku-eamuse --eemall-status): songs=N, games=ID,ID,
-                                           price=N, made=YYYY-MM-DDTHH:MM:SSZ (a shop made before it
-                                           has none: counted from catalogue.txt)
+                                           price=N, made=YYYY-MM-DDTHH:MM:SSZ, setting=N (the price
+                                           setting it was made with: always the price since --price
+                                           became the setting; a shop made before shop.txt has none:
+                                           counted from catalogue.txt)
 Every file but the lists is in the station's cipher (SSRNet.dll's decode_file: a two-round
 block cipher in CBC mode, "%eNc" + the length); its constant key is read from the player's own
 SSRNet.dll at run time, never kept here.
 
-Prices: --price, else the server's setting song_price (the data folder's song_price-C33), else 300
-points: HIRAKU's guess, Konami's prices are lost (the station's RESTAURANT pays 200-500 points a dish).
+Prices: --price (then kept as the setting), else the server's setting song_price (the data folder's
+song_price-C33), else 300 points: HIRAKU's guess, Konami's prices are lost (the station's RESTAURANT
+pays 200-500 points a dish). The server doesn't put the setting into the shop as it serves it: the
+price is in the shop's files, so a new price needs the shop made again (--if-stale sees it).
 Nothing of the games is in this file: addresses and sizes only; names come from the disks.
 """
 from __future__ import annotations
@@ -558,7 +565,8 @@ def write_shop(data: str, files: list[tuple[str, bytes]], songs: list[dict], pri
                     f"\t{'yes' if s.get('preview') else 'none'}\n")
     games = [g for g in SOLD_BY if any(g in s["games"] for s in songs)] + sorted({g for s in songs for g in s["games"]} - set(SOLD_BY))
     with open(os.path.join(new, "shop.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"songs={len(songs)}\ngames={','.join(games)}\nprice={price}\nmade={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n")
+        f.write(f"songs={len(songs)}\ngames={','.join(games)}\nprice={price}\nmade={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n"
+                f"setting={price}\n")
     old = shop + ".old"
     shutil.rmtree(old, ignore_errors=True)
     if os.path.exists(shop):
@@ -568,22 +576,47 @@ def write_shop(data: str, files: list[tuple[str, bytes]], songs: list[dict], pri
 
 
 TRIED = "eemall-shop.tried"   # in the data folder: why the last run made no shop although pop'n 12 or 13 is installed
+DEFAULT_PRICE = 300           # (runtime/eamuse/games.cpp, song_price's default)
 
 
 def tried(data: str, why: str):
+    """the marker: its first line why (the server's status reads it), then the price setting the
+    run had (so a run that failed isn't tried again for the same price, but is for a new one)"""
     if machine("popn12") or machine("popn13"):
         try:
             os.makedirs(data, exist_ok=True)
             with open(os.path.join(data, TRIED), "w", encoding="utf-8") as f:
-                f.write(why + "\n")
+                f.write(why.replace("\n", " ") + "\n" + f"price={owner_price(data)}\n")
         except OSError:
             pass
+
+
+def summary(path: str) -> dict:
+    """a file of NAME=VALUE lines (shop.txt, the tried marker's lines after the first)"""
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                k, eq, v = line.strip().partition("=")
+                if eq:
+                    out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def number(v) -> int | None:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def stale(data: str) -> str:
     """why <data>/eemall-shop isn't what the installed games make now ("": it is). Compared by the
     files' times: the station's and pop'n 12's and 13's machine.txt (written when each is added), the
-    price setting; a shop made from them is newer than all of them"""
+    price setting; a shop made from them is newer than all of them. Then by the price: the setting's
+    (owner_price) against the shop's own (shop.txt)"""
     shop = os.path.join(data, "eemall-shop", "catalogue.txt")
     made = os.path.getmtime(shop) if os.path.exists(shop) else None
     tried = os.path.join(data, TRIED)   # (a run that made none from these games: not tried again till one changes)
@@ -598,7 +631,23 @@ def stale(data: str) -> str:
         return "no shop yet"
     inputs = [station, os.path.join(data, "song_price-C33")] + [os.path.join(ROOT, "dumps", g, "machine.txt") for g in sellers]
     newer = [p for p in inputs if os.path.exists(p) and os.path.getmtime(p) > since]
-    return f"{os.path.relpath(newer[0], ROOT) if newer[0].startswith(ROOT) else os.path.basename(newer[0])} is newer than the shop" if newer else ""
+    if newer:
+        return f"{os.path.relpath(newer[0], ROOT) if newer[0].startswith(ROOT) else os.path.basename(newer[0])} is newer than the shop"
+    # the price: the setting's against the shop's own (shop.txt), as the files' times can't tell it (a
+    # setting put back to its default is a file removed). After a run that made none: against the
+    # price that run had, so it isn't tried again and again for the same price
+    now = owner_price(data)
+    if os.path.exists(tried) and (made is None or os.path.getmtime(tried) >= made):
+        was = number(summary(tried).get("price"))
+        return f"the price is {now}, {was} when the shop was last tried" if was is not None and was != now else ""
+    if made is not None:
+        shop_txt = summary(os.path.join(data, "eemall-shop", "shop.txt"))
+        was = number(shop_txt.get("price"))
+        # (a shop made before setting= was written may have had its price by hand, as --price then
+        # didn't keep it: compared only once a setting is there)
+        if was is not None and was != now and ("setting" in shop_txt or os.path.exists(os.path.join(data, "song_price-C33"))):
+            return f"the price is {now}, the shop's {was}"
+    return ""
 
 
 def owner_price(data: str) -> int:
@@ -609,13 +658,32 @@ def owner_price(data: str) -> int:
             return v
     except (OSError, ValueError):
         pass
-    return 300
+    return DEFAULT_PRICE
+
+
+def keep_price(data: str, price: int) -> str:
+    """--price kept as the server's setting song_price (the file the server keeps it in, written whole
+    as the server writes its own; the default: the file removed, as the server's --set "" does).
+    What to say ("": nothing changed)"""
+    p = os.path.join(data, "song_price-C33")
+    if owner_price(data) == price and (price != DEFAULT_PRICE or not os.path.exists(p)):
+        return ""
+    try:
+        if price == DEFAULT_PRICE:
+            os.remove(p)
+        else:
+            with open(p + ".new", "w", encoding="utf-8", newline="\n") as f:
+                f.write(f"{price}\n")
+            os.replace(p + ".new", p)
+    except OSError as e:
+        return f"the setting song_price not changed ({e})"
+    return f"the setting song_price is now {price}"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", help="the e-AMUSEMENT server's data folder (default: the saves' eamuse)")
-    ap.add_argument("--price", type=int, help="a song's price in points (default: the server's song_price, else 300)")
+    ap.add_argument("--price", type=int, help="a song's price in points, kept as the server's song_price (default: that setting, else 300)")
     ap.add_argument("--quiet", action="store_true", help="the outcome's line only")
     ap.add_argument("--if-stale", action="store_true", help="only when the shop isn't what the installed games make")
     ap.add_argument("--items", nargs=2, metavar=("GAME", "IMAGE"), help="print what each ee'MALL item opens in GAME's disk")
@@ -636,6 +704,8 @@ def main() -> int:
             return 0
         data = a.data or default_data()
         shop = os.path.join(data, "eemall-shop")
+        if a.price is not None and not 1 <= a.price <= 99999:
+            raise Error("--price: 1 to 99999 points (the setting song_price's range)")
         if a.if_stale and not a.table and not (why := stale(data)):
             if not a.quiet:
                 print("eemall_catalogue: the shop is up to date")
@@ -658,7 +728,7 @@ def main() -> int:
                 return 0
             cipher = station_cipher(os.path.join(dump_path("eemall", m.get("program", "")), "SSRNet.dll"))
         songs = catalogue_from_table(a.table) if a.table else catalogue_from_games(a.quiet)
-        price = a.price if a.price else owner_price(data)
+        price = a.price if a.price is not None else owner_price(data)
         if not songs:
             # a shop with no records is worse than none: the station opens RECORDS and its BUY stops
             # at SYSTEM ERROR (NO FILE) (seen 2026-11-24); with no shop it keeps RECORDS closed
@@ -669,10 +739,14 @@ def main() -> int:
                 tried(data, "no songs read")
             return 0
         os.makedirs(data, exist_ok=True)
+        # a price by hand kept as the setting, so the next --if-stale doesn't make the shop again at
+        # another (written before the shop: the setting's file isn't newer than it)
+        kept = keep_price(data, price) if a.price is not None else ""
         write_shop(data, shop_files(songs, price, cipher, a.target), songs, price)
         if os.path.exists(os.path.join(data, TRIED)):
             os.remove(os.path.join(data, TRIED))
-        print(f"eemall_catalogue: {len(songs)} songs at {price} points ({sum(1 for s in songs if s.get('preview'))} with a preview) in {shop}")
+        print(f"eemall_catalogue: {len(songs)} songs at {price} points ({sum(1 for s in songs if s.get('preview'))} with a preview) in {shop}"
+              + (f"; {kept}" if kept else ""))
         return 0
     except (Error, OSError) as e:   # (the station's SSRNet.dll gone, a disk unreadable, the data folder read-only)
         print(f"eemall_catalogue: {e}", file=sys.stderr)

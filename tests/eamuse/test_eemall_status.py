@@ -76,8 +76,8 @@ try:
                           capture_output=True, text=True)
     check(done.returncode == 0, 'the tool writes a shop')
     shop_txt = open(os.path.join(data, 'eemall-shop', 'shop.txt'), encoding='utf-8').read()
-    check(re.fullmatch(r'songs=2\ngames=popn12,popn13\nprice=250\nmade=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n', shop_txt) is not None,
-          "the shop's own summary, shop.txt: songs, games, price, when")
+    check(re.fullmatch(r'songs=2\ngames=popn12,popn13\nprice=250\nmade=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\nsetting=250\n', shop_txt) is not None,
+          "the shop's own summary, shop.txt: songs, games, price, when, the price setting it was made with")
     write(data, 'eemall-station', 'model=C33:J:A:E\n')
     write(data, 'users', f'user=madeup\tpass=1234\tcards={CARD}\tactive=1\n')
     write(data, f'player-C33-{CARD}', 'point=700\tpending=200\tticket=3\tdate=2026-11-28\tseq=4\tmodel=C00:J:A:A\n')
@@ -155,6 +155,10 @@ try:
     write(bare, 'eemall-shop.tried', 'a made-up failure\n')
     rc, j, _ = status(bare)
     check(j['shop']['why_none'] == 'failed' and j['shop']['detail'] == 'a made-up failure', '... another failure: failed, its words')
+    write(bare, 'eemall-shop.tried', 'a made-up failure\nprice=25\n')
+    rc, j, _ = status(bare)
+    check(j['shop']['why_none'] == 'failed' and j['shop']['detail'] == 'a made-up failure',
+          "... the tool's marker with the price that run had after its first line: its first line only")
 
     # 7. a word that isn't a card number; --root alone
     rc, j, said = status(data, 'E004/../users')

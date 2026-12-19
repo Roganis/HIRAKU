@@ -761,16 +761,39 @@ MainWindow::MainWindow() : m_eemall(new EemallWatch(this)) {
     // background as the launcher starts when it isn't what the installed games make (missing since an
     // older HIRAKU whose package had no tool, a game added by hand); tools/ingest.py does it after an add
     m_shop.setProcessChannelMode(QProcess::MergedChannels);
-    connect(&m_shop, &QProcess::finished, this, [this] {
+    connect(&m_shop, &QProcess::finished, this, [this](int code, QProcess::ExitStatus st) {
         const QString said = QString::fromUtf8(m_shop.readAll()).replace("eemall_catalogue: ", "").trimmed();
-        if (pystart::failedToStart(said)) log("ee'MALL shop: " + pystart::shortText() + "\n");
-        if (!said.isEmpty()) log("ee'MALL shop: " + said + "\n");
+        QString lines;
+        if (pystart::failedToStart(said)) lines += "ee'MALL shop: " + pystart::shortText() + "\n";
+        if (!said.isEmpty()) lines += "ee'MALL shop: " + said + "\n";
+        if (!lines.isEmpty()) log(lines);
+        if (const QString id = std::exchange(m_startAfterShop, QString()); !id.isEmpty()) {
+            // the station waited for it: started now, made or not (the log is emptied as it starts:
+            // what was said goes again after)
+            m_shopNote += lines;
+            if (st != QProcess::NormalExit || code != 0) m_shopNote += "ee'MALL shop: not made: the station starts with the shop as it was\n";
+            m_shopWaited = true;
+            play(id);
+        }
         m_eemall->refresh();   // (the station's panel: the shop as it is now)
         showDetails();
     });
+    // (a tool that doesn't start ends without "finished": the station that waited for it starts)
+    connect(&m_shop, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart) return;
+        log("ee'MALL shop: the tool didn't start\n");
+        if (const QString id = std::exchange(m_startAfterShop, QString()); !id.isEmpty()) {
+            m_shopNote += "ee'MALL shop: the tool didn't start: the station starts with the shop as it was\n";
+            m_shopWaited = true;
+            play(id);
+        }
+    });
     QTimer::singleShot(3000, this, [this] { makeShop(false); });
-    // ... and what the station's panel and the pop'n games' say of it (eemall.h), asked in the background
+    // ... and what the station's panel and the pop'n games' say of it (eemall.h), asked in the background;
+    // a shop at another price than the setting's (changed in the web pages, or by hiraku-eamuse --set)
+    // made again as the status shows it: no game running (the tool reads their disks), once a call
     connect(m_eemall, &EemallWatch::changed, this, [this] {
+        if (m_running.isEmpty() && m_startAfterShop.isEmpty()) (void)shopPriceRun(m_eemall->status(), "made again");
         if (const Game *g = selected(); g && eemall::concerns(g->id)) showDetails();
     });
 
@@ -986,9 +1009,12 @@ void MainWindow::resizeEvent(QResizeEvent *e) {
 }
 
 // The icons are drawn in the text's colour (theme::icon), not taken from the desktop's icon theme:
-// in the system's look they are drawn again when the desktop's colours change (its night mode)
+// in the system's look they are drawn again when the desktop's colours change (its night mode).
+// The window back in front (from the web pages, a terminal): the ee'MALL station's status asked
+// again, as a setting may have changed there (a new price: the shop made again)
 void MainWindow::changeEvent(QEvent *e) {
     QMainWindow::changeEvent(e);
+    if (e->type() == QEvent::ActivationChange && isActiveWindow() && m_running.isEmpty() && EemallWatch::stationInstalled()) m_eemall->refresh();
     if (e->type() != QEvent::PaletteChange || theme::pop()) return;
     const QRgb ink = QApplication::palette().color(QPalette::WindowText).rgb();
     if (ink == m_iconInk) return;
@@ -1897,6 +1923,23 @@ void MainWindow::stationSettings() {
     m_eemall->refresh();
 }
 
+// The shop made again (--if-stale: the tool has the last word) when the status shows it at another
+// price than the setting's; never twice for the same call (a tool that can't make it isn't run
+// again and again). The log's line when it runs now ("": not)
+QString MainWindow::shopPriceRun(const eemall::Status &st, const QString &when) {
+    const QString call = eemall::shopPriceCall(st);
+    if (call.isEmpty() || call == m_shopPriceRun) return {};
+    m_shopPriceRun = call;
+    if (m_shop.state() == QProcess::NotRunning) {   // (else running already: it makes it at the setting's price too)
+        makeShop(false);
+        if (m_shop.state() == QProcess::NotRunning) return {};   // (no Python, no tool, no station)
+    }
+    const QString line = QString("ee'MALL shop: the price setting is %1 points, the shop's %2: %3\n").arg(st.setting("song_price", 0)).arg(st.price).arg(when);
+    log(line);
+    showDetails();   // ("being made")
+    return line;
+}
+
 // A game started from the launcher's window (Play, a double-click, its card): the ee'MALL station
 // first says what it will close or refuse (no shop, a card it turns away), unless told not to.
 // Never from the game menu (a cabinet, no keyboard) or a command line: those call play() itself
@@ -1916,12 +1959,14 @@ void MainWindow::playChosen(const QString &id) {
 }
 
 void MainWindow::play(const QString &id) {
+    const bool shopWaited = std::exchange(m_shopWaited, false);
+    const QString shopNote = std::exchange(m_shopNote, QString());
     const Game *g = find(id);
     if (!g) {
         statusBar()->showMessage(tr("No game %1").arg(id));   // TR: %1 is a game's id
         return;
     }
-    if (!m_running.isEmpty()) return;
+    if (!m_running.isEmpty() || !m_startAfterShop.isEmpty()) return;
     if (m_menu.state() != QProcess::NotRunning) {   // started from the launcher's window with the game menu up: the menu gives way
         m_menu.terminate();
         if (!m_menu.waitForFinished(3000)) m_menu.kill(), m_menu.waitForFinished(1000);
@@ -1955,9 +2000,34 @@ void MainWindow::play(const QString &id) {
         }
         return;
     }
+    // the station's shop at another price than the setting's: made first, and the station started
+    // when it is (or when the tool ends without it, or after a minute whatever happens)
+    // (a run under way for another reason, or for this price since the status changed: waited for
+    // too, as the station mustn't start on a shop being written)
+    QString line;
+    if (id == "eemall" && !shopWaited) {
+        line = shopPriceRun(EemallWatch::readNow(3000), "made again before the station starts");
+        if (line.isEmpty() && m_shop.state() != QProcess::NotRunning) line = "ee'MALL shop: being made: the station starts when it is ready\n";
+    }
+    if (!line.isEmpty()) {
+        m_startAfterShop = id;
+        m_shopNote = line;
+        statusBar()->showMessage(tr("The ee'MALL shop is being made: the station starts when it is ready…"));
+        const int wait = ++m_shopWaits;
+        QTimer::singleShot(60000, this, [this, id, wait] {
+            if (wait != m_shopWaits || m_startAfterShop != id) return;
+            m_startAfterShop.clear();
+            m_shopNote += "ee'MALL shop: not made after a minute: the station starts with the shop as it was\n";
+            log("ee'MALL shop: not made after a minute: the station starts with the shop as it was\n");
+            m_shopWaited = true;
+            play(id);
+        });
+        return;
+    }
     m_log->clear();
     m_runOutput.clear();
     openRunLog(g->id);
+    if (!shopNote.isEmpty()) log(shopNote);
     // the first start of a game with saves to start from: they become its saves
     // (a copy that fails, a full disk: the part made is taken away, so the next start makes it again,
     // not kept as the game's saves for good; and the game isn't started on half its saves)

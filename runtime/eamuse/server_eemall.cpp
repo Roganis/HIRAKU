@@ -569,7 +569,9 @@ std::string eemall_status_json(const Store &st, const EemallAsk &ask) {
         }
         std::string none, detail;
         if (!shop_made) {
-            const std::string tried = trim(file_text(ask.shop.empty() ? "" : ask.shop + ".tried"));
+            // (the tool's marker: why on its first line, then the price setting that run had)
+            const std::string marker = file_text(ask.shop.empty() ? "" : ask.shop + ".tried");
+            const std::string tried = trim(marker.substr(0, marker.find('\n')));
             if (has_root && !i_station) none = "no_station";
             else if (has_root && !i12 && !i13) none = "no_popn12_13";
             else if (!tried.empty()) none = tried == "no songs read" ? "no_songs_read" : "failed", detail = tried.substr(0, 300);

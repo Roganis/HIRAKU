@@ -472,6 +472,12 @@ add_test(NAME sys_crypt COMMAND test_crypt)
 add_executable(test_keyed sys/test_keyed.cpp)
 target_link_libraries(test_keyed PRIVATE hiraku_sys)
 add_test(NAME sys_keyed COMMAND test_keyed)
+# ... and the PC games' port on this computer for a server URL with a path (-url http://HOST/prefix),
+# with and without the key: the requests a made-up server gets, the answers the client gets
+add_executable(test_http_forward sys/test_http_forward.cpp)
+target_link_libraries(test_http_forward PRIVATE hiraku_sys Threads::Threads)
+add_test(NAME sys_http_forward COMMAND test_http_forward)
+set_tests_properties(sys_http_forward PROPERTIES TIMEOUT 60)
 # The waits (shell/sys.h): a tenth of a millisecond is waited for, two milliseconds aren't sixteen
 add_executable(test_sleep sys/test_sleep.cpp)
 target_link_libraries(test_sleep PRIVATE hiraku_sys Threads::Threads)

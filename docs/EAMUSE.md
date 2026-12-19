@@ -216,8 +216,9 @@ window). In a NET TAISEN room, a game that battles there still uses the room's s
 are in the room. A problem report (**Help > Report a problem…**) hides these servers' names, as it
 hides Settings' one.
 
-The PC games reach the other server at its address and port; a path after them is not passed on
-yet, and the server must speak plain HTTP.
+The PC games reach the other server at its address and port, and a path after them is kept: it is
+put in front of the game's calls to that server, as for the other games (the services that server
+then names are reached as it names them). The server must speak plain HTTP.
 
 ## NET TAISEN
 

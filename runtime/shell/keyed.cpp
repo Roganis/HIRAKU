@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "shell/crypt.h"
+#include "shell/httphead.h"
 #include "shell/net.h"
 #include "shell/sys.h"
 
@@ -372,7 +373,43 @@ void said(const std::string &why) {
 
 }  // namespace
 
-bool KeyForward::start(const std::string &host, uint16_t port, const Key &key, std::string *error) {
+std::string HttpHeads::take(const char *p, size_t n) {
+    std::string out;
+    while (n) {
+        if (as_is_) {
+            out.append(p, n);
+            break;
+        }
+        if (body_) {   // the body as it comes
+            const size_t k = body_ < n ? (size_t)body_ : n;
+            out.append(p, k);
+            p += k, n -= k, body_ -= k;
+            continue;
+        }
+        // a head: kept until its empty line has come (it may come in several pieces, the "\r\n\r\n"
+        // itself cut in two)
+        const size_t had = head_.size();
+        head_.append(p, n);
+        const size_t from = had < 3 ? 0 : had - 3, end = head_.find("\r\n\r\n", from);
+        if (end == std::string::npos) {
+            if (head_.size() > 65536) as_is_ = true, out += head_, head_.clear();
+            break;
+        }
+        const size_t used = end + 4 - had;   // of these n bytes
+        head_.resize(end + 4);
+        const long long body = http_body_size(head_);
+        http_head_rewrite(head_, path_, host_);
+        out += head_;
+        head_.clear();
+        if (body < 0) as_is_ = true;
+        else body_ = (unsigned long long)body;
+        p += used, n -= used;
+    }
+    return out;
+}
+
+bool KeyForward::start(const std::string &host, uint16_t port, const Key &key, std::string *error, const std::string &path,
+                       const std::string &host_header) {
     net::start();
     const int ls = net::socket(AF_INET, SOCK_STREAM, 0);
     sockaddr_in sa{};
@@ -380,12 +417,13 @@ bool KeyForward::start(const std::string &host, uint16_t port, const Key &key, s
     sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     socklen_t len = sizeof sa;
     if (ls < 0 || bind(ls, (sockaddr *)&sa, sizeof sa) != 0 || listen(ls, 16) != 0 || getsockname(ls, (sockaddr *)&sa, &len) != 0) {
-        *error = "a port on this computer for the server's key: " + net::error();
+        *error = std::string(key.set() ? "a port on this computer for the server's key: " : "a port on this computer for the server's path: ") +
+                 net::error();
         if (ls >= 0) net::close(ls);
         return false;
     }
     port_ = ntohs(sa.sin_port);
-    std::thread([ls, host, port, key] {
+    std::thread([ls, host, port, key, path, host_header] {
         for (;;) {
             const int here = net::accept(ls);
             if (here < 0) {
@@ -394,11 +432,11 @@ bool KeyForward::start(const std::string &host, uint16_t port, const Key &key, s
             }
             // One connection: two threads, one each way; either's end closes both sockets' traffic,
             // and the sockets themselves go when both threads have
-            std::thread([here, host, port, key] {
+            std::thread([here, host, port, key, path, host_header] {
                 std::string why;
                 const int there = connect_to(host, port, 15, &why);
                 auto k = std::make_shared<Keyed>();
-                if (there < 0 || !k->connect(there, key, &why)) {
+                if (there < 0 || (key.set() && !k->connect(there, key, &why))) {
                     if (there >= 0) why = host + ":" + std::to_string(port) + ": " + why;
                     said(why);
                     if (there >= 0) net::close(there);
@@ -406,20 +444,29 @@ bool KeyForward::start(const std::string &host, uint16_t port, const Key &key, s
                     return;
                 }
                 set_timeouts(there, 0);   // (a relay's connection is quiet for as long as nobody plays a match)
-                std::thread back([here, there, k] {
+                const bool keyed = key.set();
+                std::thread back([here, there, k, keyed] {
                     char buf[8192];
                     for (;;) {
-                        const ssize_t n = k->recv(buf, sizeof buf);
+                        const ssize_t n = keyed ? k->recv(buf, sizeof buf) : net::recv(there, buf, sizeof buf);
+                        if (n < 0 && !keyed && interrupted()) continue;
                         if (n <= 0 || !send_all(here, buf, (size_t)n)) break;
                     }
                     net::shutdown(here);
                     net::shutdown(there);
                 });
+                // the program's bytes, its requests changed on the way when there is a path
+                auto send_on = [&](const std::string &s) { return s.empty() || (keyed ? k->send(s.data(), s.size()) : send_all(there, s.data(), s.size())); };
+                HttpHeads heads(path, host_header);
                 char buf[8192];
                 for (;;) {
                     const ssize_t n = net::recv(here, buf, sizeof buf);
                     if (n < 0 && interrupted()) continue;
-                    if (n <= 0 || !k->send(buf, (size_t)n)) break;
+                    if (n <= 0) {
+                        send_on(heads.rest());
+                        break;
+                    }
+                    if (!(path.empty() ? send_on(std::string(buf, (size_t)n)) : send_on(heads.take(buf, (size_t)n)))) break;
                 }
                 net::shutdown(there);
                 net::shutdown(here);

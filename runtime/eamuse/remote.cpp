@@ -6,11 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "shell/httphead.h"
 #include "shell/net.h"
-
-#ifdef _MSC_VER
-#define strncasecmp _strnicmp   // MSVC's name for it
-#endif
 
 namespace hk::ea {
 
@@ -78,19 +75,8 @@ std::string Remote::exchange(const Lan::Target &t, const std::string &request, s
 
     // the request line's path, with the server URL's path in front; the Host header
     std::string req = request;
-    const size_t line_end = req.find("\r\n");
-    if (line_end == std::string::npos) { *error = "not an HTTP request"; return ""; }
-    if (t.services && !path_.empty()) {
-        const size_t sp = req.find(' ');
-        if (sp != std::string::npos && sp < line_end) req.insert(sp + 1, path_);
-    }
-    const size_t head_end = req.find("\r\n\r\n");
-    for (size_t at = req.find("\r\n"); at != std::string::npos && at < head_end; at = req.find("\r\n", at + 2)) {
-        if (strncasecmp(req.c_str() + at + 2, "Host:", 5) != 0) continue;
-        const size_t e = req.find("\r\n", at + 2);
-        req.replace(at + 2, e - at - 2, "Host: " + host_header);
-        break;
-    }
+    if (req.find("\r\n") == std::string::npos) { *error = "not an HTTP request"; return ""; }
+    net::http_head_rewrite(req, t.services ? path_ : std::string(), host_header);
 
     const int fd = connect_to(host, port, 15, error);   // the game gives up after about as long
     if (fd < 0) return "";

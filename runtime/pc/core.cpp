@@ -2069,6 +2069,9 @@ private:
         if (const std::string note = ea_.follow_key(); !note.empty()) printf("%s\n", note.c_str());   // (-p follows a machine's key)
         if (ea_.online()) {   // host:port[/path] or http://host:port[/path]: its IPv4 address
             std::string url = ea_.http_url().substr(ea_.http_url().find("://") + 3);
+            // the URL's path ("" none: a trailing '/' is none), which the DLL can't put in the game's calls
+            std::string path = url.find('/') == std::string::npos ? "" : url.substr(url.find('/'));
+            while (!path.empty() && path.back() == '/') path.pop_back();
             url = url.substr(0, url.find('/'));
             const std::string host = url.substr(0, url.find(':'));
             const std::string port = url.find(':') == std::string::npos ? "80" : url.substr(url.find(':') + 1);
@@ -2087,9 +2090,16 @@ private:
             // A server with a key (-eakey; shell/keyed.h): the game makes its own connections, in its
             // own process, so they are made to two ports on this computer, which pass them on behind
             // the key, the calls' and the relay's
+            // A URL with a path (http://HOST/some/prefix): the game's calls are made to a port on this
+            // computer too, which puts the path in front of each call's own on its way, as the emulated
+            // cores' calls have it (eamuse/remote.cpp), and the Host header the URL's (a server behind a
+            // web server that serves several names finds its own). With a key, the Host header is left as
+            // the game wrote it: a HIRAKU server, the only kind with a key, names the services it hands out
+            // after it, and they must lead back here, behind the key, not to the server itself.
+            const std::string with_path = path.empty() ? "" : ", its path " + path + " put in front of each call's";
             if (const hk::net::Key key(ea_.key); key.set()) {
                 std::string why;
-                if (!ea_forward_.start(ip, ea_port, key, &why) || !relay_forward_.start(ip, (uint16_t)ea_.relay_port, key, &why)) {
+                if (!ea_forward_.start(ip, ea_port, key, &why, path) || !relay_forward_.start(ip, (uint16_t)ea_.relay_port, key, &why)) {
                     fprintf(stderr, "e-AMUSEMENT: %s\n", why.c_str());
                     return false;
                 }
@@ -2099,13 +2109,22 @@ private:
                 if (!hk::ea::Remote(ea_.http_url(), key).reachable(&why))
                     printf("e-AMUSEMENT: online, %s, which doesn't answer yet: %s\n", ea_.http_url().c_str(), why.c_str());
                 else
-                    printf("e-AMUSEMENT: online, %s, behind the server's key\n", ea_.http_url().c_str());
+                    printf("e-AMUSEMENT: online, %s, behind the server's key%s\n", ea_.http_url().c_str(), with_path.c_str());
                 return true;
             }
-            set_env("HK_PC_EA", std::string(ip) + ":" + std::to_string(ea_port));
+            if (!path.empty()) {
+                std::string why;
+                if (!ea_forward_.start(ip, ea_port, hk::net::Key(), &why, path, port == "80" ? host : host + ":" + port)) {
+                    fprintf(stderr, "e-AMUSEMENT: %s\n", why.c_str());
+                    return false;
+                }
+                set_env("HK_PC_EA", "127.0.0.1:" + std::to_string(ea_forward_.port()));
+            } else {
+                set_env("HK_PC_EA", std::string(ip) + ":" + std::to_string(ea_port));
+            }
             // NET TAISEN: hiraku-eamuse's relay, at its lobby's port unless -earelay says another (runtime/pc/vsock.c)
             set_env("HK_PC_RELAY", std::string(ip) + ":" + std::to_string(ea_.relay_port));
-            printf("e-AMUSEMENT: online, %s\n", ea_.http_url().c_str());
+            printf("e-AMUSEMENT: online, %s%s\n", ea_.http_url().c_str(), with_path.c_str());
             return true;
         }
         // the server's files: the pop'n games' shared folder beside the saves (in the saves' default

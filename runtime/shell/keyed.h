@@ -36,6 +36,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 
 // (no system header here, shell/net.h's neither: this one is seen from the boards' own files, where
 // Windows' names and the emulated machines' meet)
@@ -160,10 +161,15 @@ private:
 // For a program that makes its own connections and can't be given the key (a PC game's network
 // library, in its own process): a port on this computer whose connections are passed on, behind the
 // key, to the server's. Each connection there is one here; closing one closes the other.
+// Without a key (key not set) they are passed on as they are. With a path (a server URL's, -url
+// http://HOST/some/prefix), each HTTP request on them is changed on its way as the emulated cores'
+// calls are (shell/httphead.h): the path put in front of its own, its Host header host_header's
+// ("" left as it is); its body, and all the server sends back, pass unchanged.
 class KeyForward {
 public:
     // Listens on 127.0.0.1 (any free port) for host:port. false: *error
-    bool start(const std::string &host, uint16_t port, const Key &key, std::string *error);
+    bool start(const std::string &host, uint16_t port, const Key &key, std::string *error, const std::string &path = "",
+               const std::string &host_header = "");
     uint16_t port() const { return port_; }   // on this computer
 
 private:
@@ -173,5 +179,22 @@ private:
 // A TCP connection to host:port within `seconds` (its sends and receives limited to as long), or
 // -1 with *error
 int connect_to(const std::string &host, uint16_t port, int seconds, std::string *error);
+
+// HTTP requests as they come off a connection in pieces, changed as KeyForward's (above): each
+// request's head once it has all come, then its body (Content-Length) as it comes, then the next
+// request's head. A head that never ends (64 KB) or a chunked body: the rest passes as it is.
+class HttpHeads {
+public:
+    HttpHeads(const std::string &path, const std::string &host_header) : path_(path), host_(host_header) {}
+    // n bytes more from the program: what is to be sent on for them (maybe nothing yet)
+    std::string take(const char *p, size_t n);
+    // At the program's close: a head that hadn't ended, as it came
+    std::string rest() { return std::move(head_); }
+
+private:
+    std::string path_, host_, head_;
+    unsigned long long body_ = 0;   // the body's bytes still to come
+    bool as_is_ = false;
+};
 
 }  // namespace hk::net

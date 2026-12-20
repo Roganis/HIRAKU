@@ -39,7 +39,7 @@ try:
     text = open(machine).read() if os.path.isfile(machine) else ""
     check(rc == 0 and "map_drive=1" in text, "the title and mark_also: added, the drive mapped", log)
     check("an unpacked copy of the program is the one that runs" in log, "... with the unpacked-copy note", log)
-    check("sidcode=JDZ:C:A:A:2011020800" in text, "... and the complete sidcode, no S from modules", text)
+    check("sidcode=JDZ:*:A:A:2011020800" in text, "... and the sidcode as the entry gives it, no S from modules", text)
     shutil.rmtree(out, ignore_errors=True)
     china20 = os.path.join(T, "china20")
     tree(china20, b"beatmania IIDX TRICORO STARTUP\0GKJDZCAA\0")

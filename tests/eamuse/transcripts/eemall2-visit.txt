@@ -2,8 +2,9 @@
 # number in bytes 6-13 backwards; made-up names). Its D33 calls go in clear, its userid calls
 # encrypted. A card with no KONAMI ID: D33.login answers 112 (the station's KONAMI ID page);
 # checkid's status is its answer (113 taken, 0 free); adduser; then the card's first visit to
-# ee'MALL (userid_seq, played 1: the avatar's set-up, D33.first); then a player of 2nd avenue (eid,
-# its avatar, points and tickets): write adds what changed, logout; the next login shows the totals
+# ee'MALL (userid_seq, played 1: the avatar's set-up, D33.first, as a station with no catalogue
+# sends it: no face parts, -1); then a player of 2nd avenue (eid, its avatar, points and
+# tickets): write adds what changed, logout; the next login shows the totals
 model D33:J:A:A
 > <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
 < 200 <response><D33 status="112" card_id="2003010000000033" card_model="C00" softidcode="C00:J:A:A"></D33></response>
@@ -15,12 +16,18 @@ model D33:J:A:A
 < 200 <response><D33 status="113"></D33></response>
 > <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
 < 200 <response><D33 status="0" userid_seq="1" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" played="1"></D33></response>
-> <D33 method="first" card_model="C00" card_id="2003010000000033" userid_seq="1" ticket="0" name="MALLNAME" eyes_type="2" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/>
+> <D33 method="first" card_model="C00" card_id="2003010000000033" userid_seq="1" ticket="0" name="MALLNAME" eyes_type="-1" hair_type="-1" mouth_type="-1" area_code="0" sex="1" birth_month="1" birth_day="1" comments=""/>
 < 200 <response><D33 status="0"></D33></response>
 > <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
-< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="0" ticket="0" mail="0"><malls name="MALLNAME" eyes_type="2" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33></response>
+< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="0" ticket="0" mail="0"><malls name="MALLNAME" eyes_type="-1" hair_type="-1" mouth_type="-1" area_code="0" sex="1" birth_month="1" birth_day="1" comments=""/></D33></response>
 > <D33 method="infomsg"/>
 < 200 <response><D33 status="0" message=""></D33></response>
+# coins to tickets (as a station sends it: no <malls>, no place), then the web page of a card
+# kind (answered without a url, the station goes on to its map)
+> <D33 method="write" eid="2003010000000033" card_id="2003010000000033" inc_point="0" inc_ticket="10" shop_no="-1" minigame_no="-1"></D33>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="geturl" service="C00"/>
+< 200 <response><D33 status="0"></D33></response>
 # coins to tickets, a mini-game's points, a face changed: each write sends what changed since
 > <D33 method="write" eid="2003010000000033" card_id="2003010000000033" inc_point="0" inc_ticket="10" shop_no="0" minigame_no="0"><malls update="false" eyes_type="2" hair_type="3" mouth_type="1"/></D33>
 < 200 <response><D33 status="0"></D33></response>
@@ -42,10 +49,13 @@ model D33:J:A:A
 < 200 <response><D33 status="0"></D33></response>
 > <D33 method="getpb"/>
 < 200 <response><D33 status="0"></D33></response>
+# EXIT from the map: a last write naming the place (22), then logout
+> <D33 method="write" eid="2003010000000033" card_id="2003010000000033" inc_point="0" inc_ticket="0" shop_no="22" minigame_no="-1"></D33>
+< 200 <response><D33 status="0"></D33></response>
 > <D33 method="logout" eid="2003010000000033"/>
 < 200 <response><D33 status="0"></D33></response>
 > <D33 method="login" card_header="68234101e9" card_data="00330000000001032000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"/>
-< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="5" ticket="8" mail="0"><malls name="MALLNAME" eyes_type="4" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33></response>
+< 200 <response><D33 status="0" konami_id="hiraku33" passwd="81dc9bdb52d04dc20036dbd8313ed055" card_id="2003010000000033" card_model="C00" eid="2003010000000033" point="5" ticket="18" mail="0"><malls name="MALLNAME" eyes_type="4" hair_type="3" mouth_type="1" area_code="13" sex="1" birth_month="4" birth_day="9" comments="made up"/></D33></response>
 
 # 1st Avenue's player (its record and KONAMI ID already there): played 2 ("data moved"), then the
 # same points and tickets at both stations. A card number with hex letters goes as the station's
@@ -61,7 +71,7 @@ file player-C33-20030100000000AB plays=2\tpoint=120\tticket=4\tseq=3\tdate=2003-
 >e <userid method="addcard" user="avenue1" pass="4321" card="20030100000000:<"/>
 < 200 info=1-484b0002-0002 <response><userid status="0"></userid></response>
 = 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
-= f962ea06272399e9ea106c07b7704c84c44a3a5426409a21010c834082b32a85 49 player-C33-2003010000000033
+= 4dbb43cea259dced51128d531233925042fdeb558900df9d2c1e2ec5ef9541f0 50 player-C33-2003010000000033
 = b7433c2a982d65fb5ed4fc9e874b832babbc46ec2d3bbc6ccef4cbfae9f056f3 65 player-C33-20030100000000AB
 = d187d7a98f6c72dff5672cf7969f44df5c35785d42db22a14088f7ff25744845 139 player-D33-2003010000000033
 = d0980cdd989ae0be0102e16b0626ecdbc5c427a92e0ab40f832d4156624656ee 32 player-D33-2003010000000033-abook

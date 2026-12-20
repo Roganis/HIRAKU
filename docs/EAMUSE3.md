@@ -2002,12 +2002,22 @@ answers (`card_id`) is written as eenet.dll writes it: a byte's halves as `'0'` 
   was Konami's and is lost: the server lists none. Without one the program fails before its title
   (the player record takes the catalogue's first pop'n music character as its default without
   looking): hiraku-pc's cabinet DLL makes that one reader give "none" when the list is empty
-  (`runtime/pc/ezusb_c33.c`), so the station starts with nothing for sale. A card still stops
-  after its password: the avatars' pictures (`items\malls_a`, `malls_b`, `icon`, each a
-  `system.idx` archive) came with the catalogue's files, and the program stops at SYSTEM ERROR
-  (FILE) without them (a new player at the avatar's set-up, a 2nd avenue player at once). So
-  `D33.first`, `write` and the places' calls are answered as read from the program, not yet seen
-  from a station.
+  (`runtime/pc/ezusb_c33.c`), so the station starts with nothing for sale. The avatars' item
+  pictures (`items\malls_a`, `malls_b`, `icon`, each a `system.idx` archive) came with the
+  catalogue's files too, and the program stops at SYSTEM ERROR (FILE) without them (a card's
+  avatar set-up loads them after its password): the same DLL writes an empty archive (no
+  members, no frames) in each of those folders that has none, never over one that is there. The
+  avatar's parts (hair, eyes, mouth, clothes) are the catalogue's rows too: the list of them the
+  parts menu draws is ended only when a row is added, and the same DLL ends it at its start, so
+  with no catalogue the menu has nothing to choose but still goes on. With those, a station on
+  the rig (made-up card, this server) has been seen to: register a new resident (`D33.first`
+  with no face parts, `-1`), show its points, sell tickets for coins (`D33.write` with
+  `inc_ticket`, then `geturl service="C00"`), open the map and INFORMATION, RECORDS (an empty
+  list), RESTAURANT (`restaurant`, its menu), POLICE BOX (`getpb`), POST OFFICE (`getabook`,
+  `recvbox`, `sendbox`), MALLS SHOP (an empty dress room) and AMUSEMENT's mini-games, leave by EXIT
+  (`write` naming the place, `logout`, the card given back), and take the same card back to its
+  map after the password (`write`'s tickets kept). Nothing for sale and no goods to show: the
+  catalogue's part, not this server's.
 
 ## The players' files
 

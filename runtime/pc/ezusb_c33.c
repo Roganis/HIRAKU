@@ -88,19 +88,25 @@ struct c33_program {
     const char *backup_module, *backup_init, *backup_files[2];
     // folders the program writes into without making them (made at the board's start when missing)
     const char *folders[2];
+    // picture archives the program can't go on without but which only its shop delivered: an empty
+    // one written in each folder that has none (stand_in_archives)
+    const char *archives[3];
 };
 static const struct c33_program c33_programs[] = {
     {"eemall.exe", "C33 (1st Avenue)", 0xe2940, 1, 0xc, "D:\\C33\\Resource\\video\\video.img", 36, "TouchPanel.dll", 0x30a8, {{0}}, 1,
-     NULL, NULL, {NULL, NULL}, {NULL, NULL}},
+     NULL, NULL, {NULL, NULL}, {NULL, NULL}, {NULL, NULL, NULL}},
     // 2nd avenue, revision JAA: its scene number is a plain word; its keyboard read by 0x46da30 (the
     // text entry) and 0x46d940 (test mode's TOUCH PANEL CHECK); its flash holds 37 blocks (video.img
     // is 596,928 bytes, and the program adds 37 blocks up). Its shop's catalogue is decoded into
     // E:\D33\D\D33 (0x40b870), a folder nothing in the program makes: without it no catalogue is
-    // read, and the program fails on its first use of one (0x40fc40)
+    // read, and the program fails on its first use of one (0x40fc40). After a card's password the
+    // avatar's set-up (0x417cd0) loads three item archives the shop delivered with the catalogue;
+    // with one missing the program stops at SYSTEM ERROR (FILE) (error 25, 0x457a70)
     {"eemall2.exe", "D33 (2nd avenue)", 0x184a6c, 0, 0, "D:\\D33\\Resource\\video\\video.img", 37, NULL, 0xc19a8,
      {{0x6da30, {0x8b, 0x44, 0x24, 0x0c, 0x53}}, {0x6d940, {0x56, 0x8b, 0x74, 0x24, 0x08}}}, 0,
      "setting.dll", "?BackupInit@@YAHXZ", {"E:\\D33\\backupram-data.bin", "F:\\D33\\backupram-data.bin"},
-     {"E:\\D33\\D", "E:\\D33\\D\\D33"}},
+     {"E:\\D33\\D", "E:\\D33\\D\\D33"},
+     {"E:\\D33\\D\\D33\\items\\malls_b", "E:\\D33\\D\\D33\\items\\malls_a", "E:\\D33\\D\\D33\\items\\icon"}},
 };
 static const struct c33_program *g_prog = &c33_programs[0];
 // The program running, by its file name (1st Avenue's when it isn't one of these)
@@ -150,12 +156,66 @@ static void backup_made(void) {
     hk_log("hiraku-pc: C33: a new cabinet: its backup made by the program's own %s (%d)", g_prog->backup_init, r);
 }
 
+// An empty picture archive, as the program's loader reads one (0x48e660 and 0x48e570 in 2nd
+// avenue): `system.idx`, two chunks, each a 32-bit length and that many bytes.
+// - The header chunk: a 16-bit archive number (0: the loader gives it one), the member count, then
+//   four offsets from the chunk's start: the frames' rectangles (8 bytes each: x, y, w, h; a w of 0
+//   ends them), two tables of 28 bytes and 8 bytes, and the layers' data (0: none); twelve member
+//   names of 32 bytes each from offset 0x14 (`/folder/N.gcz`, an empty name ends them), the member
+//   count again at 0x194, and the rectangles from 0x1b8.
+// - The names chunk: three lists (frames, a second kind, layers), each of name + NUL + 16-bit
+//   number, ended by an empty name.
+// No members, no frames, no layers: the loader takes it, and nothing is drawn from it
+static int empty_archive(uint8_t *b) {
+    enum { RECTS = 0x1b8, T2 = RECTS + 8, T3 = T2 + 28, HEAD = T3 + 8 };
+    memset(b, 0, 4 + HEAD + 8);
+    b[0] = HEAD & 0xff, b[1] = HEAD >> 8;                       // the header chunk's length
+    uint8_t *h = b + 4;
+    h[4] = RECTS & 0xff, h[5] = RECTS >> 8;                     // where each table is
+    h[8] = T2 & 0xff, h[9] = T2 >> 8;
+    h[12] = T3 & 0xff, h[13] = T3 >> 8;
+    b[4 + HEAD] = 4;                                            // the names chunk: three empty lists
+    return 4 + HEAD + 8;
+}
+
+// 2nd avenue's item archives, which only Konami's shop delivered (with the catalogue, now lost): an
+// empty one written in each folder that has none, so a card goes on past its password (the avatar's
+// set-up loads them) with nothing in them. An archive already there (a shop's) is never written over
+static void stand_in_archives(void) {
+    char p[MAX_PATH], made[512] = "";
+    uint8_t b[512];
+    const int n = empty_archive(b);
+    for (int i = 0; i < 3 && g_prog->archives[i]; i++) {
+        char want[MAX_PATH];
+        snprintf(want, sizeof want, "%s\\system.idx", g_prog->archives[i]);
+        if (GetFileAttributesA(hk_map_path(want, p)) != INVALID_FILE_ATTRIBUTES) continue;
+        // the folders on the way (items, then the archive's own)
+        char dir[MAX_PATH];
+        snprintf(dir, sizeof dir, "%s", g_prog->archives[i]);
+        char *last = strrchr(dir, '\\');
+        if (last) *last = 0, CreateDirectoryA(hk_map_path(dir, p), NULL);
+        CreateDirectoryA(hk_map_path(g_prog->archives[i], p), NULL);
+        HANDLE f = CreateFileA(hk_map_path(want, p), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        DWORD put = 0;
+        const BOOL ok = f != INVALID_HANDLE_VALUE && WriteFile(f, b, (DWORD)n, &put, NULL) && put == (DWORD)n;
+        const DWORD err = ok ? 0 : GetLastError();
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+        if (!ok) {
+            hk_log("hiraku-pc: D33: %s couldn't be written (%lu): a card stops after its password", want, err);
+            continue;
+        }
+        snprintf(made + strlen(made), sizeof made - strlen(made), "%s%s", *made ? ", " : "", want);
+    }
+    if (*made) hk_log("hiraku-pc: D33: no item pictures from a shop: empty archives written (%d bytes each, nothing in them): %s", n, made);
+}
+
 // --- starting, ending, the watchdog: the board is there and fine
 CALL4(usbStart) {
     static int n_;
     char p[MAX_PATH];
     for (int i = 0; i < 2; i++)
         if (g_prog->folders[i]) CreateDirectoryA(hk_map_path(g_prog->folders[i], p), NULL);
+    stand_in_archives();
     backup_made();
     return SAID(0);
 }
@@ -1499,6 +1559,38 @@ static void no_catalogue_guard(void) {
     hk_log("hiraku-pc: D33: the catalogue's first character read only when there is one (at %p)", (void *)at);
 }
 
+// 2nd avenue without a catalogue, its avatar: the resident registration's parts menu (HAIR, EYE,
+// MOUTH, decide) draws the avatar from a list of the item frames it wears, which JAA 0x40fcc0 fills
+// from the catalogue's avatar rows. Each name is added by 0x40fc50, the only code that also writes
+// the list's null end; with no rows nothing is added and no end written, and the avatar's drawing
+// (0x402150) walks whatever the list held before (a 1: a read at address 1, the program dies at the
+// menu's first press). The list's first word is made null as the routine starts (what its first
+// addition does anyway), so with no rows the avatar wears nothing. Found by the routine's first 20
+// bytes, checked before it's written; its first 7 (sub esp,0x28; mov eax,[esp+0x34]) moved into
+// the stand-in that runs before it
+static void no_avatar_rows_guard(void) {
+    static const uint8_t pat[] = {0x83, 0xec, 0x28, 0x8b, 0x44, 0x24, 0x34, 0x53, 0x55, 0x56, 0x33, 0xdb, 0x57, 0x83, 0xf8, 0x01,
+                                  0x8b, 0xe9, 0x89, 0x5c};
+    static const uint8_t mask[sizeof pat] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                             0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    int n;
+    uint8_t *at = c33_find(pat, mask, sizeof pat, &n);
+    if (n != 1) return (void)hk_log("hiraku-pc: D33: the avatar's frame list not found (%d such places): without a catalogue the parts menu fails", n);
+    uint8_t *th = VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!th) return (void)hk_log("hiraku-pc: D33: no memory for the avatar's frame list: without a catalogue the parts menu fails");
+    // mov eax,[esp+4] (the list); mov dword [eax],0; sub esp,0x28; mov eax,[esp+0x34]; jmp back
+    static const uint8_t code[] = {0x8b, 0x44, 0x24, 0x04, 0xc7, 0x00, 0, 0, 0, 0, 0x83, 0xec, 0x28, 0x8b, 0x44, 0x24, 0x34, 0xe9, 0, 0, 0, 0};
+    memcpy(th, code, sizeof code);
+    const int32_t back = (int32_t)((uintptr_t)(at + 7) - ((uintptr_t)th + sizeof code));
+    memcpy(th + sizeof code - 4, &back, 4);
+    FlushInstructionCache(GetCurrentProcess(), th, sizeof code);
+    uint8_t jump[7] = {0xe9, 0, 0, 0, 0, 0x90, 0x90};
+    const int32_t to_th = (int32_t)((uintptr_t)th - ((uintptr_t)at + 5));
+    memcpy(jump + 1, &to_th, 4);
+    c33_write(at, jump, sizeof jump);
+    hk_log("hiraku-pc: D33: the avatar's frame list ended even with no catalogue rows (at %p)", (void *)at);
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
     (void)h, (void)r;
     if (why == DLL_PROCESS_ATTACH) {
@@ -1512,7 +1604,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
         hk_log("hiraku-pc: C33: the I/O board, the video board and the touch panel are HIRAKU's (the program: %s)", g_prog->model);
         reads_hook();
         if (g_prog->shop_patches) close_goods(), leave_out_dj();
-        if (!_stricmp(g_prog->exe, "eemall2.exe")) no_catalogue_guard();
+        if (!_stricmp(g_prog->exe, "eemall2.exe")) no_catalogue_guard(), no_avatar_rows_guard();
     }
     return TRUE;
 }

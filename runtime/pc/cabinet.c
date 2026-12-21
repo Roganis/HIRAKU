@@ -742,8 +742,8 @@ static BOOL WINAPI my_GetFileAttributesExA(LPCSTR p, GET_FILEEX_INFO_LEVELS leve
     char b[MAX_PATH];
     return GetFileAttributesExA(mapped(p, b), level, info);
 }
-// The calls that take a mod's files only (HK_PC_MAP isn't theirs): a name given in UTF-16 (the
-// libraries in the game's folder: D3DX's), ...
+// A name given in UTF-16 (the libraries in the game's folder: D3DX's): a mod's files only
+// (HK_PC_MAP isn't its)
 static HANDLE WINAPI my_CreateFileW(LPCWSTR p, DWORD acc, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD cd, DWORD fl, HANDLE t) {
     char a[MAX_PATH];
     WCHAR w[MAX_PATH];
@@ -751,13 +751,16 @@ static HANDLE WINAPI my_CreateFileW(LPCWSTR p, DWORD acc, DWORD share, LPSECURIT
     if (m && MultiByteToWideChar(CP_ACP, 0, m, -1, w, MAX_PATH) > 0) p = w;
     return CreateFileW(p, acc, share, sa, cd, fl, t);
 }
-// ... and a name the game turns into UTF-16 for DirectShow, which opens the movies itself
-// (IGraphBuilder::RenderFile: IIDX's "..\data\movie\NNNN.4"): the mod's file's name instead.
-// Only a whole name with a separator in it is looked for
+// A name the game turns into UTF-16 for DirectShow, which opens the movies itself
+// (IGraphBuilder::RenderFile: IIDX's "..\data\movie\NNNN.4", the IIDX China games'
+// "D:/JDZ-001/contents/data/movie/..."): mapped as the file calls are (a mod's file first,
+// then HK_PC_MAP), so the name Windows opens is the dump's and never a real drive's by
+// accident. Only a whole name with a separator in it is looked for, as ezusb_c33.c's is
 static int WINAPI my_MultiByteToWideChar(UINT page, DWORD fl, LPCCH s, int n, LPWSTR w, int wn) {
     if (s && n == -1 && (page == CP_ACP || page == CP_THREAD_ACP) && (strchr(s, '\\') || strchr(s, '/')) && strlen(s) < MAX_PATH) {
-        const char *m = mod_file(s);
-        if (m) {
+        char b[MAX_PATH];
+        const char *m = mapped(s, b);
+        if (m != s) {
             const int r = MultiByteToWideChar(page, fl, m, -1, w, wn);
             if (r > 0) return r;   // (too long for the game's buffer: the game's own name)
         }
@@ -2164,7 +2167,7 @@ static void *cabinet_hook_for(const char *dll, const char *fn) {
             // the mods' alone (a game without mods: as it was)
             if ((hooks[i].to == (void *)my_FindNextFileA || hooks[i].to == (void *)my_FindClose) && !g_nfolders) return NULL;
             if ((hooks[i].to == (void *)my_GetFileAttributesExA || hooks[i].to == (void *)my_CreateFileW ||
-                 hooks[i].to == (void *)my_MultiByteToWideChar || hooks[i].to == (void *)my_mmioOpenA) && !g_nfiles)
+                 hooks[i].to == (void *)my_mmioOpenA) && !g_nfiles)
                 return NULL;
             // the window and the sound are HIRAKU's only when its window shows the game
             if ((!_stricmp(hooks[i].dll, "user32.dll") || !_stricmp(hooks[i].dll, "dsound.dll")) && !host_shows()) return NULL;

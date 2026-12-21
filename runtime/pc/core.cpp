@@ -96,6 +96,7 @@ extern char **environ;
 #include "pc/c33.h"
 #include "pc/owed.h"
 #include "pc/process.h"
+#include "pc/drivepath.h"
 #include "pc/readahead.h"
 #include "pc/textplan.h"
 #include "shell/logall.h"
@@ -503,10 +504,22 @@ public:
 
         if (!make_link()) return false;
 
+        // A game that names its whole drive (map_drive=1: the IIDX China games, D:/JDZ-001/contents
+        // in the program, its data only a folder in it): the drive itself, last, so the data, the
+        // program's copy and the backup drives above it still win (cabinet.c takes the first match).
+        // Where the drive is here comes from the data folder and the name the game gives it
+        // (D:\JDZ-001\contents\data under D:\JDZ-001: two folders up). Only when asked for, and
+        // only when that name really is under the drive: the other PC games are as they were, and a
+        // dump whose real folders are not in the drive's shape gets no guess (pc/drivepath.h).
+        const std::string drive_root = m["map_drive"] == "1" ? hk::pc::drive_root(data, data_as_, drive) : "";
+        if (m["map_drive"] == "1" && drive_root.empty())
+            fprintf(stderr, "hiraku-pc: map_drive=1, but %s is not under %s: the drive itself is not mapped\n", data_as_.c_str(), drive.c_str());
+
         // What the DLLs are told (runtime/pc/cabinet.h)
         set_env("HK_PC_MAP", data_as_ + "=" + win_path(data) + ";" + drive + "\\prog=" + win_path(save_ + "/prog") + ";" +
                                  save_drive + "=" + win_path(run_e_) + "\\" +
-                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : ""));
+                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : "") +
+                                 (drive_root.empty() ? "" : ";" + drive + "=" + win_path(drive_root)));
         set_env("HK_PC_HZ", "0");   // the shell paces
         set_env("HK_PC_PRESS_TIME", press_time_ ? "1" : "");
         set_env("HK_PC_JUDGE_OFFSET", judge_offset_ ? std::to_string(judge_offset_) : "");
@@ -530,6 +543,7 @@ public:
             if (lower == "rteffect.dll" && c02_driver_) continue;   // HIRAKU's, below
             if ((lower == "ezusb.dll" && !c02_driver_) || lower == "libacio.dll")
                 from = bin_dir() + "/pc/" + (c02_ && lower == "ezusb.dll" ? "c02/" : "") + (c33_ && lower == "ezusb.dll" ? "c33/" : "") + lower;
+            if (lower == "libacio_old.dll" && c02_driver_) from = bin_dir() + "/pc/libacio.dll";   // IIDX 20 China imports it by that name
             if (lower == "ezusb_video.dll" && c33_) from = bin_dir() + "/pc/c33/" + lower;   // the C33 cabinet's video board
             if (!copy_in(from, to_dir + "/" + f)) return false;
         }

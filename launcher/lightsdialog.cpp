@@ -42,9 +42,14 @@ public:
         auto *v = new QVBoxLayout(this);
         v->addWidget(new QLabel(LightsDialog::tr("Choose the LED for <b>%1</b>. The selected output lights up, "
                                                  "so you can see which one it is.").arg(lamp.toHtmlEscaped())));
-        m_box = new QComboBox;
-        for (auto &d : m_devices)
-            if (d.error.empty()) m_box->addItem(qs(d.name) + "  (" + qs(d.id) + ")", qs(d.id));
+        // TR: "×" is the button beside a lamp that clears it
+        auto *several = new QLabel(LightsDialog::tr("A lamp can light several LEDs: assign it again to add one (× clears them all)."));
+        several->setWordWrap(true);
+        v->addWidget(several);
+        m_box = new QComboBox;   // (two controllers of one model: "<name> #2  (1ccf:8048:0@2)", each its own entry)
+        for (int k = 0; k < (int)m_devices.size(); k++)
+            if (m_devices[(size_t)k].error.empty())
+                m_box->addItem(qs(hk::hidout::shown_name(m_devices[(size_t)k])) + "  (" + qs(m_devices[(size_t)k].id) + ")", k);
         v->addWidget(m_box);
         m_list = new QListWidget;
         v->addWidget(m_list, 1);
@@ -66,9 +71,8 @@ public:
     QString result() const { return m_list->currentItem() ? m_list->currentItem()->data(Qt::UserRole).toString() : QString(); }
 private:
     const Device *device() const {
-        for (auto &d : m_devices)
-            if (qs(d.id) == m_box->currentData().toString()) return &d;
-        return nullptr;
+        const QVariant k = m_box->currentData();
+        return k.isValid() && k.toInt() >= 0 && k.toInt() < (int)m_devices.size() ? &m_devices[(size_t)k.toInt()] : nullptr;
     }
     void fill() {
         m_list->clear();
@@ -247,7 +251,7 @@ void LightsDialog::reject() {
 void LightsDialog::refreshDevices() {
     m_devices = hk::hidout::enumerate();
     QStringList ok, refused;
-    for (auto &d : m_devices) (d.error.empty() ? ok : refused) << qs(d.name);
+    for (auto &d : m_devices) (d.error.empty() ? ok : refused) << qs(hk::hidout::shown_name(d));
     // TR: %1 is the controllers' names, joined by " · "
     m_devLabel->setText(!ok.isEmpty()      ? tr("Controllers with LEDs: %1").arg(ok.join(" · "))
                         : refused.isEmpty() ? tr("No controller with LEDs found.")
@@ -383,9 +387,8 @@ void LightsDialog::refreshRow(int k) {
         hk::hidout::Spec sp;
         QString name = s;
         if (hk::hidout::parse_spec(s.toStdString(), sp))
-            for (auto &d : m_devices)
-                if (d.vid == sp.vid && d.pid == sp.pid && (sp.interface < 0 || d.interface == sp.interface))
-                    name = qs(d.name) + " · " + qs(hk::hidout::field_label(d, sp.field));
+            if (const Device *d = hk::hidout::pick(m_devices, sp))   // (the second of a model is not the first)
+                name = qs(hk::hidout::shown_name(*d)) + " · " + qs(hk::hidout::field_label(*d, sp.field));
         shown << name;
     }
     row.button->setText(shown.isEmpty() ? tr("— (click to assign)") : shown.join(", "));

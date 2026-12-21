@@ -60,6 +60,13 @@ target_link_libraries(gcu_replay PRIVATE hiraku_rt)
 add_executable(test_hiddesc hid/test_hiddesc.cpp)
 target_link_libraries(test_hiddesc PRIVATE hiraku_cabinet)
 add_test(NAME hid_outputs COMMAND test_hiddesc)
+# ... and their devices (runtime/host/hidout.cpp): the names lights files give them, two controllers
+# of one model told apart, the reports each is sent; against pretend devices (no HID device is opened)
+if(TARGET hiraku_hidout)
+  add_executable(test_hidout hid/test_hidout.cpp)
+  target_link_libraries(test_hidout PRIVATE hiraku_hidout)
+  add_test(NAME hid_devices COMMAND test_hidout)
+endif()
 
 # Konami ACIO devices on the PC (runtime/host/acio.h). Real card readers: the serial reader's dialogue against a pretend reader on a pseudo-terminal
 # (Linux only: Windows has no pseudo-terminals to pretend with)

@@ -4,7 +4,7 @@
 //
 // Lights file (one per line, '#' comments), lamp names from runtime/shell/cabinet.cpp:
 //     <lamp> = <output>[, <output>...]
-//   output:   hid:<vid>:<pid>[:<interface>]/<n>   (see hidout.h)
+//   output:   hid:<vid>:<pid>[:<interface>][@<unit>]/<n>   (see hidout.h)
 //
 // Socket (UNIX stream, text): on connect the server sends
 //     hiraku-lights 1 <game> <family>

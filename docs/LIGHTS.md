@@ -34,6 +34,13 @@ The names are the ones lights files and the socket use (table: `runtime/shell/ca
 | pop'n music 1–3 (DJ Main) | Button Lamp 1–9, Top Lamp 1–5, Side Lamp 1–4: the same names as Firebeat pop'n. Worked out from what pop'n music 1 does with the bits; which top lamp is topmost isn't known |
 | pop'n stage (DJ Main) | Button Lamp 1–10, Left/Middle/Right Selection Lamp, Left/Right Red-Green Light, Left/Right Yellow-Blue Light (the four lights the IO TEST names after buttons 1–4); Light B13–B15 not seen lit in a test |
 | pop'n music 9–14 (Konami Python) | Button Lamp 1–9, Top Lamp 1–5, Side Lamp 1–4: the same names again. Read off the game's LAMP CHECK (test mode, I/O CHECK): SW-LAMP 1–9, HI-LAMP 1–5, LEFT-LAMP 1–2 then RIGHT-LAMP 1–2. Which top lamp is topmost isn't known |
+| beatmania IIDX (Twinkle and PC) | P1 Key Lamp 1–7, P2 Key Lamp 1–7, P1/P2 Start Lamp, VEFX Lamp, Effect Lamp, Credit Lamp, Spotlight 1–8, Neon, Board LED 1–9 |
+| Dance Dance Revolution (System 573) | P1/P2 Foot Up, Left, Right and Down, P1/P2 Start Lamp, Body Left/Right Low/High, Speaker Neon (as MAME names them). A side's Left and Right buttons have no lamp of their own: see "One lamp, several LEDs" below |
+| Dance Dance Revolution Solo | Extra Ball 1–4, Speaker, Start Lamp, Body Center/Left/Right |
+| Dance Maniax | Blue IO Lamp 0–11, Red IO Lamp 0–11 (the sensors), Spot Light Yellow/Blue/Pink, P1/P2 Start Lamp, and the Left and Right buttons' lamps: Left 0, Right 0, Left 1, Right 1, numbered as MAME's outputs. By their bits Left 1 and Right 1 sit beside P1 Start Lamp, Left 0 and Right 0 beside P2 Start Lamp; which side each is on isn't checked: F9 in the game shows it |
+| Mambo a GoGo | Conga Left/Centre/Right, Fire Lamp Left/Right, Fire Fan Left/Right, Start Lamp, Select Left Lamp, Select Right Lamp |
+| DrumMania (System 573) | Hi-Hat, High Tom, Low Tom, Snare, Cymbal, Start Lamp, Select Lamp (one lamp for both select buttons), Spot Left/Right, Neon Top, Neon Woofer |
+| GuitarFreaks (System 573) | Spot Left, Spot Right, Start Lamp P1, Start Lamp P2 |
 
 Every cabinet also has **Status LED 1–8**: the board's diagnostic LEDs, which blink while the game runs, except the Konami Python ones (the interface board's LEDs aren't emulated).
 
@@ -50,7 +57,32 @@ Button Lamp 1 = hid:1ccf:8048:0/0
 Button Lamp 2 = hid:1ccf:8048:0/1, hid:1ccf:8048:0/9   # two LEDs for one lamp
 ```
 
-`hid:<vendor>:<product>[:<interface>]/<n>` is the n-th output field (counting from 0) in the device's HID report descriptor. The IDs are in hex. The launcher's **Assign** dialog lists the fields by usage ("Ordinal 3", "LED: Generic Indicator", ...) and lights each one as you select it, so you don't have to count them yourself.
+`hid:<vendor>:<product>[:<interface>][@<unit>]/<n>` is the n-th output field (counting from 0) in the device's HID report descriptor. The IDs are in hex. The launcher's **Assign** dialog lists the fields by usage ("Ordinal 3", "LED: Generic Indicator", ...) and lights each one as you select it, so you don't have to count them yourself.
+
+### Two controllers of the same model
+
+Two controllers of one model have the same IDs, so `@2` names the second one (`@3` a third); without it, or with `@1`, an output is the first one's:
+
+```
+P1 Start Lamp = hid:1ccf:8048:0/9
+P2 Start Lamp = hid:1ccf:8048:0@2/9
+```
+
+The launcher's **Assign** dialog lists each of them (`#1`, `#2` after the name) and writes this for you: the LED that lights up as you select an output shows which controller you're on. Up to 1.0.1, every output of a model went to the first controller found, and the second one stayed dark; a lights file made then has every lamp on the first one, so assign the second one's lamps again.
+
+Which one is the first: by serial number if the controllers have serial numbers that differ, and otherwise by the USB port each is plugged into. So controllers without serial numbers keep their lamps while they stay in their ports; if the two sides' lamps are swapped after moving a cable, swap the cables back, or assign them again. A game's log says where each name went: `lights: 1ccf:8048:0@2 = <name> (12 outputs), device 2 of 2 of its model`.
+
+### One lamp, several LEDs
+
+A lamp can light any number of LEDs: several outputs on its line, on one controller or on several. In the launcher, assign the lamp again to add an LED (**×** clears them all).
+
+This is also how to light a button the game has no lamp for. Dance Dance Revolution, for example, drives one lamp for each side's panel (its own lamp check lists them as START 1P and START 2P), and none for the Left and Right buttons beside Start. To light all three of a side's buttons, give `P1 Start Lamp` the three LEDs:
+
+```
+P1 Start Lamp = hid:1ccf:8048:0/8, hid:1ccf:8048:0/9, hid:1ccf:8048:0/10
+```
+
+If a controller's LED isn't in the Assign dialog's list at all, tick **Show every output** there (below).
 
 How HIRAKU drives the outputs:
 - On is the field's logical maximum, off its minimum.

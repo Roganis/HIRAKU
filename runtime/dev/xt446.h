@@ -36,6 +36,10 @@ public:
     // running made-up programs (seed onwards), compared after every sample. "" when they agree,
     // "skip: ..." where this build makes no code, else what differed (tests/jit).
     static std::string h8_selftest(unsigned seed, int programs, int samples);
+    // The SWP30's LFO block HIRAKU's way and MAME's (HK_SWP30_LFO=0; third_party/mame/README.md),
+    // with no ROM: the pitch's swing around the note, its size, a turn's length with and without
+    // the step's second range. "" when both are as described, else what is not (tests/dev).
+    static std::string lfo_selftest();
 
     // statistics
     uint64_t samples() const;

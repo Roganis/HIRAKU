@@ -1010,6 +1010,11 @@ add_test(NAME meg_jit COMMAND test_meg_jit)
 add_executable(test_h8_jit jit/test_h8_jit.cpp)
 target_link_libraries(test_h8_jit PRIVATE hiraku_xt446)
 add_test(NAME h8_jit COMMAND test_h8_jit)
+# the XT446's vibrato: the SWP30's LFO block HIRAKU's way (the pitch around the note, the step's
+# second range) and MAME's (HK_SWP30_LFO=0), on a block of its own (no ROM)
+add_executable(test_swp30_lfo dev/test_swp30_lfo.cpp)
+target_link_libraries(test_swp30_lfo PRIVATE hiraku_xt446)
+add_test(NAME swp30_lfo COMMAND test_swp30_lfo)
 # ... and the PlayStation R3000's blocks made at run time (runtime/sys573/mipsjit.cpp) against MAME's
 # interpreter: random programs on two bare CPUs, compared every 1/2000 s. No game needed
 add_executable(test_r3000_jit jit/test_r3000_jit.cpp)

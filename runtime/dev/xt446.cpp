@@ -8,10 +8,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <fstream>
+#include <string>
 #include <vector>
 
 #include "dev/xt446_h8jit.h"
@@ -266,6 +269,86 @@ std::string Xt446::meg_selftest(unsigned seed, int rounds) {
         s->machine.reset();
     }
     return a.dev->m_swp30->hk_meg_selftest(*b.dev->m_swp30, seed, rounds);
+}
+
+}  // namespace hk
+
+// The SWP30's LFO block HIRAKU's way and MAME's (third_party/mame/README.md; HK_SWP30_LFO), on a
+// block of its own from the start of a turn to its end: where the pitch swings, how far, and how
+// long the turn takes with and without the register's bit 13.
+std::string swp30_device::hk_lfo_selftest() {
+    struct Turn { int lo, hi, samples; double mean; };
+    auto turn = [this](u16 reg, std::string &err) {
+        lfo_block l;
+        l.clear();
+        l.type_step_pitch_w(reg);
+        if (l.type_step_pitch_r() != reg) err = "the register doesn't read back as written";
+        Turn t{INT32_MAX, INT32_MIN, 0, 0};
+        for (u32 before = 0; l.m_counter >= before && t.samples < 0x80000; t.samples++) {
+            const int p = l.get_pitch();
+            t.lo = std::min(t.lo, p), t.hi = std::max(t.hi, p), t.mean += p;
+            before = l.m_counter;
+            l.step(machine());
+        }
+        t.mean /= t.samples;
+        return t;
+    };
+    const bool was = s_hk_lfo_mame;
+    std::string err;
+    auto check = [&err](bool ok, const std::string &what) {
+        if (!ok && err.empty()) err = what;
+    };
+    static const char *const types[3] = {"saw", "triangle", "rectangle"};
+    for (int type = 0; type < 3 && err.empty(); type++)
+        for (int coarse = 0; coarse < 2; coarse++)
+            for (int depth : {1, 10, 82, 127}) {
+                const u16 reg = (u16)(type << 14 | 31 << 8 | coarse << 7 | depth);
+                const int unit = coarse ? 8 * depth : depth;   // (the depth in the fine range's units)
+                const double slack = 1.0 + unit / 256.0;       // (the shift's rounding; the triangle's top, 0xffe)
+                const std::string name = std::string(types[type]) + (coarse ? ", coarse " : ", fine ") + std::to_string(depth) + ": ";
+                s_hk_lfo_mame = false;
+                const Turn h = turn(reg, err);
+                s_hk_lfo_mame = true;
+                const Turn m = turn(reg, err);
+                // HIRAKU's: as far down as up (to the unit the shift rounds away), no lean
+                check(h.lo == -unit && (h.hi == unit - 1 || h.hi == unit), name + "the pitch swings " + std::to_string(h.lo) + ".." + std::to_string(h.hi) +
+                                                                               ", not as far down as up");
+                check(type == 2 || std::abs(h.mean) <= slack, name + "the pitch leans by " + std::to_string(h.mean));
+                // MAME's: a quarter of the swing down, three quarters up, sharp by half the depth
+                check(m.lo == -((unit + 1) / 2) && std::abs(m.hi - (3 * unit) / 2) <= 1,
+                      name + "MAME's way swings " + std::to_string(m.lo) + ".." + std::to_string(m.hi));
+                check(type == 2 || std::abs(m.mean - unit / 2.0) <= slack, name + "MAME's way leans by " + std::to_string(m.mean));
+                // the same swing from end to end, and the same turn
+                check(std::abs((h.hi - h.lo) - (m.hi - m.lo)) <= 1, name + "the swing from end to end differs from MAME's");
+                check(h.samples == m.samples, name + "a turn's length differs from MAME's");
+            }
+    // a turn is 0x3fc00 / step samples: step 31 either way; step 4 with bit 13 as step 32 HIRAKU's
+    // way (5.4 Hz), as step 4 MAME's (0.68 Hz)
+    auto near = [](int samples, int step) { return std::abs(samples - 0x3fc00 / step) <= 0x3fc00 / step / 100; };
+    for (bool mame : {false, true}) {
+        s_hk_lfo_mame = mame;
+        const char *way = mame ? "MAME's way, " : "";
+        const Turn a = turn(0x4000 | 31 << 8 | 82, err), b = turn(0x6000 | 4 << 8 | 82, err), c = turn(0x6000 | 31 << 8 | 82, err);
+        check(near(a.samples, 31), std::string(way) + "step 31: a turn of " + std::to_string(a.samples) + " samples");
+        check(near(b.samples, mame ? 4 : 32), std::string(way) + "step 4 with bit 13: a turn of " + std::to_string(b.samples) + " samples");
+        check(near(c.samples, mame ? 31 : 248), std::string(way) + "step 31 with bit 13: a turn of " + std::to_string(c.samples) + " samples");
+        check(b.lo == a.lo && b.hi == a.hi, std::string(way) + "bit 13 changes the pitch's swing");
+    }
+    s_hk_lfo_mame = was;
+    return err;
+}
+
+namespace hk {
+
+std::string Xt446::lfo_selftest() {
+    Impl a;   // a card with blank ROMs: started and reset, never run
+    a.machine.add_region("maincpu", std::vector<u8>(0x200000, 0));
+    a.machine.add_region("swp30", std::vector<u8>(0x1800000, 0));
+    a.machine.add_region("sintab", swp30_sin_table());
+    a.dev = &XT446(a.machine.config(), "xt446");
+    a.machine.start();
+    a.machine.reset();
+    return a.dev->m_swp30->hk_lfo_selftest();
 }
 
 std::string Xt446::h8_selftest(unsigned seed, int programs, int samples) {

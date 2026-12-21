@@ -1919,6 +1919,12 @@ msgctxt "LightsDialog"
 msgid "Choose the LED for <b>%1</b>. The selected output lights up, so you can see which one it is."
 msgstr "<b>%1</b> に使う LED を選んでください。選択中の出力が点灯するので、どれなのかがわかります。"
 
+#. "×" is the button beside a lamp that clears it
+#: launcher/lightsdialog.cpp
+msgctxt "LightsDialog"
+msgid "A lamp can light several LEDs: assign it again to add one (× clears them all)."
+msgstr "1 つのランプで複数の LED を点灯できます。もう一度割り当てると追加されます（× ですべてクリア）。"
+
 #: launcher/lightsdialog.cpp
 msgctxt "LightsDialog"
 msgid "Show every output (also those that do not look like lamps)"

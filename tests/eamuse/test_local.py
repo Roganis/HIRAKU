@@ -270,7 +270,10 @@ try:
           "GET /cards/CARD/eemall: the station's state and the card's points, never its number")
     s, _, b = ask(port, 'GET', '/api/v1/cards/not.a.card/eemall', headers=C)
     check(s == 404, f'GET /cards/WORD/eemall, not a card number: 404 ({s})')
-    check(not any(pin.encode() in a for a in answers for pin in (PIN_A, PIN_B, PIN_NEW)), f'no PIN in any of the {len(answers)} answers')
+    # (as whole numbers: an answer's random value or a time may hold a PIN's four digits by chance)
+    leaks = [a for a in answers for pin in (PIN_A, PIN_B, PIN_NEW)
+             if re.search(rb'(?<![0-9A-Za-z])' + pin.encode() + rb'(?![0-9A-Za-z])', a)]
+    check(not leaks, f'no PIN in any of the {len(answers)} answers')
 
     # --- the second address still works (once), in another "browser"
     s, h, _ = ask(port, 'GET', f'/signin?t={token2}')

@@ -1070,7 +1070,7 @@ msgstr "ショップ："
 #, qt-format
 msgctxt "Eemall"
 msgid "The price setting is %1 points: the shop isn't made again at it yet."
-msgstr ""
+msgstr "価格の設定は %1 ポイントです。ショップはまだこの価格で作り直されていません。"
 
 #: launcher/eemall.cpp
 msgctxt "Eemall"
@@ -3079,7 +3079,7 @@ msgstr "%1 はまだプレイできません。"
 #: launcher/mainwindow.cpp
 msgctxt "MainWindow"
 msgid "The ee'MALL shop is being made: the station starts when it is ready…"
-msgstr ""
+msgstr "ee'MALL のショップを作成中です。準備ができしだいステーションを起動します…"
 
 #: launcher/mainwindow.cpp
 #, qt-format

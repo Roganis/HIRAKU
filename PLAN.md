@@ -282,7 +282,7 @@ The System 573 core (`runtime/sys573/`, `core = "sys573"`) is MAME's PS1 and 573
 framework shim (CPU, GTE, GPU, SPU, MDEC, flash, M48T58, ADC0834, CR-589 ATAPI, cassettes, PC Card
 slots, the analog and digital I/O boards with FPGA and MAS3507D), the R3000 interpreted and matched
 with MAME cycle for cycle; `third_party/mame/README.md` lists every change to MAME's files. There
-are 90 manifests: the analog-board games, the DDR digital line to EXTREME with Solo, GuitarFreaks
+are 94 manifests: the analog-board games, the DDR digital line to EXTREME with Solo (§60), GuitarFreaks
 3rd–11th and DrumMania 2nd–10th with their sessions, Dance Maniax and Mambo a GoGo. Almost all run
 in lockstep with MAME at the pin from the first-boot install to a song (§24). How to play them:
 `docs/PLAY.md`.
@@ -1302,3 +1302,75 @@ Checked: `tests/tools/test_update_channels.py` (ctest `update_channels`: the ord
 - Nothing asked of GitHub: the releases' list, its `prerelease` and `draft` fields and its order are as GitHub documents them, tried only with made-up `file:` JSON. A list longer than 30 releases is cut there (the newest are first).
 - The workflow's `--prerelease` path never run (no beta tag pushed yet); nor a beta package built (its `VERSION`, the Windows version resource from a beta tag: the CMake lines were tried on their own).
 - The games' notice with the beta channel never run in a game.
+
+## 60. Dance Dance Revolution Solo 2000, 4thMIX Solo and Kids (Konami GS)
+
+Asked 2026-12-21: the Solo games still missing, and DDR Kids.
+
+**Solo 2000 (`ddrs2k`, `ddrs2kj`) and 4thMIX Solo (`ddr4ms`, `ddr4msj`).** Nothing new in the
+core: Solo 2000 is `k573d` with the Solo lamp callback and `cassyyi` (Solo Bass Mix's board, 3rdMIX's
+cassette pair), 4thMIX Solo is 4thMIX PLUS Solo's machine (`cassxzi`, the 32 MiB PC Card, the memory
+card reader). The manifests are `tools/gen573.py`'s. What kept them out in October was media: the
+cassette files MAME reads changed after 0.243, and with the older ones MAME and HIRAKU stop at the
+same error. Each set: the first boot with the install cassette and a game from what it left, in
+lockstep with MAME at the pin (main RAM and snapshots), and the two as regress cases
+(`<set>-install`, `<set>-play`). 4thMIX Solo's install asks Test at NOTE 604; its next boot's
+NOTE 600 passes by itself. 0.5 to 0.7 ms a frame without recorded code.
+
+`oracle/lockstep.sh` now passes `--mame-sound` for the 573 and Twinkle, as `tools/regress.py`
+does: with the default 1 ms sound updates a voice's end shows in the SPU's envelope register a
+frame before MAME's 50 Hz updates show it, and every DDR play run differed from MAME in RAM alone
+(pictures never). That is a departure of the default worth knowing: a game that reads the
+register sees it a frame early.
+
+**DDR Kids (`ddrkids`): a new core, `konamigs`** (`runtime/konamigs/`, binary `hiraku-konamigs`).
+Konami's GSAN1 board: SH-3 HD6417709 at 64 MHz, the Q2SD graphics chip, YMZ280B, a CompactFlash
+card on a memory-mapped ATA port, an RTC-4553, 400x300 at 60 Hz, 24 kHz.
+- **MAME's devices on the shim**, as the 573 and Twinkle: `cpu/sh` (the SH7709), `sound/ymz280b`,
+  `machine/s3520cf` (the RTC), the 573's ATA bus and the shim's hard disk for the card; the board
+  is a port of `konamigs.cpp`'s `gsan_state` for the `gsan` machine, its Q2SD renderer included.
+  The medal games on the same board (hopper, their maps) are not ported.
+- **The SH-3 is MAME's interpreter.** MAME's SH cores carry a UML recompiler; the shim has no UML,
+  so `hiraku-edits.py` cuts it out (the cache, the front-ends, the generators, `drc_start`). The
+  oracle is MAME with `-nodrc`. MAME's recompiler and interpreter do not agree on this game (main
+  RAM differs from frame 6), so "matches MAME" here means its interpreter.
+- **A shim departure found by the first difference** (frame 158): a handler narrower than the bus
+  got its unit's whole mask on a narrower access, where MAME passes the lanes touched; the GS's
+  video RAM is a 16-bit handler written a byte at a time through `COMBINE_DATA`.
+  `address_space::m_unit_access_mask`, set by this board alone; the other cores keep the whole
+  mask they were matched with.
+- **Waiting loops taken whole.** The game waits on the Q2SD's status with the SH-3's cache off,
+  about 132,000 turns a frame. A jump back to the same place in the same timeslice with every
+  register the same, no write and no read outside the board's quiet range (the Q2SD's registers,
+  which only writes and the vertical blank change) takes the slice's remaining whole turns at
+  once, with their cycles. 13.8 to 2.0 ms a frame; pictures, sound and per-frame RAM unchanged
+  (`HK_GS_IDLE=0`: every turn run). The worst frames, about 25 ms, are a song's load: plain
+  interpretation.
+- **Sound:** the YMZ280B's 88.2 kHz stream, two samples averaged to one for the 44.1 kHz mix.
+- **The player's side:** family `ddrkids` (four panels, Start, Select L/R, the hidden S1/S2
+  unbound; lamps: the three buttons', L1–L3, R1–R3, the coin counter, all active low), the board's
+  sixteen DIP switches through `games/ddrkids/dips.txt` and `--dip` (`tools/mamedips.py` splits a
+  port wider than a byte into byte banks), ingest (`ingest_konamigs`: the set and the card's CHD,
+  kept, copied or extracted), the launcher's tables, the base volume (0 dB: a song measures
+  -17.9 LUFS), fast start-up at 4 s, the menu's picture at 19 s, the release's lists.
+- **Saves:** none. No sector of the card is written in a boot, the test menu or a credit, and the
+  clock's 15 bytes stay the set's; the card's writes stay in memory for the run.
+
+Checked: lockstep with MAME `-nodrc` (`oracle/scripts/ddrkids-boot.his`, 3,600 frames;
+`ddrkids-play.his`, 8,100 frames, a stage to its result): main RAM on every compared frame and
+every snapshot; 5,400 frames of attract with RAM hashed on every frame; the sound's length and a
+0.999 correlation with MAME's after resampling. Regress `ddrkids-boot`, `ddrkids-play`. The
+window in a nested compositor with no sound device (the picture, the overlays, a screenshot, a
+recording, the menu's picture). The Windows build's `ddrkids-boot` digest under Wine equals
+Linux's.
+
+**Not checked**
+- Nothing played by hand or heard: no real pad, keys, speakers, light controller or cabinet, for
+  Solo or Kids. The launcher was built and its tests run, never started.
+- Real Windows; under Wine only a headless boot of Kids. The Solo sets were not run on Windows.
+- Kids' music against its steps: MAME's driver says they drift, and nothing was measured. Its
+  DIP switches other than the defaults. What S1/S2 and the six cabinet lamps are on a cabinet.
+- Kids' slow frames (a song's load) on a small PC; an SH-3 code generator (§45) would be the next
+  step if they show.
+- 4thMIX Solo's run played the four-panel style: no six-panel chart judged on those two sets.
+- The medal games of the GS board.

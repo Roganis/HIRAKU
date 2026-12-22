@@ -114,6 +114,11 @@ QString Game::howTo() const {
                   "(.zip, .7z or a folder), its program CD, the player's Video CD (or, from 6th style "
                   "on, its DVD) and its hard disk (CHDs).\n\n%3")
             .arg(title, mame, drop);
+    if (core == "konamigs" && status == NotInstalled)   // Konami GS: the set and the CompactFlash card
+        // TR: %1 is the game's title, %2 the MAME set's name, %3 the paragraph on dropping the files
+        return tr("HIRAKU has no data for %1 yet. You need your own dumps: the MAME ROM set \"%2\" "
+                  "(.zip, .7z or a folder) and its CompactFlash card (a CHD).\n\n%3")
+            .arg(title, mame, drop);
     if (core == "pc") {   // a PC game: Konami's own program in HIRAKU's cabinet (hiraku-pc)
         if (status == NotInstalled) {
             // TR: what the game's folder holds, in "...as the cabinet's drive holds it: %2" (C02, JAA, JAB, prog, data: folder names)
@@ -182,7 +187,7 @@ QString Game::howTo() const {
     }
     // TR: %1 is the game's title, %2 its program's path, %3 HIRAKU's folder, %4 the commands to run there
     const char *notBuilt = QT_TRANSLATE_NOOP("Game", "The data for %1 is installed, but %2 has not been built yet.\n\nIn %3:\n\n%4");
-    if (family.startsWith("dj") || core == "sys573" || core == "twinkle") {   // DJ Main, 573, Twinkle: no recompilation
+    if (family.startsWith("dj") || core == "sys573" || core == "twinkle" || core == "konamigs") {   // DJ Main, 573, Twinkle, GS: no recompilation
         if (status == NotInstalled)
             // TR: %1 is the game's title, %2 the MAME set's name, %3 the paragraph on dropping the files
             return tr("HIRAKU has no data for %1 yet. You need your own dumps: the MAME ROM set \"%2\" "
@@ -240,7 +245,7 @@ QList<Game> scanGames() {
         // and Twinkle games run from one binary per core, told the game with --game)
         bool built = false;
         QStringList names = {"hiraku-" + g.id};
-        if (g.core == "djmain" || g.core == "sys573" || g.core == "twinkle" || g.core == "python" || g.core == "pc")
+        if (g.core == "djmain" || g.core == "sys573" || g.core == "twinkle" || g.core == "konamigs" || g.core == "python" || g.core == "pc")
             names << "hiraku-" + g.core;
         if (g.core.isEmpty() || g.core == "firebeat") names << "hiraku-firebeat";   // the executor (PLAN.md section 27)
         for (const QString &name : names) {
@@ -270,7 +275,7 @@ Shelf shelf(const Game &g) {
         {"beatmania", {"djbm", "bm3"}},
         {"beatmania IIDX", {"iidx"}},
         {"pop'n music", {"djpopn", "djpstage", "popn", "pypopn", "pcpopn", "pcpopnhc"}},
-        {"Dance Dance Revolution", {"ddr", "ddrsolo"}},
+        {"Dance Dance Revolution", {"ddr", "ddrsolo", "ddrkids"}},
         {"GuitarFreaks", {"gtrf"}},
         {"DrumMania", {"drmn"}},
         {"Keyboardmania", {"kbm"}},
@@ -282,7 +287,7 @@ Shelf shelf(const Game &g) {
     // the systems, by their first game's year
     static const QList<QPair<QString, QString>> systems = {
         {"djmain", "DJ Main"}, {"sys573", "System 573"}, {"twinkle", "Twinkle"},
-        {"firebeat", "Firebeat"}, {"python", "Konami Python"}, {"pc", "PC"},
+        {"firebeat", "Firebeat"}, {"konamigs", "Konami GS"}, {"python", "Konami Python"}, {"pc", "PC"},
     };
     Shelf s{g.family, g.core, (int)series.size(), (int)systems.size()};
     for (int k = 0; k < series.size(); k++)
@@ -306,6 +311,7 @@ Look familyLook(const QString &family) {
            : family == "kbm"  ? Look{QColor(0x2e, 0x9e, 0x6a), "KBM"}
            : family == "ddr"  ? Look{QColor(0x8a, 0x2b, 0xc8), "DDR"}
            : family == "ddrsolo" ? Look{QColor(0x8a, 0x2b, 0xc8), "Solo"}
+           : family == "ddrkids" ? Look{QColor(0x8a, 0x2b, 0xc8), "Kids"}
            : family == "dmx"  ? Look{QColor(0x1e, 0xa0, 0xb4), "DMX"}
            : family == "mambo" ? Look{QColor(0xe0, 0x8c, 0x1e), "Mambo"}
            : family == "drmn" ? Look{QColor(0xc8, 0x3a, 0x2b), "DM"}

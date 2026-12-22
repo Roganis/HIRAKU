@@ -18,7 +18,8 @@ HIRAKU ships no game data: you bring your own dumps.
 |---|---|---|
 | **DJ Main** | beatmania 1st MIX to THE FINAL, hiphopmania, pop'n music 1–3, pop'n stage (29 sets) | Play; matches MAME clock for clock |
 | **Firebeat** | beatmania III (all five), pop'n music 4–8, Animelo 1/2, Mickey Tunes!, ParaParaParadise, Keyboardmania | beatmania III and ParaParaParadise play; pop'n music and Keyboardmania boot, some songs play |
-| **System 573** | Dance Dance Revolution, GuitarFreaks, DrumMania, Dance Maniax, Percussion Freaks, Mambo A Go-Go (90 sets) | In lockstep with MAME, plus e-AMUSEMENT and GuitarFreaks × DrumMania session play, which MAME doesn't run |
+| **System 573** | Dance Dance Revolution, GuitarFreaks, DrumMania, Dance Maniax, Percussion Freaks, Mambo A Go-Go (94 sets) | In lockstep with MAME, plus e-AMUSEMENT and GuitarFreaks × DrumMania session play, which MAME doesn't run |
+| **Konami GS** | Dance Dance Revolution Kids | Runs as MAME's interpreter does, clock for clock; not yet played by hand |
 | **Twinkle** | beatmania IIDX 1st style to 8th style, Substream, the club kits (18 sets) | Play, with the background videos MAME doesn't show |
 | **Konami Python** | pop'n music 9–14, DrumMania V and V2 | pop'n music plays, with e-AMUSEMENT and NET TAISEN; DrumMania V and V2 run |
 | **BEMANI PC** | pop'n music 15–18, beatmania IIDX 9th style to 16 EMPRESS and 18 and 20 China, the ee'MALL 1st Avenue shop station | Play, with e-AMUSEMENT (not the China games: no e-AMUSEMENT for them, and an unpacked copy of the program is needed); Windows programs, run under Wine on Linux (the China games checked on real Windows). ee'MALL: a visit, its mini-games and a shop made again from your pop'n music 12 and 13 (Konami's own is lost) |
@@ -68,7 +69,7 @@ The Konami Python core builds inside PCSX2 Reliquary's own build: `oracle/pcsx2/
 
 ## How it works
 
-Firebeat games are statically recompiled from PowerPC to C (the packages, which carry no game code, run the same analysis through an executor). DJ Main, System 573, Twinkle and Python run as cores behind one shell: interpreters, recompilers fed by recordings, or a hosted emulator (PCSX2 Reliquary). BEMANI PC games run Konami's own program, with HIRAKU's DLLs as the cabinet around it. More in [docs/RECOMP.md](docs/RECOMP.md) and [PLAN.md](PLAN.md).
+Firebeat games are statically recompiled from PowerPC to C (the packages, which carry no game code, run the same analysis through an executor). DJ Main, System 573, Twinkle, Konami GS and Python run as cores behind one shell: interpreters, recompilers fed by recordings, or a hosted emulator (PCSX2 Reliquary). BEMANI PC games run Konami's own program, with HIRAKU's DLLs as the cabinet around it. More in [docs/RECOMP.md](docs/RECOMP.md) and [PLAN.md](PLAN.md).
 
 ## Licence
 

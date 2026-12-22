@@ -8,7 +8,7 @@
 #   tools/release.sh windows OUT_DIR          (with tools/win-deps.sh's out/win-deps)
 #
 # The build has HK_GAME_BINARIES off: one binary per core (hiraku-djmain, hiraku-sys573,
-# hiraku-twinkle, told the game with --game), no Firebeat games, no recorded blocks or MEG
+# hiraku-twinkle, hiraku-konamigs, told the game with --game), no Firebeat games, no recorded blocks or MEG
 # programs, whatever build/ holds. OUT_DIR gets hiraku-linux-x86_64.tar.xz or
 # hiraku-windows-x86_64.zip, both portable (their saves stay in their own user/ folder).
 # HK_TESTS=ON builds the unit tests too (ctest --test-dir BUILD), as a push to main does.

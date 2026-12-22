@@ -1,0 +1,23 @@
+# Dance Dance Revolution Kids (GQAN4 JAA), Konami 2000: Konami's GSAN1 board (MAME's konamigs.cpp)
+id = "ddrkids"
+title = "Dance Dance Revolution Kids"
+family = "ddrkids"      # DDR Kids cabinet: four panels, Start, Select L/R, two hidden switches
+mame = "ddrkids"        # MAME set name, used by the oracle
+core = "konamigs"       # Konami GS (runtime/konamigs/): MAME's SH-3 interpreter, YMZ280B, RTC-4553
+boot_seconds = 4        # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 19      # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+# MAME flags this set IMPERFECT_TIMING (the driver's notes: the music drifts from the steps) and
+# IMPERFECT_GRAPHICS (a basic Q2SD renderer). HIRAKU matches MAME's machine.
+
+[roms]
+program = "gqan4-a.u17" # the SH-3's boot ROM (27C512)
+rtc = "nvram.u9"        # the RTC-4553's 15 bytes of backup memory, as the set has them
+
+[board]
+# the 16 DIP switches, MAME's defaults: Difficulty Medium, 1 coin 1 credit, free play off,
+# demo sounds on, demo volume high, max stage 3 (dips.txt names them; the launcher's DIP switches
+# change them with --dip)
+dsw = 0x0b03
+
+[cf]
+chd = "gqan4_b-005"     # the CompactFlash card (64 MiB): the program and its data, read in place

@@ -40,7 +40,7 @@ endif()
 # The profiles stay out of the repo: they come from running the games.
 # HK_GAME_BINARIES off: a release's build, with nothing in it that comes from a game (PLAN.md
 # section 28): no Firebeat game binaries, no recorded 573/Twinkle blocks or XT446 MEG programs,
-# only the cores' own binaries (hiraku-djmain, hiraku-sys573, hiraku-twinkle: --game ID)
+# only the cores' own binaries (hiraku-djmain, hiraku-sys573, hiraku-twinkle, hiraku-konamigs: --game ID)
 option(HK_GAME_BINARIES "a binary per game (hiraku-<id>), with what build/ recorded for it" ON)
 # HK_ROOT, this checkout's path in the binaries: a build to work with finds dumps/ and games/ from
 # wherever its binaries are. A release's has none: its binaries take the folder above them (the
@@ -1174,14 +1174,49 @@ function(hiraku_djmain_game id)
   target_link_libraries(hiraku-${id} PRIVATE hiraku_shell hiraku_djmain)
 endfunction()
 
-# The cores' own binaries, hiraku-djmain, hiraku-sys573 and hiraku-twinkle: any of the core's games,
+# The cores' own binaries, hiraku-djmain, hiraku-sys573, hiraku-twinkle and hiraku-konamigs: any of the core's games,
 # told with --game ID (runtime/main.cpp), with no recorded blocks (the CPU interpreted). A release has
 # only these (HK_GAME_BINARIES off): nothing in them comes from a game.
 hiraku_djmain_game(djmain CORE)
 hiraku_sys573_game(sys573 CORE)
 hiraku_twinkle_game(twinkle CORE)
 
-# every games/<id>/game.toml with core = "djmain" (MAME's DJ Main sets), "sys573", "twinkle": a
+# --- the Konami GS core: Konami's GSAN1 board (Dance Dance Revolution Kids). MAME's SH-3 interpreter
+# (its UML recompiler cut out: third_party/mame/README.md), YMZ280B and RTC-4553, with the 573's ATA
+# and shim; the board is a port of MAME's konamigs.cpp -------------------------------------------------
+set(HK_GS_MAME
+  src/devices/cpu/sh/sh.cpp src/devices/cpu/sh/sh4.cpp src/devices/cpu/sh/sh4comn.cpp src/devices/cpu/sh/sh3comn.cpp
+  src/devices/cpu/sh/sh4tmu.cpp src/devices/cpu/sh/sh4dmac.cpp src/devices/cpu/sh/sh_dasm.cpp
+  src/devices/sound/ymz280b.cpp src/devices/machine/s3520cf.cpp)
+list(TRANSFORM HK_GS_MAME PREPEND ${HK_MAME}/)
+add_library(hiraku_mamegs STATIC ${HK_GS_MAME})
+target_link_libraries(hiraku_mamegs PUBLIC hiraku_mame573)
+target_compile_options(hiraku_mamegs PRIVATE -w ${HK_573_OPT_LIST})
+add_library(hiraku_konamigs STATIC runtime/konamigs/board.cpp runtime/konamigs/core.cpp)
+target_include_directories(hiraku_konamigs PUBLIC runtime)
+target_link_libraries(hiraku_konamigs PUBLIC hiraku_mamegs hiraku_cabinet)
+target_compile_options(hiraku_konamigs PRIVATE -O2 -Wno-unused-parameter)
+# the SH-3 interpreter and the board with the core's own profile (tools/pgo.py); the 573's parts
+# it shares (hiraku_mame573) keep the 573's
+hk_pgo(konamigs hiraku_mamegs hiraku_konamigs)
+
+# hiraku_konamigs_game(<id>): a Konami GS game. The SH-3 is interpreted, so every game's binary is
+# hiraku-konamigs's (a link to it); the data comes from dumps/<id>/ at run time
+function(hiraku_konamigs_game id)
+  if(NOT ARGV1 STREQUAL "CORE")
+    hiraku_game_link(${id} hiraku-konamigs)
+    return()
+  endif()
+  add_executable(hiraku-${id} $<TARGET_OBJECTS:hiraku_main>)
+  target_link_libraries(hiraku-${id} PRIVATE hiraku_built_none)
+  if(TARGET hiraku_host)
+    target_link_libraries(hiraku-${id} PRIVATE hiraku_host)
+  endif()
+  target_link_libraries(hiraku-${id} PRIVATE hiraku_shell hiraku_konamigs)
+endfunction()
+hiraku_konamigs_game(konamigs CORE)
+
+# every games/<id>/game.toml with core = "djmain" (MAME's DJ Main sets), "sys573", "twinkle", "konamigs": a
 # binary per game (hiraku-<id>), with the game's recorded blocks when build/<id>/ has them
 file(GLOB HK_GAME_TOMLS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/*/game.toml)
 if(NOT HK_GAME_BINARIES)
@@ -1205,6 +1240,12 @@ foreach(toml ${HK_GAME_TOMLS})
     get_filename_component(dir ${toml} DIRECTORY)
     get_filename_component(id ${dir} NAME)
     hiraku_twinkle_game(${id})
+  endif()
+  file(STRINGS ${toml} konamigs_core REGEX "^core *= *\"konamigs\"")
+  if(konamigs_core)
+    get_filename_component(dir ${toml} DIRECTORY)
+    get_filename_component(id ${dir} NAME)
+    hiraku_konamigs_game(${id})
   endif()
 endforeach()
 

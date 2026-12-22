@@ -1555,6 +1555,19 @@ msgstr ""
 "\n"
 "%3"
 
+#. %1 is the game's title, %2 the MAME set's name, %3 the paragraph on dropping the files
+#: launcher/games.cpp
+#, qt-format
+msgctxt "Game"
+msgid ""
+"HIRAKU has no data for %1 yet. You need your own dumps: the MAME ROM set \"%2\" (.zip, .7z or a folder) and its CompactFlash card (a CHD).\n"
+"\n"
+"%3"
+msgstr ""
+"%1 のデータがまだありません。ご自身のダンプが必要です：MAME の ROM セット「%2」（.zip、.7z またはフォルダー）と CompactFlash カード（CHD）。\n"
+"\n"
+"%3"
+
 #. what the game's folder holds, in "...as the cabinet's drive holds it: %2" (C02, JAA, JAB, prog, data: folder names)
 #: launcher/games.cpp
 msgctxt "Game"

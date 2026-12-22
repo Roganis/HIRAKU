@@ -46,6 +46,7 @@ int main(int argc, char **argv) {
     check(near(family_trim("", "bm3").db, 0) && family_trim("", "kbm").known && family_trim("", "ppp").known, "Firebeat 0");
     check(near(family_trim("python", "pypopn").db, 1) && near(family_trim("python", "drmn").db, 1), "Python +1");
     check(near(family_trim("djmain", "djbm").db, 3) && near(family_trim("djmain", "djpopn").db, 3), "DJ Main +3");
+    check(near(family_trim("konamigs", "ddrkids").db, 0) && family_trim("konamigs", "ddrkids").known, "Konami GS 0, known");
     // a family the table hasn't: 0 dB, unknown
     check(near(family_trim("pc", "eemall").db, 0) && !family_trim("pc", "eemall").known, "ee'MALL: none");
     check(!family_trim("", "iidx").known && !family_trim("", "").known, "no core and not Firebeat's: none");

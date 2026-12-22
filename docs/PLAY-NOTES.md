@@ -402,6 +402,7 @@ A cabinet has no keyboard to press Escape on and no mouse for the launcher. So a
 | pop'n stage | Select left / right | the outer buttons | Select OK |
 | DDR | the Up / Down panels | the Left / Right panels | Start |
 | DDR Solo | Select L / R, or Up / Down | the Left / Right panels | Start |
+| DDR Kids | Select L / R, or Up / Down | the Left / Right panels | Start |
 | Dance Maniax | Select L / R | the upper sensors | Start |
 | DrumMania | Select L / R, or hi-hat / cymbal | the toms | Start, or the snare |
 | GuitarFreaks | the neck's R / B | the neck's G | Start, or the pick |
@@ -1213,6 +1214,37 @@ Controls, coins and lamps are DDR's, as for 2ndMIX above. The lamps come from th
 
 **Not yet:** a hands-on test. MAME flags this set NOT_WORKING without saying why; so far it plays as MAME does.
 
+## System 573: Dance Dance Revolution Solo
+
+Six sets on the one-player, six-panel cabinet, all on the digital I/O board: Solo Bass Mix
+(`ddrsbm`), Solo 2000 (`ddrs2k`, `ddrs2kj`), 4thMIX Solo (`ddr4ms`, `ddr4msj`) and 4thMIX PLUS Solo
+(`ddr4mps`). Solo 2000 is Solo Bass Mix's board with 3rdMIX's pair of X76F100 cassettes; 4thMIX
+Solo is 4thMIX PLUS Solo's machine (an X76F041 install cassette, a ZS01 game cassette, the 32 MiB
+PC Card, the memory card reader). Each panel is read by two sensors; a panel in Controls presses
+both. The lamps are the cabinet's four extra balls, the speaker, Start and the three body lamps.
+
+```bash
+tools/ingest.py ddrs2k.zip 905aaa02.chd
+tools/ingest.py ddr4msj.zip a33jba02.chd
+```
+
+**The cassette files must be a current MAME's.** MAME's files for these cassettes changed after
+0.243; with the older ones the game stops at an error or asks for the security cassette, in MAME
+as here.
+
+**Checked against MAME, clock for clock** (`oracle/scripts/<set>-install.his`, `<set>-play.his` for
+`ddrs2k`, `ddrs2kj`, `ddr4ms`, `ddr4msj`): the first boot with the install cassette to INFO 506,
+then from what it left, the start-up, coins, the selects with both Select buttons, the first song
+in the list stepped on all six panels to its result. Main RAM and every snapshot are MAME's in
+all eight runs, and each is a regress case (`<set>-install`, `<set>-play`). The MP3 is in the mix
+and the nine lamps change through the song (read from the logs).
+
+**Speed** (desktop, no recorded code): 0.5 to 0.7 ms a frame, the worst frame 5 ms.
+
+**Not yet:** a hands-on test, a six-panel pad, the lamps on a real light controller. 4thMIX Solo's
+run chose the four-panel style, so no six-panel chart was judged there. MAME flags these sets
+NOT_WORKING without saying why; so far they play as MAME does.
+
 ## System 573: DrumMania 10th Mix (further than MAME)
 
 DrumMania 10th Mix (`drmn10m`) needs MAME's `drmn10m` set, the runtime CD `d40jaa02` and the multi-session unit's CD `d40jba02`:
@@ -1359,6 +1391,50 @@ On the keyboard each conga is a triangle, the far pad's key above the near pads'
 **The rental version** (`mamboagga`) needs Konami's e-Amusement rental unit and its rental service. MAME has neither, and stops at ERROR 198 (Start goes on), then after the install at HARD-WARE ERROR +02H, RTCRAM INITIALIZE ERROR. HIRAKU's `--rental` (the unit's presence) and one boot with `--master-calendar 7` (Konami's factory device, which formats the rental records) take it as far as a real rental cabinet with no plays bought: "remaining plays used up, please replenish". Buying plays (Konami's encrypted per-cabinet codes) isn't emulated. Play `mamboagg`: the same game.
 
 **Lamps:** Dance Maniax's sensor lamps (blue and red), spotlights and start lamps; Mambo a GoGo's conga lamps, fire lamps and fans, start and select lamps, as MAME names them (`--lights`).
+
+## Konami GS: Dance Dance Revolution Kids
+
+DDR Kids (`ddrkids`, 2000) is not a System 573 game: it runs on Konami's GSAN1 board, a Hitachi
+SH-3 (HD6417709, 64 MHz) with a Hitachi Q2SD graphics chip, a Yamaha YMZ280B, a CompactFlash card
+that holds the program and its data, and an RTC-4553 clock. HIRAKU's core for it
+(`core = "konamigs"`, `runtime/konamigs/`) runs MAME's SH-3 interpreter, YMZ280B and RTC with a
+port of MAME's `konamigs.cpp` (MetalliC), whose Q2SD renderer is the driver's own code. It needs
+MAME's `ddrkids` set (the boot ROM and the clock's 15 bytes) and the card's CHD, `gqan4_b-005`,
+which is read where it is unless ingest is told to copy or extract it.
+
+```bash
+tools/ingest.py ddrkids.zip gqan4_b-005.chd
+ninja -C build/cmake hiraku-ddrkids
+```
+
+**Controls and lamps.** Four panels, Start with Select left and right beside it, coin, test and
+service; the hidden switches S1 and S2 (the stage's down-left and up-right corners) are listed
+unbound. The lamps are the three buttons', six cabinet lamps (L1–L3, R1–R3, named as the game's
+LAMP CHECK names them) and the coin counter.
+
+**Settings.** The test menu has only checks (IO, LAMP, MEMORY, SOUND). Everything an operator sets
+is a DIP switch: **Game > DIP switches…**, or `--dip DSW1=0xNN` / `--dip DSW2=0xNN` (the two
+banks of eight). The game wrote nothing to the card and left the clock's memory as it was through
+a boot, the test menu and a whole credit, so nothing is kept between runs.
+
+**Checked against MAME's interpreter, clock for clock** (`oracle/scripts/ddrkids-boot.his`,
+`ddrkids-play.his`; MAME run with `-nodrc`): power-on to the demo, and a coin, Start and a stage
+stepped on the four panels to its result. Main RAM and every snapshot are MAME's; the sound has
+MAME's length and matches it after resampling (correlation 0.999). Regress cases `ddrkids-boot`
+and `ddrkids-play`. MAME's default, its recompiler, does not run this game the same as its own
+interpreter (main RAM differs from the sixth frame), so a plain MAME run is not frame for frame
+this one.
+
+**What MAME says of this board is true here too:** the music drifts from the steps (the driver's
+timing is approximate), and the Q2SD renderer is a basic one (no rotation, a few stray lines).
+
+**Speed** (desktop): 2 ms a frame, the worst about 25 ms while a song loads. The game waits by
+polling the graphics chip with the SH-3's cache off; those waiting loops are taken whole
+(`HK_GS_IDLE=0` runs every turn: 14 ms a frame, the same pictures and sound).
+
+**Not yet:** a hands-on play test; a window on a real desktop (tried in a nested compositor only,
+with no sound device and no keys); Windows beyond a headless run under Wine, whose pictures and
+sound are the Linux build's; the slow frames on a small PC.
 
 ## Twinkle: beatmania IIDX
 

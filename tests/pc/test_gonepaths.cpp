@@ -70,6 +70,11 @@ int main() {
     check(has(one, "hiraku-twinkle: the game's disc image isn't where it was when the game was added: /nowhere/game.cue is missing"),
           "one disc image: said");
     check(has(one, "Add game files..."), "an image: Add game files");
+    // a Konami GS game's CompactFlash card (machine.txt's cf), its geometry beside it not a path
+    const std::string card = hk::gone_paths_message("hiraku-konamigs", hk::gone_paths({{"cf", "/nowhere/card.chd"}, {"cf_chs", "256,16,32"}}));
+    check(has(card, "hiraku-konamigs: the game's CompactFlash card's image isn't where it was when the game was added: "
+                    "/nowhere/card.chd is missing") && has(card, "Add game files..."),
+          "a CompactFlash card's image: said");
 
     // Windows paths as a Windows machine.txt has them: looked at here too (not there)
     gone = hk::gone_paths({{"contents", "C:\\Users\\X\\game\\contents"}, {"drive", "D:\\I00"}});

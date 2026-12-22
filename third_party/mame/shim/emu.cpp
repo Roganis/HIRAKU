@@ -486,6 +486,7 @@ void address_space::apply(address_map_entry &er) {
 
 // one bus word at bus_ba (aligned), the lanes in mask
 u64 address_space::read_bus(u64 bus_ba, u64 mask) {
+    if (bus_ba < m_hk_quiet_lo || bus_ba >= m_hk_quiet_hi) m_hk_noisy++;
     page_t &p = m_pages[bus_ba >> m_pbits];
     const u64 psize = u64(1) << m_pbits;
     u64 result = 0;
@@ -536,7 +537,7 @@ u64 address_space::read_bus(u64 bus_ba, u64 mask) {
                     u64 sh = lane_shift(bus_ba + k * hw, hw);
                     u64 lm = smask << sh;
                     if (!(e->m_umask & lm)) continue;
-                    if (em & lm & e->m_umask) result |= (e->m_rh((offs_t)((offb / m_bus_bytes) * units + u), (e->m_umask >> sh) & smask) & smask) << sh;
+                    if (em & lm & e->m_umask) result |= (e->m_rh((offs_t)((offb / m_bus_bytes) * units + u), ((m_unit_access_mask ? em & e->m_umask : e->m_umask) >> sh) & smask) & smask) << sh;
                     u++;
                 }
             }
@@ -546,6 +547,7 @@ u64 address_space::read_bus(u64 bus_ba, u64 mask) {
 }
 
 void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
+    m_hk_writes++;
     page_t &p = m_pages[bus_ba >> m_pbits];
     const u64 psize = u64(1) << m_pbits;
     if (p.direct_w) {
@@ -601,7 +603,7 @@ void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
                     u64 sh = lane_shift(bus_ba + k * hw, hw);
                     u64 lm = smask << sh;
                     if (!(e->m_umask & lm)) continue;
-                    if (em & lm & e->m_umask) e->m_wh((offs_t)((offb / m_bus_bytes) * units + u), (data >> sh) & smask, (e->m_umask >> sh) & smask);
+                    if (em & lm & e->m_umask) e->m_wh((offs_t)((offb / m_bus_bytes) * units + u), (data >> sh) & smask, ((m_unit_access_mask ? em & e->m_umask : e->m_umask) >> sh) & smask);
                     u++;
                 }
             }
@@ -616,7 +618,7 @@ void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
 // - a narrower one is called per unit the access touches, with the unit's whole mask (a byte read
 //   from a 16-bit handler reads the whole 16 bits).
 const address_map_entry *address_space::one_handler(u64 ba, int size, bool write) const {
-    if (m_big || size > m_bus_bytes || (ba & (size - 1))) return nullptr;
+    if (m_big || m_unit_access_mask || size > m_bus_bytes || (ba & (size - 1))) return nullptr;
     const page_t &p = m_pages[ba >> m_pbits];
     const u64 pm = (u64(1) << m_pbits) - 1;
     const u16 *idx = write ? p.widx.get() : p.ridx.get();

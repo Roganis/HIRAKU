@@ -85,6 +85,10 @@ const std::map<std::string, Family> &families() {
                          {"P1 Left", A::shelf_prev}, {"P1 Right", A::shelf_next}, {"P1 Up-Left", A::shelf_prev},
                          {"P1 Up-Right", A::shelf_next}, {"1 Player Start", A::start}},
                         {{M("Select L / R"), M("choose a game")}, {M("Left / Right panels"), M("change shelf")}, {M("Start"), M("play")}}};
+        // DDR Kids: as Solo, with four panels
+        m["ddrkids"] = {{{"P1 Up", A::prev}, {"P1 Down", A::next}, {"P1 Select L", A::prev}, {"P1 Select R", A::next},
+                         {"P1 Left", A::shelf_prev}, {"P1 Right", A::shelf_next}, {"1 Player Start", A::start}},
+                        {{M("Select L / R"), M("choose a game")}, {M("Left / Right panels"), M("change shelf")}, {M("Start"), M("play")}}};
         // Dance Maniax: Select beside Start; the upper sensors change shelf
         {
             Family f;
@@ -209,8 +213,10 @@ std::string lamp_for(const std::string &family, const std::string &control) {
         if (start1) return "P1 Start Lamp";
         if (start2) return "P2 Start Lamp";
         if (rest == "Up" || rest == "Down" || rest == "Left" || rest == "Right") return P + " Foot " + rest;
-    } else if (family == "ddrsolo" || family == "mambo" || family == "drmn") {
+    } else if (family == "ddrsolo" || family == "ddrkids" || family == "mambo" || family == "drmn") {
         if (start1) return "Start Lamp";
+        if (family == "ddrkids" && (control == "P1 Select L" || control == "P1 Select R"))
+            return control == "P1 Select L" ? "Select Left Lamp" : "Select Right Lamp";
         if (family == "mambo" && (control == "Select Left" || control == "Select Right")) return control + " Lamp";
         if (family == "mambo" && control.find(" Pad ") != std::string::npos) return "Conga " + control.substr(0, control.find(' '));
         if (family == "drmn" && (control == "Select L" || control == "Select R")) return "Select Lamp";

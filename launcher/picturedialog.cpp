@@ -104,7 +104,7 @@ int monitorKhz(const QString &game) {
         while (!in.atEnd())
             if (auto m = re.match(in.readLine()); m.hasMatch()) core = m.captured(1);
     }
-    return core == "djmain" ? 24 : core.isEmpty() || core == "firebeat" ? 31 : 15;
+    return core == "djmain" || core == "konamigs" ? 24 : core.isEmpty() || core == "firebeat" ? 31 : 15;
 }
 
 QString modeLabel(const QString &m) {

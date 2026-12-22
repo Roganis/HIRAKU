@@ -322,6 +322,7 @@ key of your own (**Settings > General > Game menu**).
 | pop'n stage | Select left / right | the outer buttons | Select OK |
 | DDR | the Up / Down panels | the Left / Right panels | Start |
 | DDR Solo | Select L / R, or Up / Down | the Left / Right panels | Start |
+| DDR Kids | Select L / R, or Up / Down | the Left / Right panels | Start |
 | Dance Maniax | Select L / R | the upper sensors | Start |
 | DrumMania | Select L / R, or hi-hat / cymbal | the toms | Start, or the snare |
 | GuitarFreaks | the neck's R / B | the neck's G | Start, or the pick |
@@ -642,6 +643,37 @@ it > **Boot once with the install cassette**, and Play.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-dance-revolution-3rdmix)
 
+## System 573: Dance Dance Revolution Solo
+
+The one-player cabinet with six panels: Solo Bass Mix (`ddrsbm`, CD `894jaa02`), Solo 2000
+(`ddrs2k` Asia with `905aaa02`, `ddrs2kj` Japan with `905jaa02`), 4thMIX Solo (`ddr4ms` Asia with
+`a33aba02`, `ddr4msj` Japan with `a33jba02`) and 4thMIX PLUS Solo (`ddr4mps`, CD `a34jba02`).
+The sets must be a current MAME's: an older collection's cassette files for Solo 2000 and 4thMIX
+Solo stop the game at an error, in MAME too.
+
+| Key | Dance Dance Revolution Solo |
+|---|---|
+| Arrows | the Left, Down, Up and Right panels |
+| Q / E | the Up-Left / Up-Right panels |
+| Z / C | Select left / right |
+| 1 | Start |
+| 5 | coin |
+| F2 / 9 | test / service |
+
+**First boot.**
+- Solo Bass Mix: at "INITIALIZE FLASH-ROM?" press Test (F2), as on 2ndMIX.
+- Solo 2000: **Play**; the launcher puts the install cassette in and the game installs itself with
+  nothing asked (about 2½ minutes; hold **Tab**). At **INFO 506**, stop it, then **Play** again.
+- 4thMIX Solo and 4thMIX PLUS Solo: the same, but the CD first offers to update the CD-ROM drive
+  (**NOTE 604**): press Test. The install takes about 6½ minutes to **INFO 506**. The next boot says
+  the clock's memory was cleared: 4thMIX Solo goes on by itself, 4thMIX PLUS Solo waits for Test.
+
+On Solo 2000 and 4thMIX Solo a credit is two coins on the Japanese sets and three on the Asian
+ones, until the test menu says otherwise. A dance pad is bound in Controls, Dance Dance Revolution Solo page. Not yet: a hands-on
+test with a six-panel pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-dance-revolution-solo)
+
 ## System 573: DrumMania 10th Mix
 
 Add the `drmn10m` set, the CD `d40jaa02` and the multi-session unit's CD `d40jba02` (and
@@ -729,6 +761,30 @@ Mambo a GoGo's Select is Left and Right, Start 1 or Return. The rental version (
 a rental service that isn't emulated: play `mamboagg`.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-maniax-and-mambo-a-gogo)
+
+## Konami GS: Dance Dance Revolution Kids
+
+Add the MAME set `ddrkids` and its CompactFlash card, the CHD `gqan4_b-005`. There is no first
+boot to do: the game starts at its warning and title at once.
+
+| Key | Dance Dance Revolution Kids |
+|---|---|
+| Arrows | the Left, Down, Up and Right panels |
+| Z / C | Select left / right |
+| 1 | Start |
+| 5 | coin |
+| F2 / 9 | test / service |
+
+The board has no settings menu: difficulty, coins a credit, free play, the demo's sound and the
+number of stages are its sixteen DIP switches, in **Game > DIP switches…**. The game keeps
+nothing between runs, neither scores nor credits. Two hidden switches in the stage's corners
+(S1, S2) are in Controls, unbound: only the test menu's IO CHECK shows them.
+
+The machine is MAME's, as its interpreter runs it: MAME itself notes that on this board the music
+drifts from the steps and the picture is not exact, and HIRAKU has the same for now. Not yet: a
+hands-on play test, or a pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-gs-dance-dance-revolution-kids)
 
 ## Twinkle: beatmania IIDX
 

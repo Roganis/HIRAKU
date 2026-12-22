@@ -1,0 +1,25 @@
+# Dance Dance Revolution Solo 2000 (GC905 VER. AAA), Konami 1999: generated from MAME's ksys573.cpp (tools/gen573.py)
+id = "ddrs2k"
+title = "Dance Dance Revolution Solo 2000 (Asia, AAA)"
+family = "ddrsolo"      # DDR Solo cabinet: one player, six panels (up-left, up-right too), Select L/R
+mame = "ddrs2k"         # MAME set name, used by the oracle
+core = "sys573"         # System 573 (runtime/sys573/, PLAN.md section 19); digital I/O board
+boot_seconds = 112      # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 145     # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+install_cassette = "yes"   # the launcher's first boot uses the install cassette (--cassette install)
+
+[roms]
+bios = "700a01.22g"             # 573 BIOS
+h8 = "h8a01.bin"                # the H8's start-up response (JVS check)
+cassette_eeprom = "gc905aa.u1"  # the game cassette's X76F100
+cassette_id = "gc905aa.u6"      # ... and its DS2401 serial number
+install_eeprom = "ge905aa.u1"   # the install cassette's X76F100 (first boot: --cassette install)
+install_id = "ge905aa.u6"       # ... and its DS2401
+digital_id = "digital-id.bin"   # the digital I/O board's DS2401
+
+[board]
+io_board = "digital"            # GX894-PWB(B): FPGA + MAS3507D MP3
+cassette = "yi"                 # MAME's cassette variant: X76F100 + DS2401 (cassyi)
+
+[cd]
+chd = "905aaa02"        # the runtime CD

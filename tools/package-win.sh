@@ -146,8 +146,8 @@ Settings > e-AMUSEMENT. They are bin\hiraku-server local, on this PC only (docs\
 Command line, from a command prompt in this folder (the launcher shows each game's under its
 right-click menu):
     bin\hiraku-sys573 --game ddr3mj --window      (DJ Main games: bin\hiraku-djmain, Twinkle:
-                                                  bin\hiraku-twinkle; a build with one binary per
-                                                  game has bin\hiraku-<game>)
+                                                  bin\hiraku-twinkle, Konami GS: bin\hiraku-konamigs;
+                                                  a build with one binary per game has bin\hiraku-<game>)
     bin\hiraku-sys573 --help                      (all options)
 EOF
 check_build_paths "$root" "$d/bin"

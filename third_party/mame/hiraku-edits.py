@@ -2735,6 +2735,169 @@ def h8_cpp(s):
     return s
 
 
+# ---- the Konami GS core's SH-3 (cpu/sh): MAME's interpreter, its UML recompiler cut out ----
+
+def sh_h(s):
+    s = edit(s, '#include "cpu/drcuml.h"\n',
+             '// HIRAKU: no UML recompiler (cpu/drcuml.h): the interpreter only\n#include <functional>\n#include <memory>\n',
+             'cpu/sh/sh.h include')
+    s = cut(s, '\tdrc_cache           m_cache;', '\t// device_t implementation', '''\t// HIRAKU: MAME's UML recompiler removed: the code cache, the front-end, the generate_*
+\t// code generators, the fast RAM and PC flush lists, sh2drc_set_options(). What the
+\t// interpreter uses stays as MAME has it.
+public:
+\taddress_space *m_program;
+\tmemory_access<32, 2, 0, ENDIANNESS_BIG>::cache m_cache32;
+\tmemory_access<32, 3, 0, ENDIANNESS_BIG>::cache m_cache64be;
+\tmemory_access<32, 3, 0, ENDIANNESS_LITTLE>::cache m_cache64le;
+\tstd::function<u16 (offs_t)> m_pr16;
+\tuint8_t m_cache_dirty;
+
+\tvirtual void sh2_exception(const char *message, int irqline) { fatalerror("sh2_exception in base classs\\n"); }
+
+\tint m_cpu_type;
+\tuint32_t m_am;
+\tbool m_isdrc;
+
+\t// HIRAKU: m_sh2_state's memory (MAME's came from the DRC cache)
+\tstd::unique_ptr<internal_sh2_state> m_hk_state;
+
+protected:
+''', 'cpu/sh/sh.h drc members')
+    return s
+
+
+def sh_cpp(s):
+    s = edit(s, '#include "sh_fe.h"\n\n#include "cpu/drcumlsh.h"\n\n#include "emuopts.h"\n\n#include "util/vecstream.h"\n',
+             '// HIRAKU: no recompiler front-end or UML (sh_fe.h, cpu/drcumlsh.h), no options or vecstream\n',
+             'cpu/sh/sh.cpp includes')
+    s = cut(s, '\t, m_cache(CACHE_SIZE + sizeof(internal_sh2_state))\n', '{\n}\n\nvoid sh_common_execution::device_start()',
+            '', 'cpu/sh/sh.cpp ctor drc members')
+    s = edit(s, '''	m_cache.allocate_cache(mconfig().options().drc_rwx());
+	m_sh2_state = m_cache.alloc_near<internal_sh2_state>();''', '''	m_hk_state = std::make_unique<internal_sh2_state>();   // HIRAKU: no DRC cache to allocate it in
+	m_sh2_state = m_hk_state.get();''', 'cpu/sh/sh.cpp state allocation')
+    s = cut(s, 'void sh_common_execution::drc_start()\n', '/*  code                 cycles  t-bit\n *  0011 nnnn mmmm 1100  1       -\n *  ADD     Rm,Rn',
+            '// HIRAKU: drc_start() removed (the UML recompiler)\n\n', 'cpu/sh/sh.cpp drc_start')
+    a = s.find('// DRC / UML related\n')
+    if a < 0 or s.count('// DRC / UML related\n') != 1:
+        sys.exit('hiraku-edits: cpu/sh/sh.cpp: the DRC section not found')
+    return s[:a] + '// HIRAKU: the UML recompiler (code generators, fast RAM, options) removed from here to the end\n'
+
+
+def sh4_h(s):
+    s = cut(s, '\t// DRC C-substitute ops\n', '\nprotected:\n\tclass sh4_frontend;', '', 'cpu/sh/sh4.h drc C ops')
+    s = edit(s, '\tuml::parameter m_fs_regmap[16];\n\tuml::parameter m_fd_regmap[16];\n', '', 'cpu/sh/sh4.h fp regmaps')
+    s = cut(s, '\t// DRC related parts\n', '\tbool            m_bigendian;', '\t// HIRAKU: the DRC code generators removed\n\n',
+            'cpu/sh/sh4.h generators')
+    s = edit(s, '\tbool            m_bigendian;\n};\n', '''\tbool            m_bigendian;
+
+public:
+\t// HIRAKU: waiting loops taken whole (sh4.cpp hk_idle_back). Inside a timeslice nothing but this
+\t// CPU changes its registers or memory (devices move on timers, which end slices): a jump back to
+\t// the same place with every register as it was the last time, no write in between and no read
+\t// of a device but the board's quiet range (address_space::m_hk_noisy), is a loop going round
+\t// the same again, turn after turn, to the slice's end. The whole turns left are taken at once,
+\t// their cycles off icount: the state after is the interpreter's own, cycle for cycle. Off unless
+\t// a board sets it.
+\tbool m_hk_idle_on = false;
+\tuint64_t m_hk_idle_taken = 0;   // turns taken whole, for a report
+private:
+\tstruct hk_idle_t { uint32_t head = 1; int icount = 0; uint64_t writes = 0, noisy = 0; uint8_t st[sizeof(internal_sh2_state)]; } m_hk_idle;
+\tvoid hk_idle_back();
+};
+''', 'cpu/sh/sh4.h waiting loops')
+    s = edit(s, '''	std::unique_ptr<sh4_frontend>      m_drcfe;                  /* pointer to the DRC front-end state */
+	virtual const opcode_desc* get_desclist(offs_t pc) override;
+	virtual void init_drc_frontend() override;
+''', '', 'cpu/sh/sh4.h sh3 front-end')
+    s = edit(s, '''	virtual void init_drc_frontend() override;
+	std::unique_ptr<sh4_frontend>      m_drcfe;                  /* pointer to the DRC front-end state */
+	virtual const opcode_desc* get_desclist(offs_t pc) override;
+''', '', 'cpu/sh/sh4.h sh4 front-end')
+    return s
+
+
+def sh4_cpp(s):
+    s = edit(s, '#include "sh4fe.h"\n', '', 'cpu/sh/sh4.cpp sh4fe include')
+    s = edit(s, '#include "cpu/drcumlsh.h"\n', '// HIRAKU: no UML (cpu/drcumlsh.h, sh4fe.h)\n', 'cpu/sh/sh4.cpp uml include')
+    s = edit(s, 'static const uint8_t fpmode_source[4] = { uml::ROUND_ROUND, uml::ROUND_TRUNC, uml::ROUND_ROUND, uml::ROUND_ROUND };\n',
+             '// (HIRAKU: fpmode_source, the recompiler\'s UML rounding modes, removed)\n', 'cpu/sh/sh4.cpp fpmode_source')
+    s = edit(s, '''	if (m_isdrc)
+	{
+		execute_run_drc();
+		return;
+	}
+
+	if (m_sh2_state->m_cpu_off)''', '''	// HIRAKU: no recompiler (execute_run_drc)
+	if (m_sh2_state->m_cpu_off)''', 'cpu/sh/sh4.cpp execute_run drc')
+    s = edit(s, '\tmemcpy(m_sh2_state->m_fpmode, fpmode_source, sizeof(fpmode_source));\n', '', 'cpu/sh/sh4.cpp fpmode copy')
+    s = edit(s, '''	m_host_round = std::fegetround();
+
+	do
+	{''', '''	m_host_round = std::fegetround();
+
+	m_hk_idle.head = 1;   // HIRAKU: a new timeslice (hk_idle_back)
+	do
+	{''', 'cpu/sh/sh4.cpp execute_run slice')
+    s = edit(s, '''		m_sh2_state->icount--;
+	} while (m_sh2_state->icount > 0);
+}
+''', '''		m_sh2_state->icount--;
+		// HIRAKU: a jump back, maybe a waiting loop's (hk_idle_back)
+		if (m_hk_idle_on && m_sh2_state->pc <= m_sh2_state->m_ppc && !m_sh2_state->m_delay)
+			hk_idle_back();
+	} while (m_sh2_state->icount > 0);
+}
+
+// HIRAKU: waiting loops taken whole (sh4.h m_hk_idle_on)
+void sh34_base_device::hk_idle_back()
+{
+	internal_sh2_state &s = *m_sh2_state;
+	hk_idle_t &k = m_hk_idle;
+	const uint8_t *p = reinterpret_cast<const uint8_t *>(&s);
+	// the state compared: everything but icount (up to m_dbr: the recompiler's constants after it)
+	const size_t a = offsetof(internal_sh2_state, icount), b = offsetof(internal_sh2_state, sleep_mode),
+				 e = offsetof(internal_sh2_state, m_dbr) + sizeof(s.m_dbr);
+	if (s.pc == k.head && m_program->m_hk_writes == k.writes && m_program->m_hk_noisy == k.noisy &&
+		!memcmp(p, k.st, a) && !memcmp(p + b, k.st + a, e - b))
+	{
+		const int c = k.icount - s.icount;   // a turn's cycles
+		if (c > 0)
+		{
+			const int n = s.icount / c - 1;   // the whole turns but one: the interpreter runs the rest
+			if (n > 0)
+			{
+				s.icount -= n * c;
+				m_hk_idle_taken += n;
+			}
+		}
+		k.icount = s.icount;
+		return;
+	}
+	k.head = s.pc;
+	k.icount = s.icount;
+	k.writes = m_program->m_hk_writes;
+	k.noisy = m_program->m_hk_noisy;
+	memcpy(k.st, p, a);
+	memcpy(k.st + a, p + b, e - b);
+}
+''', 'cpu/sh/sh4.cpp waiting loops')
+    # m_prptr: the recompiler's front-end's pointer to an opcode (a read_ptr the shim's caches don't have)
+    s = cut(s, '\t\tm_pr16 = [this](offs_t address) -> u16 { return m_cache64le.read_word(address); };\n',
+            '\t}\n\telse\n\t{\n\t\tm_program->cache(m_cache64be);',
+            '\t\tm_pr16 = [this](offs_t address) -> u16 { return m_cache64le.read_word(address); };\n'
+            '\t\t// HIRAKU: no m_prptr (the recompiler\'s front-end\'s opcode pointers)\n', 'cpu/sh/sh4.cpp m_prptr le')
+    s = cut(s, '\t\tm_pr16 = [this](offs_t address) -> u16 { return m_cache64be.read_word(address); };\n',
+            '\t}\n\n\tsh4_default_exception_priorities();',
+            '\t\tm_pr16 = [this](offs_t address) -> u16 { return m_cache64be.read_word(address); };\n', 'cpu/sh/sh4.cpp m_prptr be')
+    s = cut(s, '\tfor (int regnum = 0; regnum < 16; regnum++)\n\t{\n\t\tm_fs_regmap', '}\n\nvoid sh34_base_device::state_import',
+            '\t// HIRAKU: the recompiler\'s register maps, drc_start() and its symbols removed\n', 'cpu/sh/sh4.cpp device_start drc')
+    k = 'const sh4_base_device::opcode_desc* sh4_base_device::get_desclist(offs_t pc)'
+    a = s.find(k)
+    if a < 0 or s.count(k) != 1:
+        sys.exit('hiraku-edits: cpu/sh/sh4.cpp: the DRC section not found')
+    return s[:a] + '// HIRAKU: the UML recompiler (front-end, code generators, their C helpers) removed from here to the end\n'
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -2756,7 +2919,8 @@ def main():
                     ('bus/ata/ataintf.h', bus_ata_ataintf_h), ('bus/ata/ataintf.cpp', bus_ata_ataintf_cpp),
                     ('machine/atahle.h', machine_atahle_h), ('machine/atahle.cpp', machine_atahle_cpp),
                     ('machine/intelfsh.cpp', machine_intelfsh_cpp),
-                    ('cpu/h8/h8.h', h8_h), ('cpu/h8/h8.cpp', h8_cpp)]:
+                    ('cpu/h8/h8.h', h8_h), ('cpu/h8/h8.cpp', h8_cpp),
+                    ('cpu/sh/sh.h', sh_h), ('cpu/sh/sh.cpp', sh_cpp), ('cpu/sh/sh4.h', sh4_h), ('cpu/sh/sh4.cpp', sh4_cpp)]:
         p = root / rel
         text = p.read_text()
         if 'HIRAKU' in text:

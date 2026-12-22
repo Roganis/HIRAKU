@@ -53,6 +53,7 @@ inline std::string gone_paths_message(const std::string &program, const std::vec
         if (key.find("cd") != std::string::npos) return "disc image";
         if (key.find("dvd") != std::string::npos) return "DVD image";
         if (key.find("hdd") != std::string::npos) return "disk image";
+        if (key == "cf") return "CompactFlash card's image";   // (Konami GS: its CHD, read where it is)
         return key;
     };
     bool folders = false;

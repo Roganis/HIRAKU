@@ -47,6 +47,7 @@ struct Trim {
 //   python    (all)                        popn14 -17.6, popn12 -19.0, popn9 -21.2       -19.3   +1
 //   djmain    (all)                        popn1j -20.2, bm1stmix -22.9                  -21.6   +3
 //   pc        pcpopnhc (the 64-bit pop'n)  -22.7 from 25 s of demo only: not a song           0
+//   konamigs  ddrkids                      ddrkids -17.9 (one song; measured 2026-12-21)        -17.9    0
 // Peaks after the boosts (song stretches): DJ Main -7.0 dBFS + 3 = -4.0, Python -5.1 + 1 = -4.1;
 // attract: DJ Main -7.4 + 3, Python -5.0 + 1. None reaches full scale.
 // Anything else (the game menu, the ee'MALL station, a core not in the table): 0.
@@ -60,6 +61,7 @@ inline Trim family_trim(const std::string &core, const std::string &family) {
     if (core == "sys573") return t(-5, "System 573");
     if (core == "twinkle") return t(-4, "Twinkle");
     if (core == "djmain") return t(+3, "DJ Main");
+    if (core == "konamigs") return t(0, "Konami GS");
     if (core == "python") return t(+1, "Konami Python");
     if (core == "pc" && family == "iidx") return t(-4, "PC beatmania IIDX");
     if (core == "pc" && family == "pcpopn") return t(-1, "PC pop'n music");

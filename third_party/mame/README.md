@@ -9,7 +9,9 @@ The System 573 core (`runtime/sys573/`, PLAN.md section 19) runs MAME's PlayStat
 and 573 devices the same way, on the same shim, with a port of `ksys573.cpp`'s
 driver class as the board. The Twinkle core (`runtime/twinkle/`, PLAN.md section 21,
 beatmania IIDX) adds the SPU board's 68000 and the devices below to the same PS1,
-with a port of `twinkle.cpp`'s driver class.
+with a port of `twinkle.cpp`'s driver class. The Konami GS core (`runtime/konamigs/`, Dance
+Dance Revolution Kids) runs MAME's SH-3, YMZ280B and RTC-4553 with the 573's ATA bus, with a
+port of `konamigs.cpp`'s driver class (MetalliC); its Q2SD renderer is the driver's own code.
 
 - **Source:** MAME master at commit
   [`58f90f43e7d1`](https://github.com/mamedev/mame/tree/58f90f43e7d1e2ae7078ba8a3c6d9f9cf879cb7a) (2026-10-12). Files keep their MAME paths under `src/`.
@@ -41,6 +43,8 @@ with a port of `twinkle.cpp`'s driver class.
 | `src/devices/machine/{fdc37c665gt,i2cmem,rtc65271,watchdog,mb8421}.*`, `src/devices/sound/rf5c400.*` | Twinkle: the super I/O (its UARTs), the M24C02 dongle, the RTC with the backup RAM, the LTC1232 watchdog, the CY7C131 mailbox, the RF5C400 |
 | `src/devices/bus/rs232/{rs232,xvd701}.*` | Twinkle: the RS-232 port and the JVC XV-D701 DVD player's serial protocol |
 | `src/devices/bus/ata/hdd.*`, `src/devices/machine/atastorage.*` | MAME's ATA hard disk (an option of every ATA slot; Twinkle's SPU board has one). Before Twinkle, `shim/stubs` had a stand-in that refused to be created |
+| `src/devices/cpu/sh/{sh,sh4,sh4comn,sh3comn,sh4tmu,sh4dmac,sh_dasm}.*`, `sh4regs.h` | Konami GS: the SH7709 (SH-3), MAME's interpreter; its UML recompiler cut out (below). The recompiler's front-ends (`sh_fe.*`, `sh4fe.*`) aren't copied |
+| `src/devices/sound/ymz280b.*`, `src/devices/machine/s3520cf.*` | Konami GS: the YMZ280B, the RTC-4553 (MAME's S-3520CF family) |
 | `src/mame/konami/k573msu.*`, `src/devices/sound/tc9446f.*`, `src/devices/cpu/psx/sio_uart.*` | **from windyfairy's System 573 fork, not MAME** (below): the multi-session unit, its TC9446F MP3 decoders, the PS1's SIO1 as a UART |
 | `src/3rdparty/minimp3/minimp3.h` | minimp3 (CC0), MAME's MP3 decoder backend |
 | `shim/screen.*`, `shim/machine/ram.*`, `shim/imagedev/*`, `shim/stubs/*`, `shim/*.h` | **HIRAKU code, not MAME:** MAME's screen timing, RAM device, a CD image class reading `.cue`/`.iso` (MAME reads CHDs), stand-ins for drive and controller types no 573 game selects, small utility headers |
@@ -95,6 +99,7 @@ with a port of `twinkle.cpp`'s driver class.
 - `sound/mas3507d.cpp` / `.h`, `sound/mp3_audio.cpp` / `.h`: `hk_predict()` works out the samples the decoder's next stream update will put out, on copies of its state, data and decoded frame, for the host's `--fine-sound` (`runtime/sys573/board.cpp`). The decoder decodes and asks for data as its stream updates, which the board sees, so the stream can't be updated sooner. What the machine sees is unchanged.
 - `machine/intelfsh.cpp`: each write marks the chip (`m_hk_written`, on the shim's `device_nvram_interface`), so a save while playing looks at the flash chips written since the last one instead of all of them (a 573 has 24, 48 MB: 13-34 ms of a frame every 15 s). What the machine sees is unchanged.
 - `bus/rs232/rs232.cpp`: no devices in `default_rs232_devices` (MAME lists ~20 terminals, printers, a pty...), and without MAME's explicit instantiations of its two-parameter `device_finder`. Twinkle's ports hold the DVD player or nothing.
+- `cpu/sh/sh.h`, `sh.cpp`, `sh4.h`, `sh4.cpp` (the Konami GS core's SH-3): the UML recompiler removed, as the MEG's was: the DRC cache, the front-ends, the `generate_*` code generators and their C helpers (`func_*`/`cfunc_*`), the fast RAM and PC flush lists, `sh2drc_set_options()`, `drc_start()`, the register maps for UML and `fpmode_source` (UML rounding modes), and the DRC branch of `execute_run()`. `m_sh2_state` is a plain allocation the device owns (`m_hk_state`; MAME's came from the DRC cache). The interpreter, its cycle counts and its memory accesses are MAME's, as MAME runs them with `-nodrc` (the oracle passes it). **Why no recompiler:** the shim has no UML back-end, the games run with the SH-3's cache off (MAME's driver notes), and MAME's two paths aren't the same machine: on ddrkids, main RAM hashed at the end of each frame differs between them from frame 6 and on 5,381 of the first 5,400 frames (checked 2026-12-21, `-nodrc` against the default), so matching MAME means matching one of them, and the interpreter is the one a port can match instruction for instruction. **Waiting loops** (`sh4.h` `m_hk_idle_on`, `sh4.cpp` `hk_idle_back()`, off unless a board sets it): on a jump back to the same place within one timeslice with every register as before, no write and no read of a device outside the board's quiet range (`address_space::m_hk_noisy`, below), the turns left in the slice but one are taken at once, their cycles off `icount`; the state after is the interpreter's own (ddrkids: 3.5x faster, RAM identical to `-nodrc` on every frame). MAME's Lua can't tap the SH-3's 64-bit bus (its values don't fit Lua's integers), so `oracle/lua/hiraku.lua` traces no groups there; HIRAKU's `--trace` has them.
 - `cpu/h8/h8.h` / `h8.cpp` (the XT446's H8S/2655): `execute_run()` offers each instruction start to `m_hk_run` (`runtime/dev/xt446_h8jit.cpp`, PLAN.md section 45), which runs the card's program as code made at run time for as long as MAME would run those instructions whole, and returns true if it ran any; `m_hk_ctx` is its state, `friend struct hk_h8` gives it the registers. Nothing is attached unless `hk::h8jit::attach()` is called (the XT446 does); without it the loop is MAME's. The instructions' stencils are written from `h8.lst` by `tools/h8jitgen.py` through `h8make.py`'s own parser.
 
 ## The multi-session unit (windyfairy's fork)
@@ -163,6 +168,10 @@ files use. No MAME code is involved.
   - a raw hard disk image (`imagedev/harddriv`) with the CHD's geometry: writes go to an overlay in memory, as MAME's fresh diff per run;
   - read and write taps also see masked accesses (`read_dword(a, mask)`, `read_masked`, `write_masked`): HIRAKU's oracle-format traces need every I/O access;
   - stand-ins: the super I/O's floppy controller and parallel port (`machine/upd765.h`, `machine/pc_lpt.h`: reads give 0 and the first access is reported; Twinkle never touches them), MAME's OSD files and folders for the SCSI CD's Apple file sharing (`hk_osd.h`: nothing opens), `emuopts.h`, `coreutil.h`, `cdrom.h`, `util/multibyte.h`.
+- **For the Konami GS** (2026-12-21; off for the other cores, which run as before):
+  - `m_unit_access_mask`: a handler narrower than the bus gets, as its `mem_mask`, the lanes the access touches within its unit, as MAME's `handler_entry_*_units` pass them (`mem_mask >> dshift`), rather than the unit's whole mask: the GS's video RAM is a 16-bit handler on the SH-3's 64-bit bus, written a byte at a time through `COMBINE_DATA` (with the whole mask, a byte write cleared its neighbour, and RAM left MAME's at frame 158). The single-handler shortcut (`read_slow`/`write_slow`) is skipped while it is set;
+  - counts for the SH-3's waiting loops: `m_hk_writes` (every write), `m_hk_noisy` (reads reaching a handler outside the board's quiet range `m_hk_quiet_lo`/`m_hk_quiet_hi`);
+  - `ENDIANNESS_NATIVE`, `NATIVE_ENDIAN_VALUE_LE_BE`, `address_space::endianness()`, `lrw8`/`lrw16`/`lrw32`, a global `ALL_OUTPUTS`; `harddisk_image_device::hk_written()` (sectors in the overlay).
 - **Stubs:** save states, debugger state and NVRAM are accepted and ignored.
   `logerror` prints only when `HK_XT446_LOG` is set.
 

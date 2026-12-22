@@ -10,7 +10,10 @@
   version whose disk is given is added, with its own disk;
 - a Firebeat set's folder with two versions' program CDs (MAME keeps a clone's disc in its
   parent's folder): the CD of the game the set names is taken, not the first by name, and a
-  program no game has is refused with its MAME set named, not kept as "unknown-<sha1>".
+  program no game has is refused with its MAME set named, not kept as "unknown-<sha1>";
+- a Konami GS game (ddrkids): its set and its CompactFlash card (a hard disk CHD) in any order, or
+  a folder holding both; the card alone waits for the set; read in place or extracted, with the
+  card's geometry from the CHD either way.
 
 Made-up files: ROMs of zeros whose last four bytes give them the size and CRC-32 MAME's list has
 for the name (what the set tables go by), tiny disks under MAME's disk names. No game data.
@@ -193,6 +196,36 @@ try:
           "a clone's set alone, its disk the parent's, the parent added before: the disk from the parent's folder", log)
     rc, log = ingest(out, os.path.join(r3, "bm3rdmixa.zip"), os.path.join(r3, "bm3rdmix", "825jaa11.chd"))
     check(rc == 0 and machine(out, "bm3rdmixa").get("hdd") == "825jaa11.chd", "a clone with a disk of its own, kept in the parent's folder: added", log)
+
+    # ---- Konami GS (ddrkids): the set and the CompactFlash card's CHD
+    gs = os.path.join(T, "gs")
+    zipp = split_set(gs, "ddrkids")
+    card = tiny_hd_chd(os.path.join(gs, "ddrkids", "gqan4_b-005.chd"), 5)
+    out = os.path.join(T, "dumps9")
+    rc, log = ingest(out, card)
+    err = [l for l in log.splitlines() if l.startswith("ERROR")]
+    check(rc == 1 and len(err) == 1 and "ddrkids.zip" in err[0] and not machine(out, "ddrkids") and
+          os.path.exists(os.path.join(out, "ddrkids", "gqan4_b-005.chd")), "Konami GS: the card alone waits for the set", log)
+    rc, log = ingest(out, zipp)
+    m = machine(out, "ddrkids")
+    check(rc == 0 and m.get("core") == "konamigs" and m.get("cf") == "gqan4_b-005.chd" and m.get("cf_chs") == "2,1,8" and
+          m.get("program") == "gqan4-a.u17" and m.get("rtc") == "nvram.u9" and m.get("dsw") == "0x0b03",
+          "Konami GS: then the set on its own: added, the card's geometry from its CHD", log)
+    out = os.path.join(T, "dumps10")
+    rc, log = ingest(out, card, zipp)
+    check(rc == 0 and machine(out, "ddrkids").get("cf") == "gqan4_b-005.chd", "Konami GS: the card before the set: added", log)
+    out = os.path.join(T, "dumps11")
+    both = os.path.join(T, "gsboth")
+    os.makedirs(both)
+    shutil.copy(zipp, both), shutil.copy(card, both)
+    rc, log = ingest(out, both)
+    check(rc == 0 and machine(out, "ddrkids").get("cf_chs") == "2,1,8", "Konami GS: a folder holding both: added", log)
+    out = os.path.join(T, "dumps12")
+    p = subprocess.run([sys.executable, "-I", INGEST, "--out", out, zipp, card], capture_output=True, text=True, env=ENV)
+    m = machine(out, "ddrkids")
+    img = os.path.join(out, "ddrkids", m.get("cf", "-"))
+    check(p.returncode == 0 and m.get("cf", "").endswith(".img") and m.get("cf_chs") == "2,1,8" and
+          os.path.getsize(img) == 2 * 4096, "Konami GS: extracted, the raw card with the CHD's geometry", p.stdout + p.stderr)
 
     # ---- Firebeat: which program CD, and a program no game has (the unpacking stood in for)
     import ingest as ing  # noqa: E402

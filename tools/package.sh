@@ -234,8 +234,8 @@ Settings > e-AMUSEMENT. They are bin/hiraku-server local, on this PC only (docs/
 
 Command line (the launcher shows each game's under its right-click menu):
     bin/hiraku-sys573 --game ddr3mj --window      (DJ Main games: bin/hiraku-djmain, Twinkle:
-                                                  bin/hiraku-twinkle; a build with one binary per
-                                                  game has bin/hiraku-<game>)
+                                                  bin/hiraku-twinkle, Konami GS: bin/hiraku-konamigs;
+                                                  a build with one binary per game has bin/hiraku-<game>)
     bin/hiraku-sys573 --game ddr3mj --window 3 --fullscreen --picture light   (F10: the CRT look)
     bin/hiraku-sys573 --help                      (all options)
 Each run prints its frame times when it ends. Smooth frames (display sync, on by default): every

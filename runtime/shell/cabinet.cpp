@@ -179,6 +179,26 @@ std::vector<Control> make_ddrsolo() {
     return c;
 }
 
+// Dance Dance Revolution Kids (Konami GS, MAME konamigs.cpp "ddrkids"): one player, four panels,
+// Start with Select L/R beside it (the game's test mode calls them LEFT, START, RIGHT). S1 and S2
+// are hidden switches in the stage's down-left and up-right corners (MAME's names): the IO CHECK
+// shows them, and nothing else seen uses them, so they are left unbound.
+std::vector<Control> make_ddrkids() {
+    std::vector<Control> c;
+    const char *dirs[4] = {"Left", "Down", "Up", "Right"};
+    const char *keys[4] = {"key:Left, joy0:button0", "key:Down, joy0:button1", "key:Up, joy0:button2", "key:Right, joy0:button3"};
+    for (int k = 0; k < 4; k++) c.push_back({std::string("P1 ") + dirs[k], std::string(dirs[k]) + " panel", "Player 1", false, keys[k]});
+    c.push_back({"1 Player Start", "Start", "Player 1", false, "key:1, joy0:button9"});
+    c.push_back({"P1 Select L", "Select left", "Player 1", false, "key:Z, joy0:button6"});
+    c.push_back({"P1 Select R", "Select right", "Player 1", false, "key:C, joy0:button7"});
+    c.push_back({"S1", "Hidden switch S1 (stage's down-left corner)", "Player 1", false, ""});
+    c.push_back({"S2", "Hidden switch S2 (stage's up-right corner)", "Player 1", false, ""});
+    c.push_back({"Coin 1", "Coin", "Cabinet", false, "key:5, joy0:button8"});
+    c.push_back({"Test", "Test", "Cabinet", false, "key:F2"});
+    c.push_back({"Service", "Service", "Cabinet", false, "key:9"});
+    return c;
+}
+
 // Dance Maniax (System 573, MAME ksys573.cpp "dmx"): per player four hand sensors, the upper
 // pair above the head and the lower pair at the waist, left and right. Each lower sensor is two
 // beams (MAME's D0 and D1); a lower sensor here breaks both, and each beam has its own name too
@@ -588,6 +608,19 @@ std::vector<Lamp> make_ddrsolo_lamps() {
     };
 }
 
+// DDR Kids: the SH-3's port C (reg 0) and port E (reg 1), all active low (the game's LAMP CHECK
+// lights the one it selects by clearing its bit), in the order that check lists them (BUTTON
+// LEFT, START, RIGHT: the Select and Start buttons; LAMP L1-L3, R1-R3), and the coin counter
+// (MAME's coin_counter_w on port C bit 3, a pulse per coin)
+std::vector<Lamp> make_ddrkids_lamps() {
+    return {
+        {"Select Left Lamp", "Panel", 0, 7, true}, {"Start Lamp", "Panel", 0, 5, true}, {"Select Right Lamp", "Panel", 0, 6, true},
+        {"Lamp L1", "Cabinet", 1, 7, true}, {"Lamp L2", "Cabinet", 1, 6, true}, {"Lamp L3", "Cabinet", 1, 5, true},
+        {"Lamp R1", "Cabinet", 1, 4, true}, {"Lamp R2", "Cabinet", 1, 3, true}, {"Lamp R3", "Cabinet", 1, 2, true},
+        {"Coin Counter", "Cabinet", 0, 3, true},
+    };
+}
+
 // DrumMania: the digital board's outputs as MAME's drmn_output_callback names them (DrumMania
 // 2nd and later). reg 0, bit = output number.
 std::vector<Lamp> make_drmn_lamps() {
@@ -668,6 +701,7 @@ const std::vector<Control> &controls(const std::string &family) {
     static const std::map<std::string, std::vector<Control>> all = {
         {"bm3", make_bm3()}, {"popn", make_popn()}, {"ppp", make_ppp()}, {"kbm", make_kbm()},
         {"djbm", make_djbm()}, {"djpopn", make_djpopn()}, {"djpstage", make_djpstage()}, {"ddr", make_ddr()}, {"ddrsolo", make_ddrsolo()},
+        {"ddrkids", make_ddrkids()},
         {"dmx", make_dmx()}, {"mambo", make_mambo()}, {"drmn", make_drmn()}, {"gtrf", make_gtrf()}, {"iidx", make_iidx()}, {"pypopn", make_pypopn()},
         {"pcpopn", make_pypopn()},   // the PC pop'n music games (runtime/pc/): the same controls
         {"pcpopnhc", make_pcpopnhc()},
@@ -680,7 +714,7 @@ const std::vector<Lamp> &lamps(const std::string &family) {
     static const std::map<std::string, std::vector<Lamp>> all = {
         {"bm3", make_bm3_lamps()}, {"popn", make_popn_lamps()}, {"ppp", make_ppp_lamps()}, {"kbm", make_kbm_lamps()},
         {"djbm", make_djbm_lamps()}, {"djpopn", make_djpopn_lamps()}, {"djpstage", make_djpstage_lamps()},
-        {"ddr", make_ddr_lamps()}, {"ddrsolo", make_ddrsolo_lamps()}, {"dmx", make_dmx_lamps()}, {"mambo", make_mambo_lamps()}, {"drmn", make_drmn_lamps()}, {"gtrf", make_gtrf_lamps()}, {"iidx", make_iidx_lamps()},
+        {"ddr", make_ddr_lamps()}, {"ddrsolo", make_ddrsolo_lamps()}, {"ddrkids", make_ddrkids_lamps()}, {"dmx", make_dmx_lamps()}, {"mambo", make_mambo_lamps()}, {"drmn", make_drmn_lamps()}, {"gtrf", make_gtrf_lamps()}, {"iidx", make_iidx_lamps()},
         {"pypopn", make_pypopn_lamps()}, {"pcpopn", make_pypopn_lamps()}, {"pcpopnhc", make_pypopn_lamps()},
         {"eemall", make_eemall_lamps()}};
     auto f = all.find(family);

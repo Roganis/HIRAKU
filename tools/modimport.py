@@ -29,7 +29,7 @@ WIDTHS = {"b": 1, "w": 2, "d": 4, "q": 8, "byte": 1, "short": 2, "word": 4, "dou
 
 
 def byte_order(game):
-    """big for DJ Main (68000) and Firebeat (PowerPC), little for the MIPS machines"""
+    """big for DJ Main (68000), Firebeat (PowerPC) and Konami GS (SH-3), little for the MIPS machines"""
     toml = os.path.join(ROOT, "games", game, "game.toml")
     if not os.path.exists(toml):
         sys.exit(f"no games/{game}/game.toml")

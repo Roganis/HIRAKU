@@ -16,7 +16,7 @@ extracted with MAME's chdman (memory-capped) into dumps/<game>/.
 The game is found by
 - its program, for Firebeat: the CD holding HIKARU.EXE / FIREBEAT.EXE, unpacked
   and matched by SHA-1 against games/*/game.toml;
-- the MAME set's name otherwise (DJ Main, System 573, Twinkle), or a CHD's name;
+- the MAME set's name otherwise (DJ Main, System 573, Twinkle, Konami GS), or a CHD's name;
 - for Konami Python, the EE program on the disk (boot record C, tools/pythonfs.py).
 Each image gets its role from what it is: a hard disk is beatmania III's sound
 board disk or DJ Main's IDE disk, a DVD pop'n music's, a second CD ParaPara's
@@ -225,7 +225,7 @@ def lacking_roms(set_name: str | None, missing: list[str]) -> str:
 def disk_names(game: dict) -> list[str]:
     """The game's disks, by MAME's names (its game.toml's)."""
     cd, hdd = game.get("cd", {}), game.get("hdd", {})
-    names = [n for n in (hdd.get("chd"), cd.get("chd"), cd.get("msu_chd"), cd.get("hdd_chd"), cd.get("video_chd"),
+    names = [n for n in (hdd.get("chd"), game.get("cf", {}).get("chd"), cd.get("chd"), cd.get("msu_chd"), cd.get("hdd_chd"), cd.get("video_chd"),
                          cd.get("install_chd"), cd.get("install2_chd")) if n]
     if game.get("core") == "python":   # Konami Python: its disk's name in game.toml, and in MAME's set
         names += [n for n in [game.get("python", {}).get("hdd")] if n]
@@ -510,6 +510,57 @@ def ingest_twinkle(args, hint: dict | None = None) -> int:
             print(f"ERROR    no {what}")
             return 1
     order = ["core", "family", *keys, "dongle_type", "dvd_port", "cd", "video_cd", "video_dvd", "hdd", "hdd_chs"]
+    with open(machine_path, "w", newline="\n") as fh:   # \n on Windows too: dumps move between PCs
+        for k in order:
+            if k in machine:
+                fh.write(f"{k}={machine[k]}\n")
+    print(f"wrote    {os.path.relpath(machine_path, ROOT)}")
+    return 0
+
+
+def ingest_konamigs(args, hint: dict | None = None) -> int:
+    """A Konami GS game (Dance Dance Revolution Kids): the MAME set (the SH-3's boot ROM, the
+    RTC's backup memory) and the CompactFlash card, a hard disk CHD (or its raw image) with the
+    game's program and data, read where it is kept."""
+    set_name = set_name_of(args.romset) if args.romset else None
+    game = forced_game(args, "konamigs") or given_game(hint, "konamigs") or next((g for g in all_games() if g.get("core") == "konamigs" and g.get("mame") == set_name), None)
+    if game is None:
+        print(f"game     unknown - no Konami GS games/*/game.toml has mame = \"{set_name}\"")
+        return 1
+    gid = game["id"]
+    print(f"game     {gid}: {game['title']} (Konami GS)")
+    outdir = os.path.join(args.out, gid)
+    names = set_roms(args, outdir, game.get("mame") or set_name)
+    roms = game["roms"]
+    keys = ("program", "rtc")
+    missing = [roms[k] for k in keys if roms.get(k) and roms[k] not in names]
+    if missing:
+        print(f"ERROR    {lacking_roms(game.get('mame') or set_name, missing)}")
+        return 1
+    machine_path = os.path.join(outdir, "machine.txt")
+    machine: dict[str, str] = {}
+    if os.path.exists(machine_path):
+        with open(machine_path) as fh:
+            machine = dict(l.rstrip("\n").split("=", 1) for l in fh if "=" in l)
+    machine.update(core="konamigs", family=game["family"])
+    for k in keys:
+        if roms.get(k):
+            machine[k] = roms[k]
+    if game.get("board", {}).get("dsw") is not None:   # the DIP switches' defaults (the launcher's --dip changes them)
+        machine["dsw"] = f"0x{game['board']['dsw']:04x}"
+    if getattr(args, "cf", None):
+        machine["cf"] = media_path(args.cf, outdir)
+    # the card's geometry, as MAME's drive gets it from the CHD's GDDD metadata (a raw image
+    # extracted from it: the CHD's, taken before; else 16 heads and 32 sectors, as the card has)
+    if getattr(args, "cf_chs", None):
+        machine["cf_chs"] = ",".join(map(str, args.cf_chs))
+    elif machine.get("cf") and not machine.get("cf_chs"):
+        img = os.path.join(outdir, machine["cf"]) if not os.path.isabs(machine["cf"]) else machine["cf"]
+        machine["cf_chs"] = f"{os.path.getsize(img) // (16 * 32 * 512)},16,32"
+    if not machine.get("cf"):
+        print(f"ERROR    no CompactFlash card: add {game['cf']['chd']}.chd")
+        return 1
+    order = ["core", "family", *keys, "dsw", "cf", "cf_chs"]
     with open(machine_path, "w", newline="\n") as fh:   # \n on Windows too: dumps move between PCs
         for k in order:
             if k in machine:
@@ -1701,6 +1752,10 @@ def shared_disk(out: str, game: dict, name: str, games: list[dict]) -> str | Non
     return None
 
 
+# the cores whose games are MAME sets with disks read in place (--keep-chd, --copy-chd, --place)
+MAME_SET_CORES = ("djmain", "sys573", "twinkle", "konamigs")
+
+
 def ingest_auto(args, inputs: list[str]) -> int:
     games = all_games()
     files = gather(inputs, {g["mame"] for g in games if g.get("mame")})
@@ -1750,11 +1805,11 @@ def ingest_auto(args, inputs: list[str]) -> int:
     dest = os.path.join(args.out, hint["id"] if hint else INCOMING)
     media = []   # (path, kind)
     disk_of = {}  # extracted image -> MAME's disk name (a renamed CHD's too)
-    # --keep-chd: DJ Main, System 573 and Twinkle read their CHDs in place (runtime/dev/image.h),
+    # --keep-chd: DJ Main, System 573, Twinkle and Konami GS read their CHDs in place (runtime/dev/image.h),
     # so nothing is extracted; Firebeat's program CD still is (its program is unpacked from it).
     # --copy-chd (the launcher's): the same, from the CHD's copy in dumps/<game>/ (a hard link
     # where it can be: no copying on the same disk), so the files given can go afterwards
-    keep = (args.keep_chd or args.copy_chd or args.place) and hint is not None and hint.get("core") in ("djmain", "sys573", "twinkle")
+    keep = (args.keep_chd or args.copy_chd or args.place) and hint is not None and hint.get("core") in MAME_SET_CORES
     unpacked = []   # the images this run extracted
     if not keep:    # CDs first: a Firebeat program CD that is no game's stops the run before a DVD is unpacked
         kinds = {}
@@ -1818,9 +1873,10 @@ def ingest_auto(args, inputs: list[str]) -> int:
         if getattr(args, flag):
             media.append((getattr(args, flag), kind))
 
-    # DJ Main, System 573, Twinkle: the disks need the game's MAME set (its BIOS, cassette, dongle...),
-    # given with them or added before. Without it they wait in dumps/<game>/ for the set on its own.
-    if hint and hint.get("core") in ("djmain", "sys573", "twinkle"):
+    # DJ Main, System 573, Twinkle, Konami GS: the disks need the game's MAME set (its BIOS, cassette,
+    # dongle, boot ROM...), given with them or added before. Without it they wait in dumps/<game>/ for
+    # the set on its own.
+    if hint and hint.get("core") in MAME_SET_CORES:
         outdir = os.path.join(args.out, hint["id"])
         if not romsets and not has_set(args.out, hint["id"]):
             try:
@@ -1957,6 +2013,18 @@ def ingest_auto(args, inputs: list[str]) -> int:
         rc = ingest_twinkle(args, hint)
         move_set(args, hint["id"]) if rc == 0 else undo_moves()
         return rc
+    if core == "konamigs":
+        # the CompactFlash card: a hard disk CHD, by its name, else the one hard disk given
+        stem = lambda p: disk_of.get(p) or os.path.splitext(os.path.basename(p))[0]
+        cf_name = hint.get("cf", {}).get("chd")
+        args.cf = next((p for p, k in media if k == "hd" and stem(p) == cf_name), None) or \
+            next((p for p, k in media if k == "hd"), None)
+        cf_chd = next((c for c in chds if stem(c) == cf_name), None) or \
+            next((c for c in chds if chd.info(c).kind == "hd"), None)
+        args.cf_chs = chd.geometry(cf_chd) if cf_chd else None
+        rc = ingest_konamigs(args, hint)
+        move_set(args, hint["id"]) if rc == 0 else undo_moves()
+        return rc
     if core == "pc":
         print(f"ERROR    {hint['title']} ({hint['id']}) is a PC game: it is added from its own folder, as the "
               "cabinet's drive holds it, not from a MAME set or disk images")
@@ -2004,9 +2072,9 @@ def main() -> int:
                     "whose name is the parent's")
     ap.add_argument("--keep-unknown", action="store_true", help="Firebeat: a program no games/*/game.toml has is kept "
                     "as dumps/unknown-<sha1>/ (bringing a new game up) instead of being refused")
-    ap.add_argument("--keep-chd", action="store_true", help="DJ Main, System 573, Twinkle: read the CHDs where they are "
+    ap.add_argument("--keep-chd", action="store_true", help="DJ Main, System 573, Twinkle, Konami GS: read the CHDs where they are "
                     "instead of extracting them (the game then needs them there)")
-    ap.add_argument("--copy-chd", action="store_true", help="DJ Main, System 573, Twinkle: link or copy the CHDs into "
+    ap.add_argument("--copy-chd", action="store_true", help="DJ Main, System 573, Twinkle, Konami GS: link or copy the CHDs into "
                     "dumps/<game>/ and read them there, instead of extracting them (what the launcher does)")
     ap.add_argument("--place", choices=("move", "stay"), help="the files a game reads as they are (CHDs, disks, a PC "
                     "game's folder) moved into dumps/<game>/ with its ROM set, or left where they are (read there); "

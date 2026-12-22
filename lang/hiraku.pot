@@ -1973,6 +1973,12 @@ msgctxt "LightsDialog"
 msgid "MAME does not decode beatmania III's cabinet lamps yet, so only the board's diagnostic LEDs are known."
 msgstr ""
 
+#. Dance Dance Revolution's cabinet; Start and Panel Button 1-3 are lamp names, left in English
+#: launcher/lightsdialog.cpp
+msgctxt "LightsDialog"
+msgid "The game has one lamp a player for Start and the panel buttons beside it: a player's Start and Panel Button lamps light together."
+msgstr ""
+
 #: launcher/lightsdialog.cpp
 msgctxt "LightsDialog"
 msgid "Lit while a running game lights this lamp"

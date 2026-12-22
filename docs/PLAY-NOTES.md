@@ -1124,7 +1124,7 @@ Later boots check the flash (about 80 s, as the real board does) and go to attra
 
 A dance pad is bound in the launcher's Controls (Dance Dance Revolution page): click a panel, then step on it. Pads that send their arrows as buttons, a hat or axes all work. The panel buttons 1–3 are unbound by default.
 
-**Lamps:** the analog I/O board's outputs as MAME names them (foot panels, start lamps, the four body lamps, the speaker neon), through the lights socket and HID lamps (docs/LIGHTS.md).
+**Lamps:** the analog I/O board's outputs as MAME names them (foot panels, start lamps, the four body lamps, the speaker neon), and the panel buttons 1–3, which light with their side's start lamp (the game has one output for them all), through the lights socket and HID lamps (docs/LIGHTS.md).
 
 **Sound:** the SPU and the CD's music in MAME's balance, the CD at the volume the game sets with MODE SELECT.
 - **Played at half level, which never clips.** MAME sums the two at full level and clips the sum, and in DDR they reach twice full scale. That crackles on loud songs: about 1 % of all samples in a game, and a third of them on the loudest. The real board mixes them in analog.

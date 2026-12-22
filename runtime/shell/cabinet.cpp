@@ -583,14 +583,20 @@ std::vector<Lamp> make_bm3_lamps() {
 // DDR: the I/O board's outputs as MAME's ddr_output_callback names them. reg 0, bit = output
 // number (analog: gx700pwbf latch * 8 + bit; digital: k573dio's); the speaker neon is 30 on the
 // analog board and 28 on the digital one, both shown as 30.
+// The panel buttons beside Start have no output of their own: a side's Start and buttons are one
+// lamp to the game (2ndMIX's LAMP CHECK lists START 1P and START 2P only). Each has a lamp here on
+// Start's output, so a controller with an LED in each button can be set up button by button.
 std::vector<Lamp> make_ddr_lamps() {
     std::vector<Lamp> l;
     const char *dirs[4] = {"Up", "Left", "Right", "Down"};
     for (int p = 0; p < 2; p++)
         for (int k = 0; k < 4; k++)
             l.push_back({"P" + std::to_string(p + 1) + " Foot " + dirs[k], "Pad " + std::to_string(p + 1), 0, p * 8 + k});
-    l.push_back({"P1 Start Lamp", "Cabinet", 0, 17});
-    l.push_back({"P2 Start Lamp", "Cabinet", 0, 18});
+    for (int p = 0; p < 2; p++) {
+        const std::string P = "P" + std::to_string(p + 1);
+        l.push_back({P + " Start Lamp", "Cabinet", 0, 17 + p});
+        for (int k = 1; k <= 3; k++) l.push_back({P + " Panel Button " + std::to_string(k) + " Lamp", "Cabinet", 0, 17 + p});
+    }
     l.push_back({"Body Right Low", "Cabinet", 0, 20});
     l.push_back({"Body Left Low", "Cabinet", 0, 21});
     l.push_back({"Body Left High", "Cabinet", 0, 22});

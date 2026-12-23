@@ -4,6 +4,7 @@
 // (license BSD-3-Clause, copyright-holders: Ville Linde); this is a
 // re-implementation for HIRAKU's runtime, not a copy of MAME's device model.
 #include "board.h"
+#include "com_uart.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -188,11 +189,10 @@ struct Uart {
         }
         update();
     }
-} g_com[2], g_midi[2];
+} g_midi[2];
+ComUart g_com[] = {ComUart("com0"), ComUart("com1")};
 Timer g_midi_tx0("midi-tx0", [] { g_midi[0].tx_done(); });
 Timer g_midi_tx1("midi-tx1", [] { g_midi[1].tx_done(); });
-Timer g_com_tx0("com-tx0", [] { g_com[0].tx_done(); });
-Timer g_com_tx1("com-tx1", [] { g_com[1].tx_done(); });
 
 // ---- Keyboardmania MIDI keyboards (MAME konami/midikbd.cpp) ------------------------
 // Every 10 ms each keyboard sends note on/off (90/80 nn 7f) for its changed keys,
@@ -905,8 +905,13 @@ void init(const Config &cfg) {
     };
     g_midi[0].tx = &g_midi_tx0;
     g_midi[1].tx = &g_midi_tx1;
-    g_com[0].tx = &g_com_tx0;
-    g_com[1].tx = &g_com_tx1;
+    // Both COM channels share the PPC403's EXT2 input.
+    const auto com_irq = [](bool) {
+        cpu403::set_irq_line(cpu403::irq_ext(2),
+                             g_com[0].irq_pending() || g_com[1].irq_pending());
+    };
+    g_com[0].irq = com_irq;
+    g_com[1].irq = com_irq;
     g_ata->log = cfg.ata_log;
 
     g_gcu->irq = [](bool on) { cpu403::set_irq_line(cpu403::irq_ext(0), on); };

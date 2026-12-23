@@ -177,6 +177,10 @@ add_executable(test_fdc fdc/test_fdc.cpp)
 target_link_libraries(test_fdc PRIVATE hiraku_rt)
 add_test(NAME floppy_controller COMMAND test_fdc)
 
+add_executable(test_com_uart core/test_com_uart.cpp)
+target_link_libraries(test_com_uart PRIVATE hiraku_rt)
+add_test(NAME firebeat_com_uart COMMAND test_com_uart)
+
 # ATA security (SECURITY UNLOCK) on a hard disk, as MAME does it (DJ Main complete MIX on)
 add_executable(test_ata_security ata/test_ata_security.cpp)
 target_link_libraries(test_ata_security PRIVATE hiraku_ata)

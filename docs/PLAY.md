@@ -143,6 +143,7 @@ The keys, with beatmania III as the example (each game's own are in its section)
 | Insert | the floppy disk: take it out, put it in |
 | Tab (hold) | fast-forward |
 | F11, Alt+Enter | fullscreen |
+| the mouse | its pointer goes 2.5 seconds after it last moved over the window; in full screen there is none |
 | F10 | picture: off, CRT light, CRT full, CRT analog |
 | F9 | the game's lights over the picture ([LIGHTS.md](LIGHTS.md)) |
 | F8 | the CRT shader's settings, changed while you play |

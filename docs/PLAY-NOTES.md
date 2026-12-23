@@ -148,6 +148,7 @@ The machine boots like a cabinet. The skipped BIOS time passes instantly. Then t
 | Insert | the floppy disk: take it out, put it in (when the game was given one, below) |
 | Tab (hold) | fast-forward |
 | F11, Alt+Enter | fullscreen |
+| the mouse | its pointer goes 2.5 seconds after it last moved over the window; in full screen there is none |
 | F10 | picture: off, CRT light, CRT full, CRT analog |
 | F9 | the game's lights over the picture (docs/LIGHTS.md) |
 | F8 | the CRT shader's settings, changed while you play (below) |

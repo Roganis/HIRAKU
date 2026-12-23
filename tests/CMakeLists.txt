@@ -181,6 +181,11 @@ add_executable(test_com_uart core/test_com_uart.cpp)
 target_link_libraries(test_com_uart PRIVATE hiraku_rt)
 add_test(NAME firebeat_com_uart COMMAND test_com_uart)
 
+add_executable(test_session_link core/test_session_link.cpp)
+target_link_libraries(test_session_link PRIVATE hiraku_session)
+add_test(NAME session_link COMMAND test_session_link)
+set_tests_properties(session_link PROPERTIES TIMEOUT 20)
+
 # ATA security (SECURITY UNLOCK) on a hard disk, as MAME does it (DJ Main complete MIX on)
 add_executable(test_ata_security ata/test_ata_security.cpp)
 target_link_libraries(test_ata_security PRIVATE hiraku_ata)

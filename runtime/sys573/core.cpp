@@ -35,6 +35,7 @@ public:
         if (name == "--cassette") { cassette_slot_ = value(); return true; }
         if (name == "--npu") { npu_ = true; return true; }
         if (name == "--session-host") { session_host_ = value(); return true; }
+        if (name == "--session-host-port3") { session_host_port3_ = value(); return true; }
         if (name == "--session-join") { session_join_ = value(); return true; }
         if (name == "--session-quantum") { session_quantum_ = std::stoi(value()); return true; }
         if (name == "--cd") { cd_ = value(); return true; }
@@ -87,10 +88,11 @@ public:
                "  --session-host SOCKET  session play: this cabinet (the one with the multi-session unit,\n"
                "                    DrumMania; before the unit, either) waits at SOCKET (a path, or\n"
                "                    host:port) for the other\n"
+               "  --session-host-port3 SOCKET  MSU port 3 (Keyboardmania, serial only); also requires --session-host\n"
                "  --session-join SOCKET  session play: this cabinet (GuitarFreaks) joins the host's unit\n"
                "                    (DDR 2nd Club Version, ddr2mc/ddr2mc2: either option joins the club kit's IIDX\n"
                "                    cabinet, a Twinkle process with the other, whose music this one plays too)\n"
-               "  --session-quantum US   the lockstep quantum in microseconds (default 500; both sides alike)\n"
+               "  --session-quantum US   the lockstep quantum in microseconds (default 500; all cabinets alike)\n"
                "  --boot-cd         DIP switch 4 (\"Start Up Device\") on the CD-ROM drive, not the flash: an\n"
                "                    install over an installed game (DrumMania 2nd's Session Power Up Kit)\n"
                "  --rental          fit the e-Amusement rental unit on SIO1 (Mambo a GoGo's rental version,\n"
@@ -183,6 +185,7 @@ public:
         }
         cfg.nvram_dir = o.nvram_dir;
         cfg.session_host = session_host_;
+        cfg.session_host_port3 = session_host_port3_;
         cfg.session_join = session_join_;
         cfg.session_quantum_us = session_quantum_;
         cfg.boot_cd = boot_cd_;
@@ -308,7 +311,7 @@ private:
     std::string pcbid_;
     std::string eakey_ = hk::EaOptions::env_key();
     std::string cd_;
-    std::string session_host_, session_join_;
+    std::string session_host_, session_join_, session_host_port3_;
     int session_quantum_ = 500;
     bool boot_cd_ = false;
     int rental_ = 0;             // --rental

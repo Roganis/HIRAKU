@@ -5,6 +5,8 @@
 // re-implementation for HIRAKU's runtime, not a copy of MAME's device model.
 #include "board.h"
 #include "com_uart.h"
+#include "../sys573/session_audio.h"
+#include "../sys573/link.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -191,6 +193,32 @@ struct Uart {
     }
 } g_midi[2];
 ComUart g_com[] = {ComUart("com0"), ComUart("com1")};
+
+using k573::LinkTime;
+using k573::SessionLink;
+SessionLink g_session;
+uint64_t g_session_origin = 0, g_session_quantum = 0;
+
+uint64_t ticks_attoseconds(uint64_t ticks) {
+    constexpr uint64_t second = LinkTime::SECOND;
+    return ticks * (second / CPU_HZ) + ticks * (second % CPU_HZ) / CPU_HZ;
+}
+LinkTime session_time_at(uint64_t tick) {
+    const uint64_t ticks = tick - g_session_origin;
+    return {int64_t(ticks / CPU_HZ), int64_t(ticks_attoseconds(ticks % CPU_HZ))};
+}
+LinkTime session_time() { return session_time_at(now()); }
+uint64_t session_ticks(LinkTime t) {
+    uint64_t frac = uint64_t(t.attoseconds) / (LinkTime::SECOND / CPU_HZ);
+    if (ticks_attoseconds(frac) < uint64_t(t.attoseconds)) ++frac; // do not deliver before the wire time
+    return g_session_origin + uint64_t(t.seconds) * CPU_HZ + frac;
+}
+Timer g_session_deliver("session-deliver", [] { g_session.deliver(true); });
+Timer g_session_sync("session-sync", [] {
+    const uint64_t tick = g_session_sync.fired_at();
+    g_session.sync_at(session_time_at(tick));
+    if (g_session.is_open()) g_session_sync.at_ordered(tick + g_session_quantum);
+});
 Timer g_midi_tx0("midi-tx0", [] { g_midi[0].tx_done(); });
 Timer g_midi_tx1("midi-tx1", [] { g_midi[1].tx_done(); });
 
@@ -600,6 +628,7 @@ void traced_write(uint32_t p, uint32_t v, int size) {
 // drive's Red Book audio is mixed in.
 uint64_t g_ymz_samples = 0;     // 88.2 kHz samples rendered
 AudioSink g_audio_sink;
+k573::SessionAudio g_session_audio;
 std::vector<float> g_audio_held;   // see audio_release()
 float g_ymz_carry[2];
 bool g_ymz_odd = false;
@@ -632,7 +661,7 @@ void ymz_render_until(uint64_t t) {
             continue;
         }
         if (m) synth::render(out, m, 1.0f);              // Keyboardmania's synth card (stand-in)
-        if (g_audio_sink && m) g_audio_sink(out, m);
+        if (g_audio_sink && m) g_session_audio.push(g_session, g_audio_sink, out, m);
     }
 }
 
@@ -642,7 +671,7 @@ void audio_release() {
     if (g_audio_held.empty()) return;
     const int n = (int)(g_audio_held.size() / 2);
     synth::collect(g_audio_held.data(), n, 1.0f);
-    if (g_audio_sink) g_audio_sink(g_audio_held.data(), n);
+    if (g_audio_sink) g_session_audio.push(g_session, g_audio_sink, g_audio_held.data(), n);
     g_audio_held.clear();
 }
 
@@ -655,7 +684,7 @@ void audio_release_ready() {
     if (!early || g_audio_held.empty() || !g_audio_sink) return;
     const int n = synth::collect_ready(g_audio_held.data(), (int)(g_audio_held.size() / 2), 1.0f);
     if (n <= 0) return;
-    g_audio_sink(g_audio_held.data(), n);
+    g_session_audio.push(g_session, g_audio_sink, g_audio_held.data(), n);
     g_audio_held.erase(g_audio_held.begin(), g_audio_held.begin() + 2 * (std::ptrdiff_t)n);
 }
 
@@ -664,6 +693,7 @@ Timer g_ymz_tick("ymz", ymz_tick_fire);
 void ymz_tick_fire() {
     ymz_render_until(now());
     if (synth::deferred()) audio_release_ready();
+    if (g_audio_sink) g_session_audio.drain(g_session, g_audio_sink);
     g_ymz_tick.again(ticks_from_us(2000));
 }
 
@@ -912,6 +942,14 @@ void init(const Config &cfg) {
     };
     g_com[0].irq = com_irq;
     g_com[1].irq = com_irq;
+    if (getenv("HK_FB_COM_TX_LOG")) {
+        g_com[0].on_tx = [](uint8_t b) {
+            fprintf(stderr, "com0> %llu %02x\n", (unsigned long long)now(), b);
+        };
+        g_com[1].on_tx = [](uint8_t b) {
+            fprintf(stderr, "com1> %llu %02x\n", (unsigned long long)now(), b);
+        };
+    }
     g_ata->log = cfg.ata_log;
 
     g_gcu->irq = [](bool on) { cpu403::set_irq_line(cpu403::irq_ext(0), on); };
@@ -1059,11 +1097,53 @@ static std::vector<saves::File> changed_saves() {
     return set;
 }
 
+bool join_session(const std::string &where, int quantum_us) {
+    if (quantum_us <= 0 || quantum_us >= 1'000'000) {
+        fprintf(stderr, "session: invalid synchronization quantum\n");
+        return false;
+    }
+    if (!g_session.open(where, false, int64_t(quantum_us) * 1'000'000'000'000, false, bool(g_audio_sink)))
+        return false;
+    g_session_origin = now();
+    g_session_quantum = ticks_from_us(quantum_us);
+    g_session.in = [](SessionLink::Line line, int state) {
+        if (line == SessionLink::TXD) g_com[0].write_rxd_at(state, g_session_deliver.fired_at());
+        else if (line == SessionLink::RTS) g_com[0].write_cts(state);
+        else if (line == SessionLink::DTR) g_com[0].write_dsr(state);
+    };
+    g_com[0].on_txd = [](int state, uint64_t tick) {
+        g_session.out_at(SessionLink::TXD, state, session_time_at(tick));
+    };
+    g_com[0].on_rts = [](int state) { g_session.out(SessionLink::RTS, state); };
+    g_com[0].on_dtr = [](int state) { g_session.out(SessionLink::DTR, state); };
+    g_session.attach(session_time, [](LinkTime t) { g_session_deliver.at_ordered(session_ticks(t)); }, [] {
+        g_session_sync.cancel();
+        g_session_deliver.cancel();
+        g_com[0].write_rxd(1);
+        g_com[0].write_cts(1);
+        g_com[0].write_dsr(1);
+    }, bool(g_audio_sink));
+    g_session.out(SessionLink::TXD, 1);
+    g_session.out(SessionLink::DTR, 1);
+    g_session.out(SessionLink::RTS, 1);
+    g_session_sync.in(g_session_quantum);
+    fprintf(stderr, "session: Firebeat COM0 (%s)\n",
+            g_session.return_audio() ? "serial, backing music and cabinet audio" :
+            g_audio_sink && g_session.far_audio() ? "serial and backing music" : "serial only");
+    return true;
+}
+
 void shutdown() {
     static bool done = false;
     if (done) return;
     done = true;
+    g_session.close();
     audio_release();
+    if (g_audio_sink) g_session_audio.drain(g_session, g_audio_sink);
+    if (g_audio_sink && g_session.far_audio())
+        fprintf(stderr, "session: Firebeat MSU %s: %llu frames mixed, local queue peak %zu frames\n",
+                g_session.return_audio() ? "cabinet audio" : "backing music",
+                static_cast<unsigned long long>(g_session_audio.mixed_frames()), g_session_audio.peak_frames());
     synth::stop();
     g_trace.emit();
     if (g_trace.f) fclose(g_trace.f);

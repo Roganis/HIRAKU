@@ -17,6 +17,9 @@
 #define MINIMP3_IMPLEMENTATION
 #include "minimp3/minimp3.h"
 
+// Trace the MSU firmware's decoded DSP control words, not its MP3 stream.
+static const bool hk_msu_audio_trace = getenv("HK_MSU_AUDIO_TRACE") != nullptr;
+
 #define LOG_GENERAL  (1 << 0)
 #define VERBOSE      (0)
 
@@ -138,11 +141,17 @@ void tc9446f_device::midio_w(bool line)
 			auto target_addr = BIT(m_indata, 8, 16);
 			//printf("midio: %06x %04x %02x | %d %d %d %d\n", m_indata, target_addr, word_count, is_read, is_soft_reset, is_start_program_ram_boot, is_incorrect_operation_detection_output);
 
+			if (hk_msu_audio_trace)
+				fprintf(stderr, "msu audio %.6f %s cmd %04x count %u raw %06x\n",
+					machine().time().as_double(), tag(), unsigned(target_addr), unsigned(word_count), unsigned(m_indata));
 			m_cmd_target_addr = target_addr;
 			m_cmd_word_count = word_count;
 			m_cmd_cur_word = 0;
 		}
 		else {
+			if (hk_msu_audio_trace)
+				fprintf(stderr, "msu audio %.6f %s data %04x word %u raw %06x\n",
+					machine().time().as_double(), tag(), unsigned(m_cmd_target_addr), unsigned(m_cmd_cur_word), unsigned(m_indata));
 			if (m_cmd_target_addr == 0x23d1 && m_cmd_cur_word == 0) {
 				// Volume write
 				auto gain = gain_to_percentage(m_indata);

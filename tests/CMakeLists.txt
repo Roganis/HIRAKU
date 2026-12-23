@@ -212,6 +212,12 @@ target_include_directories(test_msu_dsp_gain PRIVATE
   ${CMAKE_SOURCE_DIR}/third_party/mame/src/devices)
 add_test(NAME msu_dsp_gain COMMAND test_msu_dsp_gain)
 
+# Register-state decoding and observed session grouping, without audio or media.
+add_executable(test_msu_routing core/test_msu_routing.cpp)
+target_include_directories(test_msu_routing PRIVATE
+  ${CMAKE_SOURCE_DIR}/third_party/mame/src/mame/konami)
+add_test(NAME msu_routing COMMAND test_msu_routing)
+
 # The Firebeat SPU board's up/down volume control (runtime/spu/volchip.h): steps, limits, channels
 add_executable(test_volchip spu/test_volchip.cpp)
 target_include_directories(test_volchip PRIVATE ${CMAKE_SOURCE_DIR}/runtime)

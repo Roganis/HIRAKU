@@ -1,0 +1,27 @@
+# GuitarFreaks V3 (gtrfrkv3ja, F33:J:A:A:2006072600, Konami Python 2): a credit, from power-on. The
+# boot program brings the network up (runtime/python/ethnet.h) and finds no update server; the
+# session check (no DrumMania) gives up; the title at frame ~6,200. Two coins (a credit, as the game
+# is set), 1P Start, the entry screen's wait for a second player, the caution; SELECT MODE: the
+# neck's R to BEGINNER (its first stage cannot fail), Start; the song offered (Start, after the
+# pages of HOW TO PLAY). The song played with the neck's R, G and B held in turn, four frames each,
+# and the pick at each (a pattern of the script's, not the song's: the notes it meets are judged,
+# the picks beside them count as misses): STAGE CLEAR, the result at ~17,500. Snapshots every 300
+# frames.
+game gtrfrkv3ja
+
+at 7000 press "Coin 1" 8
+at 7040 press "Coin 1" 8
+at 7200 press "1 Player Start" 8
+at 9330 press "P1 Button R" 8
+at 9400 press "1 Player Start" 8
+at 9700 press "1 Player Start" 8
+at 10000 press "1 Player Start" 8
+at 10300 press "1 Player Start" 8
+at 10600 press "1 Player Start" 8
+at 10900 press "1 Player Start" 8
+at 11200 press "1 Player Start" 8
+from 11700 every 12 press "P1 Button R" 4
+from 11704 every 12 press "P1 Button G" 4
+from 11708 every 12 press "P1 Button B" 4
+from 11701 every 4 press "P1 Pick" 2
+every 300 snap

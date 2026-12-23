@@ -951,9 +951,29 @@ It has no e-AMUSEMENT and no card. Not yet: a hands-on play test, or a pad.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-dancing-stage-fusion)
 
-## Konami Python 2: DrumMania V and V2
+## Konami Python 2: GuitarFreaks and DrumMania V to V3
 
-DrumMania V and V2 run on the same core as pop'n music 9–14.
+DrumMania V, V2 and V3 and GuitarFreaks V2 and V3 run on the same core as pop'n music 9–14.
+
+| Game | Its id | The disk's revision |
+|---|---|---|
+| DrumMania V | `drmnvj` | E02 2005-05-02 |
+| DrumMania V2 | `drmnv2j` | F02 2005-11-28 |
+| DrumMania V3 | `drmnv3ja` | F32 2006-07-26 |
+| GuitarFreaks V2 | `gtrfrkv2ja` | F03 2005-11-28 |
+| GuitarFreaks V3 | `gtrfrkv3ja` | F33 2006-07-26 |
+
+**GuitarFreaks** has the System 573 GuitarFreaks' controls ([the table](#system-573-guitarfreaks-11th-mix-and-session-play)):
+each guitar's three neck buttons, pick, wailing, effect knob and Start. The knob has three places
+here (the fourth is the third). Each guitar plays on its own speaker, guitar 1 on the left and
+guitar 2 on the right. In test mode **P1 R/B** move, **P1 Start** chooses, **P2 R/B** change a
+value; INPUT CHECK is left with both Starts. Two coins make a credit. **DrumMania V3** has
+DrumMania V's controls and test mode.
+
+**e-AMUSEMENT:** DrumMania V and V2 have it (cards, players, scores). GuitarFreaks V2 and the two
+V3 games start online and read a card, but their players aren't kept yet: leave e-AMUSEMENT OFF
+in their test mode (the factory setting) to play
+([what works](PLAY-NOTES.md#konami-python-2-guitarfreaks-v2-and-v3-drummania-v3)).
 
 **Adding them:** drop MAME's set (`drmnvj.zip`, `drmnv2j.zip`, or its folder) and its hard disk
 CHD on the launcher's window together: HIRAKU finds the disk, the disk's ID, the NVRAM and the two
@@ -964,7 +984,10 @@ once, as for Python 1: no MAME set has the keys. When a file is missing HIRAKU s
 it is and its usual name. **Making a `.py2` by hand** (Notepad, "All files", an example with every
 key, the mistakes seen): [PYTHON.md](PYTHON.md#making-the-py2-file-by-hand). From a terminal:
 `tools/ingest.py drmnvj.zip e02_jaa_2005050201.chd`, `tools/ingest.py /path/to/drmnvj.py2`, or
-`tools/ingest.py --write-py2 FOLDER` (writes the `.py2` for the files there).
+`tools/ingest.py --write-py2 FOLDER` (writes the `.py2` for the files there). The game is told by
+the disk itself, whatever its files are called: a DrumMania V3 and a GuitarFreaks V3 disk hold
+the same older games and differ only in the last one installed. A set of another revision of the
+same game (`drmnv3j.zip` with the 2006-07-26 disk) adds the game too.
 
 ## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS and 18 and 20 China
 

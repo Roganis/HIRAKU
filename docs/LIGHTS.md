@@ -42,7 +42,7 @@ The names are the ones lights files and the socket use (table: `runtime/shell/ca
 | Dance Maniax | Blue IO Lamp 0–11, Red IO Lamp 0–11 (the sensors), Spot Light Yellow/Blue/Pink, P1/P2 Start Lamp, and the Left and Right buttons' lamps: Left 0, Right 0, Left 1, Right 1, numbered as MAME's outputs. By their bits Left 1 and Right 1 sit beside P1 Start Lamp, Left 0 and Right 0 beside P2 Start Lamp; which side each is on isn't checked: F9 in the game shows it |
 | Mambo a GoGo | Conga Left/Centre/Right, Fire Lamp Left/Right, Fire Fan Left/Right, Start Lamp, Select Left Lamp, Select Right Lamp |
 | DrumMania (System 573) | Hi-Hat, High Tom, Low Tom, Snare, Cymbal, Start Lamp, Select Lamp (one lamp for both select buttons), Spot Left/Right, Neon Top, Neon Woofer |
-| GuitarFreaks (System 573) | Spot Left, Spot Right, Start Lamp P1, Start Lamp P2 |
+| GuitarFreaks (System 573, and V2 and V3 on Konami Python 2) | Spot Left, Spot Right, Start Lamp P1, Start Lamp P2 |
 
 Every cabinet also has **Status LED 1–8**: the board's diagnostic LEDs, which blink while the game runs, except the Konami Python ones (the interface board's LEDs aren't emulated).
 

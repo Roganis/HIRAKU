@@ -30,21 +30,26 @@ constexpr uint8_t KEYS[] = {0x69, 0x72, 0x7a, 0x6b, 0x73, 0x74, 0x6c, 0x75, 0x7d
 
 }  // namespace
 
-GfdmCardUnit::GfdmCardUnit(std::string file) : file_(std::move(file)) {
+GfdmCardUnit::GfdmCardUnit(const std::vector<std::string> &files) {
     static const uint8_t blank[] = {0x08, 0x1f, 0x7d, 0xf0, 0x56};   // windyfairy's new card
-    memcpy(data_, blank, sizeof blank);
-    if (FILE *f = file_.empty() ? nullptr : fopen(file_.c_str(), "rb")) {
-        if (fread(data_, 1, sizeof data_, f) != sizeof data_) {
-            memset(data_, 0, sizeof data_);
-            memcpy(data_, blank, sizeof blank);
+    for (const std::string &file : files.empty() ? std::vector<std::string>{""} : files) {
+        Unit u;
+        u.file = file;
+        memcpy(u.data, blank, sizeof blank);
+        if (FILE *f = file.empty() ? nullptr : fopen(file.c_str(), "rb")) {
+            if (fread(u.data, 1, sizeof u.data, f) != sizeof u.data) {
+                memset(u.data, 0, sizeof u.data);
+                memcpy(u.data, blank, sizeof blank);
+            }
+            fclose(f);
         }
-        fclose(f);
+        units_.push_back(std::move(u));
     }
 }
 
-void GfdmCardUnit::save() const {
-    if (file_.empty()) return;
-    if (!sys::write_file(file_, data_, sizeof data_)) fprintf(stderr, "card: cannot write %s: the one from before is kept\n", file_.c_str());
+void GfdmCardUnit::save(const Unit &u) {
+    if (u.file.empty()) return;
+    if (!sys::write_file(u.file, u.data, sizeof u.data)) fprintf(stderr, "card: cannot write %s: the one from before is kept\n", u.file.c_str());
 }
 
 bool GfdmCardUnit::write(const uint8_t *data, uint32_t size, std::vector<uint8_t> &reply) {
@@ -94,11 +99,11 @@ void GfdmCardUnit::packet(std::vector<uint8_t> &out) {
         if (cmd == BUS) {
             switch (sub) {
             case 0x01:   // the node count: the packet goes round the chain, each node adding one
-                answer(BUS, 0x01, {uint8_t(data.empty() ? 1 : data[0] + 1)});
+                answer(BUS, 0x01, {uint8_t((data.empty() ? 0 : data[0]) + units_.size())});
                 break;
             case 0x02:   // a node's version (type 3, 1.6, "ICCA"), after the packet heard back
                 out.insert(out.end(), raw.begin(), raw.end());
-                if (node == 1) answer(BUS, 0x02, {0, 0, 0, 3, 0, 1, 6, 0, 'I', 'C', 'C', 'A', 0, 0, 0, 0});
+                if (node >= 1 && node <= units_.size()) answer(BUS, 0x02, {0, 0, 0, 3, 0, 1, 6, 0, 'I', 'C', 'C', 'A', 0, 0, 0, 0});
                 else answer(BUS, 0x02, std::vector<uint8_t>(16, 0));
                 break;
             case 0x03:   // start: status 0
@@ -107,30 +112,31 @@ void GfdmCardUnit::packet(std::vector<uint8_t> &out) {
                 break;
             default: break;
             }
-        } else if (cmd == NODE && node == 1) {
+        } else if (cmd == NODE && node >= 1 && node <= units_.size()) {
+            Unit &u = units_[node - 1u];
             std::vector<uint8_t> payload;
             switch (sub) {
             case 0x12:   // the card's status: in (2), front and back sensors
-                payload = {uint8_t(inserted_ ? 2 | 64 | 128 : 0)};
+                payload = {uint8_t(u.inserted ? 2 | 64 | 128 : 0)};
                 break;
             case 0x14: case 0x15:   // the slot: close, open, eject, format, read, write
-                if (!data.empty() && data[0] == 2) inserted_ = false;   // given out
+                if (!data.empty() && data[0] == 2) u.inserted = false;   // given out
                 payload = {0};
                 break;
             case 0x16:   // write
-                memcpy(data_, data.data(), std::min(data.size(), sizeof data_));
-                save();
+                memcpy(u.data, data.data(), std::min(data.size(), sizeof u.data));
+                save(u);
                 payload = {0};
                 break;
             case 0x18:   // read
-                if (!inserted_) payload = {0xff};
-                else { payload = {0}; payload.insert(payload.end(), data_, data_ + sizeof data_); }
+                if (!u.inserted) payload = {0xff};
+                else { payload = {0}; payload.insert(payload.end(), u.data, u.data + sizeof u.data); }
                 break;
             case 0x26: {   // the 10-key's new presses, as scan codes (0: none)
                 for (size_t i = 0; i < std::size(KEYS); i++)
-                    if ((keys_ & (1u << i)) && !(last_keys_ & (1u << i))) payload.push_back(KEYS[i]);
+                    if ((u.keys & (1u << i)) && !(u.last_keys & (1u << i))) payload.push_back(KEYS[i]);
                 if (payload.empty()) payload = {0};
-                last_keys_ = keys_;
+                u.last_keys = u.keys;
                 break;
             }
             default: payload = {0}; break;   // init (00, 10, 11, 20), 10-key status (24), format (1e, 1f), ...
@@ -141,14 +147,28 @@ void GfdmCardUnit::packet(std::vector<uint8_t> &out) {
     }
 }
 
-void GfdmCardUnit::card_button() { inserted_ = !inserted_; }
+void GfdmCardUnit::card_button(int player) {
+    if (player >= 0 && player < (int)units_.size()) units_[(size_t)player].inserted = !units_[(size_t)player].inserted;
+}
 
-void GfdmCardUnit::key(uint8_t scan, bool down) {
+void GfdmCardUnit::key(int player, uint8_t scan, bool down) {
+    if (player < 0 || player >= (int)units_.size()) return;
+    Unit &u = units_[(size_t)player];
     for (size_t i = 0; i < std::size(KEYS); i++)
         if (KEYS[i] == scan) {
-            if (down) keys_ |= 1u << i;
-            else keys_ &= ~(1u << i);
+            if (down) u.keys |= 1u << i;
+            else u.keys &= ~(1u << i);
         }
+}
+
+std::string GfdmCardUnit::state() const {
+    std::string s;
+    for (size_t k = 0; k < units_.size(); k++) {
+        if (!units_[k].inserted) continue;
+        if (!s.empty()) s += ", ";
+        s += units_.size() > 1 ? "P" + std::to_string(k + 1) + " card in the reader" : std::string("card in the reader");
+    }
+    return s;
 }
 
 }  // namespace hk::py

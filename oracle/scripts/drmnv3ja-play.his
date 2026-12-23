@@ -1,0 +1,22 @@
+# DrumMania V3 (drmnv3ja, F32:J:A:A:2006072600, Konami Python 2): a credit, from power-on. The boot
+# program brings the network up (runtime/python/ethnet.h) and finds no update server; the session
+# check (no GuitarFreaks) gives up; the title at frame ~6,200. Two coins (a credit, as the game is
+# set), Start, the caution, STANDARD, the song and the options offered (Start each time). The song
+# played by hitting the five pads and the pedal every 6 frames: STAGE CLEAR, the result at ~14,700.
+# Snapshots every 300 frames.
+game drmnv3ja
+
+at 7000 press "Coin 1" 8
+at 7040 press "Coin 1" 8
+at 7200 press "1 Player Start" 8
+at 7800 press "1 Player Start" 8
+at 8100 press "1 Player Start" 8
+at 8400 press "1 Player Start" 8
+at 8700 press "1 Player Start" 8
+from 8900 every 6 press "Hi-Hat" 3
+from 8900 every 6 press "Snare" 3
+from 8900 every 6 press "High Tom" 3
+from 8900 every 6 press "Low Tom" 3
+from 8900 every 6 press "Cymbal" 3
+from 8900 every 6 press "Bass Drum" 3
+every 300 snap

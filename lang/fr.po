@@ -5419,8 +5419,8 @@ msgstr "Taille :"
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
-msgid "Konami Python games (pop'n music 9-14, DrumMania V and V2)"
-msgstr "Jeux Konami Python (pop'n music 9-14, DrumMania V et V2)"
+msgid "Konami Python games (pop'n music 9-14, DrumMania V to V3, GuitarFreaks V2 and V3)"
+msgstr "Jeux Konami Python (pop'n music 9-14, DrumMania V à V3, GuitarFreaks V2 et V3)"
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"

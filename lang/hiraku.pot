@@ -5290,7 +5290,7 @@ msgstr ""
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
-msgid "Konami Python games (pop'n music 9-14, DrumMania V and V2)"
+msgid "Konami Python games (pop'n music 9-14, DrumMania V to V3, GuitarFreaks V2 and V3)"
 msgstr ""
 
 #: launcher/settingsdialog.cpp

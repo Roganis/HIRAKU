@@ -238,11 +238,13 @@ def disk_names(game: dict) -> list[str]:
 
 
 def python2_clones(mame: str) -> list[str]:
-    """MAME's clones of a Konami Python 2 set (its other revisions: each a disk of the same game)"""
+    """MAME's other revisions of a Konami Python 2 set (each a disk of the same game): its clones,
+    or, for a clone (drmnv3ja), its parent and the parent's other clones"""
     sets = mameset.load()
     if sets.get(mame, {}).get("board") != "python2":
         return []
-    return [s for s, m in sets.items() if s != mame and m.get("board") == "python2" and mame in mameset.chain(s)]
+    parent = [s for s in mameset.chain(mame) if sets[s].get("board") == "python2" and sets[s].get("disks")][-1]
+    return [s for s, m in sets.items() if s != mame and m.get("board") == "python2" and parent in mameset.chain(s)]
 
 
 def has_set(out: str, gid: str) -> bool:
@@ -1117,6 +1119,8 @@ def ingest_python2_keys(args, g: dict, base: str) -> int:
     machine = {"core": "python", "board": "python2", "family": game["family"], "name": g.get("Name", game["title"]),
                "game_id": g.get("GameId", ""),
                "input_type": g.get("InputType", str(game.get("python", {}).get("input_type", 0)))}
+    if game.get("python", {}).get("card_unit"):   # V3's IC card readers (runtime/python/acioicca.h)
+        machine["card_unit"] = game["python"]["card_unit"]
     for name, src in files.items():
         if name == "hdd":
             machine[name], how = place_disk(args, src, os.path.join(outdir, os.path.basename(src)), "link")
@@ -1126,7 +1130,7 @@ def ingest_python2_keys(args, g: dict, base: str) -> int:
             machine[name] = "rom/" + os.path.basename(src)
     if "nvram" not in machine:
         print("note     no NvRamPath: the BIOS will stop at its first-time language setup (docs/PYTHON.md)")
-    order = ["core", "board", "family", "name", "game_id", "input_type", "hdd", "hdd_id", "ilink_id", "nvram",
+    order = ["core", "board", "family", "name", "game_id", "input_type", "card_unit", "hdd", "hdd_id", "ilink_id", "nvram",
              "dongle_black", "dongle_white", "bios", "keys"]
     return finish_python(args, base, outdir, machine, order, 2)
 

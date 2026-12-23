@@ -157,7 +157,7 @@ list(TRANSFORM HK_EAMUSE_SOURCES PREPEND ${HK}/ OUTPUT_VARIABLE HK_PY_EAMUSE)
 # or its name); hiraku-<id> is a link to it (runtime/shell/built.h), made by the target of that name.
 # Windows (no links): a binary per game, of the same objects and a one-line file naming the game
 add_library(hk_python_core OBJECT ${HK}/runtime/main.cpp ${HK}/runtime/python/core.cpp ${HK}/runtime/python/cardunit.cpp
-	${HK}/runtime/python/icca.cpp ${HK}/runtime/python/eanet.cpp ${HK}/runtime/python/ethnet.cpp ${HK}/runtime/python/gfdmcard.cpp
+	${HK}/runtime/python/icca.cpp ${HK}/runtime/python/acioicca.cpp ${HK}/runtime/python/eanet.cpp ${HK}/runtime/python/ethnet.cpp ${HK}/runtime/python/gfdmcard.cpp
 	${HK}/runtime/python/lancable.cpp ${HK_PY_EAMUSE})
 # HK_ROOT, this checkout's path in the binary; none in a release's (HK_RELEASE: its binary takes the
 # folder above it, the package, as the other cores' do: the top CMakeLists.txt's HK_ROOT_DEFINE)
@@ -204,3 +204,6 @@ hiraku_python_game(dstagef)   # Dancing Stage Fusion: DDR on the same board (fam
 # Konami Python 2 (PY-6)
 hiraku_python_game(drmnvj)
 hiraku_python_game(drmnv2j)
+hiraku_python_game(drmnv3ja)
+hiraku_python_game(gtrfrkv2ja)   # GuitarFreaks: family gtrf, two guitars
+hiraku_python_game(gtrfrkv3ja)

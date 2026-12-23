@@ -598,7 +598,7 @@ void SettingsDialog::displayPage(QVBoxLayout *v) {
     connect(m_recFormat, &QComboBox::currentIndexChanged, this, recShown);
     recShown();
     v->addWidget(rec);
-    auto *py = new QGroupBox(tr("Konami Python games (pop'n music 9-14, DrumMania V and V2)"));
+    auto *py = new QGroupBox(tr("Konami Python games (pop'n music 9-14, DrumMania V to V3, GuitarFreaks V2 and V3)"));
     auto *fy = new QFormLayout(py);
     m_pyRenderer = new QComboBox;
     // (not OpenGL: PCSX2's needs a window of its own, and the core draws without one)

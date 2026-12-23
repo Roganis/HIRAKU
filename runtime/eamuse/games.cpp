@@ -287,11 +287,15 @@ const std::vector<Game> &games() {
         {"iidx14", "beatmania IIDX GOLD", "GLD", Family::iidx14_16, {fdd, later, shared, popn9}, {}, &IIDX_READERS},
         {"iidx15", "beatmania IIDX DJ TROOPERS", "HDD", Family::iidx14_16, {fdd, later, shared, popn9}, {PHASE_IIDX15}, &IIDX_READERS},
         {"iidx16", "beatmania IIDX EMPRESS", "I00", Family::iidx14_16, {fdd, later, shared, popn9}, {PHASE_IIDX16}, &IIDX_READERS},
-        // (the four V games keep one set of players: a card's player is every one's)
+        // (the four V games keep one set of players: a card's player is every one's. GuitarFreaks V2's
+        // later revisions and V3 are answered their start-up only so far: their cards' calls are of
+        // other shapes, docs/EAMUSE3.md)
         {"drmnvj", "DrumMania V", "E02", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
         {"drmnv2j", "DrumMania V2", "F02", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
         {"", "GuitarFreaks V", "E03", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
-        {"", "GuitarFreaks V2", "F03", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
+        {"gtrfrkv2ja", "GuitarFreaks V2", "F03", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
+        {"drmnv3ja", "DrumMania V3", "F32", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
+        {"gtrfrkv3ja", "GuitarFreaks V3", "F33", Family::gfdm_v, {&S::answer_gfdmv, later, shared, popn9}, {}, &GFDMV_READERS},
         {"gfdm573-gf", "GuitarFreaks (System 573)", "?39", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"gfdm573-dm", "DrumMania (System 573)", "?40", Family::gfdm_573, {&S::answer_gfdm, shared}, {}, &GFDM573_READERS},
         {"eemall", "ee'MALL 1st Avenue", "C33", Family::eemall, {&S::answer_eemall, shared, popn9},

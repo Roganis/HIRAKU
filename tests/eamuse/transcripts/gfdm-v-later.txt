@@ -1,0 +1,32 @@
+# GuitarFreaks V2's later revisions (F03) and GuitarFreaks and DrumMania V3 (F33, F32; Konami
+# Python 2): the start-up calls that differ from DrumMania V's, and V3's first card call. Made-up
+# shops and cards.
+# GuitarFreaks V2: the facility (typed fields), and shopinfo regist answered with a <code>
+model F03:J:A:A:2005112800
+> <facility encoding="EUC-JP" method="get"/>
+< 200 <response><facility status="0" expire="600"><location><id>HIRAKU</id><country>JP</country><region>13</region></location><line><id>0</id></line><portfw><globalip __type="ip4">10.50.0.2</globalip><globalport __type="u16">5700</globalport><privateport __type="u16">5700</privateport></portfw><public><flag __type="u8">0</flag><name>HIRAKU</name></public></facility></response>
+> <shopinfo method="regist"><shop eashopcode="HIRAKU" hardwareid="0100000000000001" name="SHOP" oprtime="0" playtime="0" pref="1" softwareid="0140140000010000000A" systemid="0140140000010000000B"/></shopinfo>
+< 200 <response><shopinfo status="0"><code cabid="1" eashopcode="HIRAKU" facilitycode="HIRAKU"/></shopinfo></response>
+> <demodata method="get"><shop cabid="1" eashopcode="HIRAKU"/></demodata>
+< 200 <response><demodata status="0"></demodata></response>
+# DrumMania V: shopinfo regist answered with nothing in it, as before
+model E02:J:A:A:2005022200
+> <shopinfo method="regist"><shop name="SHOP" pref="1"/></shopinfo>
+< 200 <response><shopinfo status="0"></shopinfo></response>
+# V3: services (keepalive and ntp, as V's), the facility, shopinfo regist answered with typed
+# elements; a new e-AMUSEMENT PASS asked about
+model F32:J:A:A:2006072600
+>e <services method="get"/>
+< 200 info=1-484b0001-0001 <response><services expire="600" status="0"><item name="posevent" url="http://cabinet.test:8080/"/><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="numbering" url="http://cabinet.test:8080/"/><item name="package" url="http://cabinet.test:8080/"/><item name="userdata" url="http://cabinet.test:8080/"/><item name="userid" url="http://cabinet.test:8080/"/><item name="local" url="http://cabinet.test:8080/"/><item name="eemall" url="http://cabinet.test:8080/"/><item name="shopinf" url="http://cabinet.test:8080/"/><item name="message" url="http://cabinet.test:8080/"/><item name="cardmng" url="http://cabinet.test:8080/"/><item name="cardreis" url="http://cabinet.test:8080/"/><item name="facility" url="http://cabinet.test:8080/"/><item name="ntp" url="ntp://10.50.0.1/"/><item name="keepalive" url="http://10.50.0.1/keepalive?pa=10.50.0.1&amp;ia=10.50.0.1&amp;ga=10.50.0.1&amp;ma=10.50.0.1&amp;t1=2&amp;t2=10"/></services></response>
+> <facility encoding="EUC-JP" method="get"/>
+< 200 <response><facility status="0" expire="600"><location><id>HIRAKU</id><country>JP</country><region>13</region></location><line><id>0</id></line><portfw><globalip __type="ip4">10.50.0.2</globalip><globalport __type="u16">5700</globalport><privateport __type="u16">5700</privateport></portfw><public><flag __type="u8">0</flag><name>HIRAKU</name></public></facility></response>
+> <shopinfo method="regist"><shop><name __type="str"/><pref __type="s8">0</pref><systemid __type="str">0140140000010000000B</systemid><softwareid __type="str">0140140000010000000A</softwareid><hardwareid __type="str">0100000000000001</hardwareid><locationid __type="str">HIRAKU</locationid></shop></shopinfo>
+< 200 <response><shopinfo status="0"><data><cabid __type="u32">1</cabid><locationid __type="str">HIRAKU</locationid></data></shopinfo></response>
+model F33:J:A:A:2006072600
+> <shopinfo method="regist"><shop><name __type="str"/><pref __type="s8">0</pref><systemid __type="str">0140140000010000000B</systemid><softwareid __type="str">0140140000010000000A</softwareid><hardwareid __type="str">0100000000000001</hardwareid><locationid __type="str">HIRAKU</locationid></shop></shopinfo>
+< 200 <response><shopinfo status="0"><data><cabid __type="u32">1</cabid><locationid __type="str">HIRAKU</locationid></data></shopinfo></response>
+> <cardmng cardid="E004AB0000000101" cardtype="1" method="inquire" update="0"/>
+< 200 <response><cardmng status="0" refid="48524B0000000001" binded="0" expired="0" newflag="1"></cardmng></response>
+= 97618a7523945cff74cdc5b312dc85eb56e304488f564beb73644236c8e9396b 58 cards
+= 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 2 format
+= 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3 2 refid

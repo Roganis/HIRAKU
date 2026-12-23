@@ -338,6 +338,30 @@ try:
     fusion = next((g for g in ing.all_games() if g.get("id") == "dstagef"), {})
     check(fusion.get("python", {}).get("needs") == ["external_dongle"] and fusion.get("family") == "pyddr",
           "(m) Dancing Stage Fusion's game.toml lists its security plug")
+
+    # (n) GuitarFreaks V2, V3 and DrumMania V3: three disks under one name, alike but for the name of
+    # their game partition: each its own game; and a game that is a clone in MAME (drmnv3ja), given
+    # as its parent's set and disk (drmnv3j, the other revision): the same game
+    if reads_chd("(n) disks alike but for the game partition's name; a clone's parent set"):
+        for part, gid in (("F32-JA", "drmnv3ja"), ("F33-JA", "gtrfrkv3ja"), ("F03-JA", "gtrfrkv2ja")):
+            n = os.path.join(T, "n", part)
+            rc, log = ingest(os.path.join(n, "dumps"), hdd_chd(os.path.join(n, "disk.chd"), "PC.KNAC_00001.00672." + part))
+            check(f"({gid}) is a Konami Python 2 game" in log and "which game" not in log, f"(n) a disk whose game partition is {part}: {gid} (exit {rc})", log)
+        n = os.path.join(T, "n", "parent")
+        rc, log = ingest(os.path.join(n, "dumps"), mame_set(os.path.join(n, "drmnv3j.zip"), code="gef32jaa", white="gee02jaa", bios=True),
+                         hdd_chd(os.path.join(n, "f32_jaa_2006101800.chd"), "PC.KNAC_00001.00672.F32-JA"), keys_folder(os.path.join(n, "keys")))
+        check("game     drmnv3ja: DrumMania V3 (from the set)" in log and "no .py2 needed" in log and "partition F32-JA" in log,
+              f"(n) drmnv3j's set and disk: DrumMania V3 (exit {rc})", log)
+        # V3's card unit (its game.toml's card_unit) goes into the machine's description; V2's has none
+        m = machine(os.path.join(n, "dumps"), "drmnv3ja") if os.path.exists(os.path.join(n, "dumps", "drmnv3ja", "machine.txt")) else {}
+        check(m.get("card_unit") == "icca" and m.get("input_type") == "0", f"(n) DrumMania V3's machine.txt names its IC card readers ({m})", log)
+        n = os.path.join(T, "n", "sibling")
+        rc, log = ingest(os.path.join(n, "dumps"), mame_set(os.path.join(n, "gtrfrkv2jb.zip"), code="gef03jaa", white="gee03jaa", bios=True),
+                         hdd_chd(os.path.join(n, "f03_jaa_2005101600.chd"), "PC.KNAC_00001.00672.F03-JA"), keys_folder(os.path.join(n, "keys")))
+        check("game     gtrfrkv2ja: GuitarFreaks V2 (from the set)" in log and "no .py2 needed" in log,
+              f"(n) gtrfrkv2jb's set and disk (another clone of the same parent): GuitarFreaks V2 (exit {rc})", log)
+        m = machine(os.path.join(n, "dumps"), "gtrfrkv2ja") if os.path.exists(os.path.join(n, "dumps", "gtrfrkv2ja", "machine.txt")) else {}
+        check(m.get("input_type") == "1" and "card_unit" not in m, f"(n) GuitarFreaks V2's machine.txt: the guitar's inputs, no card unit named ({m})", log)
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

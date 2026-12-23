@@ -1701,6 +1701,55 @@ The MagicGate key files are looked at before the BIOS runs: a Python 1 game need
 
 **The way out:** put the complete `keys` folder beside the game's folder (or its `.py1`) and add the game again: its copy in `dumps/<game>/keys` is replaced. Dropping the key files on HIRAKU's window also finishes a game that is waiting for them.
 
+## Konami Python 2: GuitarFreaks V2 and V3, DrumMania V3
+
+GuitarFreaks V2 (`gtrfrkv2ja`, F03:J:A:A:2005112800), DrumMania V3 (`drmnv3ja`,
+F32:J:A:A:2006072600) and GuitarFreaks V3 (`gtrfrkv3ja`, F33:J:A:A:2006072600) are DrumMania V's
+machine (Konami Python 2: [PYTHON.md](PYTHON.md)); the guitar games' family is `gtrf`, the System
+573 GuitarFreaks' cabinet. Each id is MAME's name for the revision the disk holds.
+
+- **Adding them.** MAME's set and its CHD together, or a `.py2`. The game is told by the disk's
+  last Konami game partition (`F03-JA`, `F32-JA`, `F33-JA`). A DrumMania V3 disk and a
+  GuitarFreaks V3 disk are two disks, not one under two names: the same layout, the older games
+  of their own line kept on them (DrumMania: V, V2; GuitarFreaks: V, V2), the last partition the
+  V3 game. The white dongle, the disk's ID and the console's ID are the same in all the sets; the
+  black dongle is the game's own.
+- **The first start.** About 73 s to the title for V3, 111 s for GuitarFreaks V2 (its boot program
+  starts a newer one from the disk first); `--fast-boot` runs them at full speed. Each game stops
+  a while at its session check, looking for the other cabinet.
+- **Controls.** GuitarFreaks: each guitar's R, G, B, pick, wailing, Start, the coin, Test and
+  Service each turn their line of the game's INPUT CHECK on. The effect knob shows EFFECT 1, 2, 3
+  for its first three places; the board has no fourth (the 573 guitar's fourth place reads as the
+  third). One coin line: "Coin 2" does nothing. DrumMania V3: DrumMania V's eleven controls, each
+  seen in its INPUT CHECK.
+- **Test mode on the guitar cabinet.** P1 R and B move the cursor, P1 Start chooses, P2 R and B
+  change a value (not Start held with a button, DrumMania's way); INPUT CHECK is left with P1
+  Start and P2 Start together.
+- **Lamps.** GuitarFreaks: Spot Left, Spot Right, Start Lamp P1, Start Lamp P2, in the order of
+  the game's LAMP CHECK (the 573 cabinet's four). DrumMania V3: DrumMania V's, item for item.
+- **Sound.** Each guitar plays on its own speaker: a credit on guitar 1 sounds on the left only,
+  on guitar 2 on the right only (the attract's demonstration on both). The guitar games mix far
+  below the others (a stage with one guitar -26 to -29 LUFS), so their `game.toml` adds 6 dB
+  (`level_db`); DrumMania V3 needs nothing (-18 LUFS in attract).
+- **A credit.** BEGINNER's first stage cannot be failed, which is what the regress scripts play
+  (`gtrfrkv2ja-play`, `gtrfrkv3ja-play`: a plain pattern of buttons and picks, not the song's
+  chart). In the other modes wrong picks empty the gauge quickly. DrumMania V3's script plays
+  STANDARD with the pads in turn (`drmnv3ja-play`).
+- **Settings** are kept on the hard disk (its overlay in the save folder): changed in COIN
+  OPTIONS, saved, and read back after a restart on all three.
+- **e-AMUSEMENT, as far as it goes.** With e-AMUSEMENT ON (NETWORK OPTIONS), all three start
+  online against HIRAKU's server and show the title with the e-AMUSEMENT logo; a credit without a
+  card plays. GuitarFreaks V2's two card units answer and read a card, and V3's two e-AMUSEMENT
+  PASS readers (DrumMania: one) pass the game's check and read a card ("Card", "P2 Card" on the
+  guitar cabinet; `-card0`, `-card1` give the numbers); but these revisions ask for their players
+  in calls of other shapes than DrumMania V's, which the server doesn't answer yet: GuitarFreaks
+  V2 says the card can't be used, V3 stops at the PIN (its 10-key isn't read yet). Not tried:
+  the end of a credit with e-AMUSEMENT ON. What is known is in
+  [EAMUSE3.md](EAMUSE3.md#guitarfreaks-v2s-later-revisions-and-v3).
+- **Not there.** The session between a guitar and a drum cabinet; a second coin line; play by
+  hand (every check above is a scripted run without a window).
+
+
 ## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS and 18 and 20 China
 
 From pop'n music 15 on, the games are Windows programs. HIRAKU runs Konami's own program as it is, under Wine on Linux and directly on Windows, and puts its cabinet around it with `hiraku-pc` and two DLLs of its own (`bin/pc/`): the controls, the lamps, the card, and HIRAKU's own window for the pictures.

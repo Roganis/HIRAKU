@@ -122,6 +122,17 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
                "<supplylimit __type=\"s32\">100000</supplylimit></eacoin></share>"
                "</facility>";
     }
+    if (m == "facility" && f == "get" && g.family == Family::gfdm_v) {   // GuitarFreaks and DrumMania V3 (Python 2): its
+        // library imports nine fields, each of its type (the table at 0x1ae1e0 in DrumMania V3: text
+        // but the address, the two ports and the flag), or the start-up stops at 5-2009; the address
+        // is the cabinet's on HIRAKU's network for Python 2 (ethnet.h). GuitarFreaks V2's later
+        // revisions ask too and take this form; DrumMania V and V2 never ask
+        return "<facility status=\"0\" expire=\"600\"><location><id>HIRAKU</id><country>JP</country>"
+               "<region>" + std::to_string(shop_pref()) + "</region></location><line><id>0</id></line>"
+               "<portfw><globalip __type=\"ip4\">10.50.0.2</globalip><globalport __type=\"u16\">5700</globalport>"
+               "<privateport __type=\"u16\">5700</privateport></portfw><public><flag __type=\"u8\">0</flag>"
+               "<name>" + esc(shop_name()) + "</name></public></facility>";
+    }
     if (m == "facility" && f == "get") {   // pop'n 14 (0x17d6860): the shop, as text elements in three groups
         return "<facility status=\"0\" expire=\"600\"><location><id>HIRAKU</id><country>JP</country>"
                "<region>" + std::to_string(shop_pref()) + "</region><line>0</line></location><portfw><globalip>192.168.50.2</globalip>"

@@ -1,0 +1,77 @@
+# GuitarFreaks V2 (gtrfrkv2ja, Konami Python 2): the test menu's I/O CHECK, from power-on. Test at the
+# title; player 1's B goes down the menu (from GAME MODE round to I/O CHECK), 1P Start enters.
+# INPUT CHECK: every control held in turn (each guitar's R, G, B, pick, wailing and Start; the coin
+# slot, Service), then each guitar's effect knob through its places (EFFECT 2, 3, 3, 1: the board
+# reads three, HIRAKU's fourth place is its third), left with both Starts together. LAMP CHECK: B
+# steps through ALL, AUTO and the four lamps (SPOT LEFT and RIGHT, START LEFT and RIGHT), each lit
+# in turn. A snapshot at each step.
+game gtrfrkv2ja
+
+at 9700 press "Test" 8
+at 10000 press "P1 Button B" 8
+at 10060 press "1 Player Start" 8
+at 10160 press "P1 Button B" 8
+at 10220 press "1 Player Start" 8
+at 10340 press "P1 Button R" 30
+at 10360 snap
+at 10380 press "P1 Button G" 30
+at 10400 snap
+at 10420 press "P1 Button B" 30
+at 10440 snap
+at 10460 press "P1 Pick" 30
+at 10480 snap
+at 10500 press "P1 Wailing" 30
+at 10520 snap
+at 10540 press "1 Player Start" 30
+at 10560 snap
+at 10580 press "P2 Button R" 30
+at 10600 snap
+at 10620 press "P2 Button G" 30
+at 10640 snap
+at 10660 press "P2 Button B" 30
+at 10680 snap
+at 10700 press "P2 Pick" 30
+at 10720 snap
+at 10740 press "P2 Wailing" 30
+at 10760 snap
+at 10780 press "2 Players Start" 30
+at 10800 snap
+at 10820 press "Coin 1" 30
+at 10840 snap
+at 10860 press "Service" 30
+at 10880 snap
+at 10900 set "P1 Effect Knob" 1
+at 10920 snap
+at 10940 set "P1 Effect Knob" 2
+at 10960 snap
+at 10980 set "P1 Effect Knob" 3
+at 11000 snap
+at 11020 set "P1 Effect Knob" 0
+at 11040 snap
+at 11060 set "P2 Effect Knob" 1
+at 11080 snap
+at 11100 set "P2 Effect Knob" 2
+at 11120 snap
+at 11140 set "P2 Effect Knob" 3
+at 11160 snap
+at 11180 set "P2 Effect Knob" 0
+at 11200 snap
+at 11280 press "1 Player Start" 10
+at 11280 press "2 Players Start" 10
+at 11380 press "P1 Button B" 8
+at 11440 press "1 Player Start" 8
+at 11540 snap
+at 11580 press "P1 Button B" 8
+at 11610 snap
+at 11640 press "P1 Button B" 8
+at 11670 snap
+at 11700 press "P1 Button B" 8
+at 11730 snap
+at 11760 press "P1 Button B" 8
+at 11790 snap
+at 11820 press "P1 Button B" 8
+at 11850 snap
+at 11880 press "P1 Button B" 8
+at 11910 snap
+at 11940 press "P1 Button B" 8
+at 11970 snap

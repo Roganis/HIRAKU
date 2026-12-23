@@ -68,6 +68,14 @@ if(TARGET hiraku_hidout)
   add_test(NAME hid_devices COMMAND test_hidout)
 endif()
 
+# GuitarFreaks and DrumMania's card units on Konami Python 2 (runtime/python/acioicca.h, gfdmcard.h):
+# the games' own packets, one reader and two on a bus
+add_executable(test_python_card_units python/test_card_units.cpp ${CMAKE_SOURCE_DIR}/runtime/python/acioicca.cpp
+               ${CMAKE_SOURCE_DIR}/runtime/python/gfdmcard.cpp)
+target_include_directories(test_python_card_units PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_link_libraries(test_python_card_units PRIVATE hiraku_sys)
+add_test(NAME python_card_units COMMAND test_python_card_units)
+
 # Konami ACIO devices on the PC (runtime/host/acio.h). Real card readers: the serial reader's dialogue against a pretend reader on a pseudo-terminal
 # (Linux only: Windows has no pseudo-terminals to pretend with)
 if(NOT WIN32)

@@ -1386,6 +1386,61 @@ library, from the RAM of a running game (no symbols; the addresses are where it 
   player's totals and each song and seqmode's best score, combo and percentage, and its plays
   (`gfdmv-GDID`); the players in `gfdmv-cards`.
 
+## GuitarFreaks V2's later revisions and V3
+
+GuitarFreaks V2 (`F03:J:A:A:2005112800`), DrumMania V3 (`F32:J:A:A:2006072600`) and GuitarFreaks V3
+(`F33:J:A:A:2006072600`), seen in HIRAKU's core with e-AMUSEMENT ON. They share DrumMania V's
+transport (above: the keepalive, `ntp`, the cabinet's address) but not its calls. **Answered so
+far: the start-up, and V3's first card call. The players are not** (the list at the end).
+
+- **facility get** (all three): the library imports nine fields, each of its type (the table at
+  `0x1ae1e0` in DrumMania V3: `location/id`, `location/country`, `location/region`, `line/id`,
+  `public/name` text; `portfw/globalip` ip4; `portfw/globalport`, `portfw/privateport` u16;
+  `public/flag` u8, as `__type`); pop'n music 14's untyped form stops the start-up at 5-2009.
+- **shopinfo regist.** GuitarFreaks V2 sends `<shop eashopcode hardwareid name oprtime playtime pref
+  softwareid systemid/>` and reads a `<code cabid eashopcode facilitycode/>` back (`0xb0f3dc`;
+  without it "データを取得できませんでした" four times, then attract). V3 sends the same as typed
+  elements under `<shop>` and reads `<data><cabid __type="u32"/><locationid __type="str"/></data>`
+  (`0x18d9cc0`).
+- **demodata get.** GuitarFreaks V2: `<shop cabid eashopcode/>`; an answer with nothing in it
+  does. V3: `<shop><locationid/></shop><hitchart_nr/><shopranking_nr/>` (40 each); an answer
+  with nothing in it is refused once ("データを取得できませんでした") and the game goes on to
+  attract with the e-AMUSEMENT logo. What its reader takes (`0x18da534`): `mode`, `hitchart`
+  (`nr@`, `start`, `end`, `data`: `musicid`, `last1`), `shopranking`, `gitadoking` (`round`,
+  `state`, `preli_start`, `preli_end`, `final_start`, `final_end`), `kakushi/music`, `free_music`,
+  `bossdata/division`, `bossdata/border`, `charabattle` (`division`, `state`, `start`, `end`),
+  `info/message`.
+- **gameinfo get** (V3, twice as a credit starts): `<shop><locationid/><cabid/></shop>`; reads
+  `mode`, `free_music`, `bossdata`, `battle_music_level`, `gitadoking`, `charabattle`,
+  `shopranking`, `kakushi`. Answered with nothing in it; a credit without a card plays.
+- **The card units.** GuitarFreaks V2: DrumMania V's magnetic units, two on the bus (nodes 1 and
+  2, each asked its 10-key). V3: e-AMUSEMENT PASS readers, the reader of pop'n music 14 behind
+  the bus's start-up (`runtime/python/acioicca.h`): the game checks them at start-up ("IC
+  カードユニットのチェックが完了しました"; without them "IC カードユニットが見つかりません"), asks each
+  its state, and takes a card with 01 31.
+- **A card, GuitarFreaks V2:** a blank card gets `cardmng getnewid` (`cardtype="0" newflag="0"`),
+  then **cardutil check** `<card refid/>`: the player by its ref id, not DrumMania V's card id and
+  gdid. HIRAKU's answer (DrumMania V's) isn't what it reads: "このエントリーカードは使用できません".
+  Its other calls: cardutil regist, gametop get (`musicdata` with a version), gameend regist
+  (`playerdata card refid styles ...`), chanko get and regist (the battle event).
+- **A card, V3:** `cardmng inquire` (`cardtype="1"`), answered as pop'n music's: a new card is
+  confirmed and the game asks for its PIN on the reader's 10-key. The game never asks the 10-key
+  with pop'n music 14's command (01 10): it reads the keys from the state, at a place not found
+  yet, so the PIN can't be typed. After it: cardmng authpass, getrefid, bindmodel (the server has
+  them), then the game's own calls as typed elements: cardutil check and regist (`refid`, `name`,
+  `chara`, `uid`, `kind`, `skill`, `syogo`), information get, gametop get (the player: `bossdata`,
+  `syogo_list`, `battledata`, `kingdata`, `charabattle`, `musicdata`, `coursedata`), gameend
+  regist (`hitchart`, `modedata`, `playerinfo/...`, `playdata`, the battle's blocks), syogo regist,
+  and lobby request (the session's and the battle's matching: `address/ip`, `requirement/kind`,
+  `shop/cabid`, `soft/version`).
+
+**What is left**, in the order a credit needs it: the 10-key's place in V3's reader state; each
+game's cardutil check and regist answers; gametop get (the largest: the player's record, whose
+blocks the game sizes itself); gameend regist's reader and what the server keeps of it;
+GuitarFreaks V2's chanko calls and V3's syogo; then the lobby, which belongs to the session
+between cabinets (PLAN.md §23). Each reader is in the game's `eamservice` module in RAM, with the
+field names beside it, as DrumMania V's was read.
+
 ## beatmania IIDX 9th style (a PC game)
 
 IIDX 9th style (`C02:J:A:H`, PLAN.md §33) talks e-AMUSE3 through its own network DLLs (sonet,

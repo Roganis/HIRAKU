@@ -30,8 +30,17 @@ namespace hk::ea {
 //     0x94c890), towerdata, kingdata. Answered without them so far.
 // The players: the data folder's gfdmv-cards (cardid, gdid, then pass and name once registered);
 // gdids are 10 digits from gfdmv-gdid.
-std::string Server::answer_gfdmv(const Game &, const Call &, const Request &r, const std::string &) {
+std::string Server::answer_gfdmv(const Game &, const Call &call, const Request &r, const std::string &) {
     const std::string &m = r.module, &f = r.method;
+    const std::string game = call.model.substr(0, 3);
+    // shopinfo regist, at the start-up. DrumMania V and V2 take an answer with nothing in it;
+    // GuitarFreaks V2 (F03, its later revisions' eamservice: 0xb0f3dc in 2005112800) reads the
+    // cabinet's number and the shop's two codes from a <code> and says "データを取得できませんでした"
+    // four times without them; V3 (F32, F33: 0x18d9cc0 in DrumMania's) reads them as typed elements
+    if (m == "shopinfo" && f == "regist" && game == "F03")
+        return "<shopinfo status=\"0\"><code cabid=\"1\" eashopcode=\"HIRAKU\" facilitycode=\"HIRAKU\"/></shopinfo>";
+    if (m == "shopinfo" && f == "regist" && (game == "F32" || game == "F33"))
+        return "<shopinfo status=\"0\"><data><cabid __type=\"u32\">1</cabid><locationid __type=\"str\">HIRAKU</locationid></data></shopinfo>";
     std::vector<Record> cards = from_lines(store_->get(tables::gfdmv_cards, {}));
     auto find = [&](const std::string &id) -> Record * {
         for (Record &c : cards)

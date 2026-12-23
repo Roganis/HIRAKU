@@ -318,6 +318,15 @@ CASES = {
     # a card's life: registered and played, then again with its password (GF/DM V's cardutil, gameend)
     "drmnvj-card-new": ("drmnvj", 27100, ["--script", "oracle/scripts/drmnvj-card-new.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"], "drmnvj-eamuse-on"),
     "drmnvj-card-again": ("drmnvj", 25600, ["--script", "oracle/scripts/drmnvj-card-again.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"], "drmnvj-card-new"),
+    # DrumMania V3, GuitarFreaks V2 and V3: power-on, a credit and a stage to its result (the pads
+    # and the pedal; a guitar's neck and pick, in BEGINNER); the test menu's INPUT CHECK (every
+    # control, both guitars and their effect knobs) and LAMP CHECK (each lamp in turn)
+    "drmnv3ja-play": ("drmnv3ja", 15000, ["--script", "oracle/scripts/drmnv3ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "drmnv3ja-test": ("drmnv3ja", 9300, ["--script", "oracle/scripts/drmnv3ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv2ja-play": ("gtrfrkv2ja", 18900, ["--script", "oracle/scripts/gtrfrkv2ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv2ja-test": ("gtrfrkv2ja", 12000, ["--script", "oracle/scripts/gtrfrkv2ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv3ja-play": ("gtrfrkv3ja", 17760, ["--script", "oracle/scripts/gtrfrkv3ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv3ja-test": ("gtrfrkv3ja", 9300, ["--script", "oracle/scripts/gtrfrkv3ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
 }
 
 # Twinkle: the cases above run MAME's program CD drive (--mame-cd), so they stay in lockstep

@@ -27,12 +27,12 @@ dumps: the repository never holds ROMs, programs, assets or code generated from 
 | DJ Main | beatmania, pop'n music 1, pop'n stage | all 25 sets on hand cycle-exact with MAME | §17 |
 | System 573 | DDR, GuitarFreaks, DrumMania, Dance Maniax, Mambo a GoGo | 90 sets in lockstep with MAME, MIPS recompiler, e-AMUSEMENT, session play | §19, §24 |
 | Twinkle | beatmania IIDX 1st–8th style | all 18 sets in lockstep, with the background videos MAME lacks | §21 |
-| Konami Python 1/2 | pop'n music 9–14, DrumMania V/V2 | play with e-AMUSEMENT and NET TAISEN; GuitarFreaks V2 open | §23 |
+| Konami Python 1/2 | pop'n music 9–14, DrumMania V–V3, GuitarFreaks V2/V3 | play with e-AMUSEMENT and NET TAISEN; GuitarFreaks V2 and the V3 games play offline, their e-AMUSEMENT players and the session open | §23 |
 | PC, 32-bit | pop'n music 15–18, `popn22.dll`; beatmania IIDX 9th style to EMPRESS | play under Wine with e-AMUSEMENT, several also on real Windows; pop'n 19–21 not started | §30, §33, §35, §36 |
 | PC, 64-bit | the 64-bit PC platform | plays under Wine, on one 4:3 screen too; songs back from the music data | §32, §34 |
 | Everything | mods, high frame rates, shaders, Windows, releases, cabinet hardware, fast start-up, overlay, game menu, tests, code made at run time | | §20, §25–§29, §31, §37–§45 |
 
-The biggest open pieces: pop'n music 19–21 (§30); GuitarFreaks V2 and its session (§23); a song
+The biggest open pieces: pop'n music 19–21 (§30); the Python 2 guitar and drum games' session and their later e-AMUSEMENT (§23); a song
 added to pop'n 14 (M17, §5); the BI2X board's ACIO2 (§25); the e-AMUSEMENT calls still answered
 empty (rankings, rivals, KONAMI ID: §19, §33–§36); frame times on an N100-class PC (§14, §40, §41);
 and the owner's checks on real hardware and real Windows.
@@ -133,7 +133,7 @@ Each milestone's exit test is in the archive. M0–M5, the first plan, were esti
 | M13 | DJ Main core | done: all 25 sets on hand cycle-exact with MAME (2026-10-16) | §17 |
 | M14 | System 573 core | done for the media on hand: 90 manifests, analog and digital boards in lockstep with MAME, MIPS recompiler, e-AMUSEMENT, sessions | §19, §24 |
 | M15 | Twinkle core (IIDX 1st–8th) | done, all 18 sets: lockstep with MAME, the background videos MAME lacks | §21 |
-| M16 | Konami Python 1/2 | pop'n 9–14 play with e-AMUSEMENT and NET TAISEN; DrumMania V/V2 run | §23 |
+| M16 | Konami Python 1/2 | pop'n 9–14 play with e-AMUSEMENT and NET TAISEN; DrumMania V–V3 and GuitarFreaks V2/V3 run | §23 |
 | M17 | A new song added to pop'n 14 by a mod | not started | §20 |
 | M18 | Shaders: Lola Retro, the CRT beam | done 2026-10-20, owner-checked at 240 Hz | §29 |
 | M19 | PC pop'n 15–18 (`hiraku-pc`) | done under Wine 2026-10-23 | §30 |
@@ -536,7 +536,8 @@ HIRAKU runs the Konami Python games by hosting PCSX2 Reliquary's emulator (a GPL
 its shell: `runtime/python/`, `core = "python"`, the binary `hiraku-python`, built inside Reliquary's
 tree by `oracle/pcsx2/build-reliquary.sh` with `oracle/pcsx2/reliquary-oracle.patch` (taps and hooks,
 no emulation logic). Reliquary is pinned at 1.9.4 (update procedure: `oracle/pcsx2/README.md`). Python 1
-runs pop'n music 9–14 and Dancing Stage Fusion (`dstagef`), Python 2 DrumMania V and V2 (`drmnvj`, `drmnv2j`). MAME's Python drivers are
+runs pop'n music 9–14 and Dancing Stage Fusion (`dstagef`), Python 2 DrumMania V to V3 and GuitarFreaks V2 and V3
+(`drmnvj`, `drmnv2j`, `drmnv3ja`, `gtrfrkv2ja`, `gtrfrkv3ja`). MAME's Python drivers are
 skeletons, so Reliquary (`pcsx2-qt`, CPU mode pinned) is the reference: every game's EE and IOP RAM
 hashes match it at 50 checkpoints over 3,000 frames (`HK_FRAMEHASH`; `--bare-board` leaves out HIRAKU's
 card unit and network, which pop'n 13 probes). Hardware, media, disk format: docs/PYTHON.md; playing:
@@ -705,13 +706,38 @@ AVS services) on 10.50.0.0/24, as a 192.168.x.x cabinet thinks it has no router.
 0 (`gfdmcard.cpp`). e-AMUSEMENT: a card's life with each song's best kept (`runtime/eamuse/server_gfdmv.cpp`;
 docs/EAMUSE3.md). Regress: `drmnvj-attract`, `drmnv2j-attract`, `drmnvj-eamuse(-on)`, `drmnvj-card-new/-again`.
 
+**GuitarFreaks V2 and V3, DrumMania V3 (2026-12-23).** `gtrfrkv2ja` (F03 2005-11-28), `drmnv3ja` (F32
+2006-07-26), `gtrfrkv3ja` (F33 2006-07-26), each named as MAME names its disk's revision and told by the
+disk's last game partition (the two V3 disks are two disks: same layout, 574 MiB of 38,147 differ). The
+guitar games are family `gtrf` on the P2IO's profile 1: the 573 cabinet's controls (`PY2_GTRF_INPUTS`,
+the knob three places: `effect_knob()`) and its four lamps (bank 2 bits 0-3, lit by a 0), each read
+off the game's own INPUT CHECK and LAMP CHECK; DrumMania V3 takes DrumMania V's tables as they are.
+Sound: `level_db = 6` for the guitar games (a stage with one guitar -26 to -29 LUFS, each guitar on its
+own speaker). Card units: two magnetic units on the guitar cabinet (`gfdmcard.cpp`, nodes 1 and 2); V3's
+e-AMUSEMENT PASS readers (`acioicca.cpp`, `card_unit = "icca"`). e-AMUSEMENT: the start-up only (facility's
+typed fields, shopinfo regist's two forms, V3's `cardmng inquire`); the players' calls are other shapes
+than DrumMania V's (docs/EAMUSE3.md, "GuitarFreaks V2's later revisions and V3"). Regress:
+`drmnv3ja-play/-test`, `gtrfrkv2ja-play/-test`, `gtrfrkv3ja-play/-test` (a credit to the result; the
+test menu's INPUT CHECK and LAMP CHECK).
+
+**The session, as seen in passing (not built).** Each game stops at a session check at start-up
+("セッション通信チェック中です") and GuitarFreaks' entry screen says a session can't be played now.
+On the wire: GuitarFreaks V2 broadcasts 16 bytes to UDP port 21030 about every second
+(`00 00 00 00 00 10 4d f6 0a 10 00 ...`); the V3 games broadcast 24 bytes to UDP port 5702: the model's three
+letters, `01 18 00`, two bytes that change with each, `01 00`, a count from 1, `00 80 00`, the cabinet's
+MAC, then four bytes (DrumMania `00 00 00 nn`, GuitarFreaks `01 00 00 nn`). GuitarFreaks V2's NETWORK
+OPTIONS has a SESSION CHECK; V3's e-AMUSEMENT has a `lobby` module (`lobby request`: `address/ip`,
+`requirement/kind`, `shop/cabid`, `soft/version`). `ethnet.cpp` drops the broadcasts.
+
 Full history: docs/PLAN-HISTORY.md §23.
 
 **Open**
 - (owner) PY-2: cost and frame-time spikes on an N100-class PC or old laptop; it decides how far PY-3 goes.
 - (build) PY-3's rest, after PY-2: GS texture hashing levels, bit-identical SPU2 speed-ups, a budget like M11's.
 - (owner) Hands-on play with real controls and sound, feel and latency (a first try on 2026-10-15 led to cafdfe9).
-- (build) GuitarFreaks V2 and its session with DrumMania; waits on the owner's copy of the game.
+- (build) The session between a guitar and a drum cabinet on Python 2 (V2 and V3 pairs): what they send is above.
+- (build) GuitarFreaks V2's (F03 2005-11-28) and V3's players on the server: the list in docs/EAMUSE3.md; V3's 10-key first.
+- (owner) GuitarFreaks V2 and V3 and DrumMania V3 by hand: every check so far is a scripted run.
 - (build) DrumMania V's gametop `musicdata` (answered without it so far).
 - (build) DrumMania V ingested from MAME's set (only Reliquary's `.py2` now).
 - (build) docs/EAMUSE3.md, "Not known yet": no INTERNET RANKING place with a KONAMI ID; a few statuses.

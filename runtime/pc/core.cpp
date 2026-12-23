@@ -436,6 +436,10 @@ public:
             fprintf(stderr, "%s\n", gone.c_str());
             return false;
         }
+        // the controllers go on when a window of the game's takes the focus from HIRAKU's (a touch
+        // screen's clicked; the game's own hidden one, on Windows): SDL drops their presses then,
+        // while the keyboard still reaches the game (cabinet.c reads its keys itself)
+        set_env("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
         if (m["loader"] == "pc64") return init_pc64(o, m, path_of("contents"));
         if (m["loader"] == "pc32") return init_pc32(o, m, path_of("contents"));
         const std::string data = path_of("data");
@@ -842,9 +846,6 @@ public:
         // before); the 64-bit pop'n's (10 ms blocks in shared mode) not yet: not tried with it
         const char *d = getenv("HK_AUDIO_DIRECT");
         direct_ = iidx_pad_ && !(d && strcmp(d, "0") == 0);
-        // the controllers go on while the touch screen's window has the focus (a click there takes it
-        // under Wine, whatever the window asks): SDL's joystick events in the background too
-        set_env("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
         if (crt_) set_env("HK_PC64_OUTPUT", "crt");   // the loader's single-screen mode (runtime/pc64/crt.c)
         set_env("HK_PC64_MARKET", market_);           // (runtime/pc64/main.c)
         if (cameras_) set_env("HK_PC64_CAMERA", "1");  // (runtime/pc64/main.c)

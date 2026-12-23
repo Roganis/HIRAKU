@@ -37,6 +37,8 @@ struct Inputs {
 };
 
 void init(const Config &cfg);
+// Join the unit's external serial port; the caller starts the machine after all cabinets connect.
+bool join_session(const std::string &where, int quantum_us);
 const std::string &family();       // "bm3", "popn", ... (selects port layouts and default controls)
 
 // Set an input by its MAME name ("P1 Button 3", "Coin 1", "TURNTABLE_P1/Turntable",

@@ -41,6 +41,11 @@ add_custom_target(ppc_cases DEPENDS ${HK_PPC_CASES}/cases.bin)
 add_dependencies(test_ppc ppc_cases)
 add_test(NAME ppc_semantics COMMAND test_ppc ${HK_PPC_CASES})
 endif()
+# Static PowerPC control-flow analysis (synthetic instructions; no game image).
+add_executable(test_ppc_analyze ppc/test_analyze.cpp)
+target_link_libraries(test_ppc_analyze PRIVATE hiraku_ppc)
+add_test(NAME ppc_analyze COMMAND test_ppc_analyze)
+
 # hiraku-recomp: a nopoll function still asks at its entry whether a mod changed it, and files that
 # didn't change aren't written again (a made-up program)
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -172,6 +177,15 @@ add_executable(test_fdc fdc/test_fdc.cpp)
 target_link_libraries(test_fdc PRIVATE hiraku_rt)
 add_test(NAME floppy_controller COMMAND test_fdc)
 
+add_executable(test_com_uart core/test_com_uart.cpp)
+target_link_libraries(test_com_uart PRIVATE hiraku_rt)
+add_test(NAME firebeat_com_uart COMMAND test_com_uart)
+
+add_executable(test_session_link core/test_session_link.cpp)
+target_link_libraries(test_session_link PRIVATE hiraku_session)
+add_test(NAME session_link COMMAND test_session_link)
+set_tests_properties(session_link PROPERTIES TIMEOUT 20)
+
 # ATA security (SECURITY UNLOCK) on a hard disk, as MAME does it (DJ Main complete MIX on)
 add_executable(test_ata_security ata/test_ata_security.cpp)
 target_link_libraries(test_ata_security PRIVATE hiraku_ata)
@@ -195,6 +209,19 @@ add_executable(test_diskahead dev/test_diskahead.cpp)
 target_link_libraries(test_diskahead PRIVATE hiraku_ata)
 target_include_directories(test_diskahead PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME disk_read_ahead COMMAND test_diskahead ${CMAKE_CURRENT_BINARY_DIR})
+
+# The MSU DSP's timed output gain: real and predicted PCM, including rate changes.
+add_executable(test_msu_dsp_gain core/test_msu_dsp_gain.cpp)
+target_include_directories(test_msu_dsp_gain PRIVATE
+  ${CMAKE_SOURCE_DIR}/third_party/mame/shim
+  ${CMAKE_SOURCE_DIR}/third_party/mame/src/devices)
+add_test(NAME msu_dsp_gain COMMAND test_msu_dsp_gain)
+
+# Register-state decoding and observed session grouping, without audio or media.
+add_executable(test_msu_routing core/test_msu_routing.cpp)
+target_include_directories(test_msu_routing PRIVATE
+  ${CMAKE_SOURCE_DIR}/third_party/mame/src/mame/konami)
+add_test(NAME msu_routing COMMAND test_msu_routing)
 
 # The Firebeat SPU board's up/down volume control (runtime/spu/volchip.h): steps, limits, channels
 add_executable(test_volchip spu/test_volchip.cpp)

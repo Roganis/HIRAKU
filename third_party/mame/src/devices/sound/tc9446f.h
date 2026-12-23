@@ -12,6 +12,7 @@
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_STDIO
 #include "minimp3/minimp3.h"
+#include "tc9446f_output_gain.h"
 
 class tc9446f_device : public device_t,
 						public device_sound_interface
@@ -56,6 +57,7 @@ private:
 	void append_buffer(sound_stream &stream, int& pos, int scount);
 
 	float gain_to_percentage(int val);
+	tc9446f_output_gain m_hk_gain;
 
 	devcb_write_line cb_mpeg_frame_sync;
 	devcb_write_line cb_demand;

@@ -94,6 +94,8 @@ public:
         else if (a == "--bios-seconds") bios_seconds_ = std::stod(val());
         else if (a == "--soundfont") soundfont_ = val(), synth_stand_in_ = true;
         else if (a == "--synth-stand-in") synth_stand_in_ = true;
+        else if (a == "--session-join") session_join_ = val();
+        else if (a == "--session-quantum") session_quantum_ = std::stoi(val());
         else if (a == "--floppy") floppy_ = val();
         else if (a == "--mame-fdc") mame_fdc_ = true;
         else if (a == "--card-media") card_media_ = true;
@@ -126,7 +128,9 @@ public:
                "                    card-media/NUMBER/floppy.img beside the game's save folder. Without a reader the\n"
                "                    Floppy control presents -card0's card (card0.txt)\n"
                "  --synth-stand-in  Keyboardmania: play the MIDI through FluidSynth even when the XT446 ROMs are there\n"
-               "  --soundfont FILE  ... with this SoundFont (implies --synth-stand-in)\n";
+               "  --soundfont FILE  ... with this SoundFont (implies --synth-stand-in)\n"
+               "  --session-join SOCKET  Keyboardmania: join a multi-session unit (serial only)\n"
+               "  --session-quantum US   session cable quantum (default 500 us)\n";
     }
 
     bool init(const Options &o) override {
@@ -176,6 +180,10 @@ public:
         fb::Config cfg;
         cfg.game = o.game;
         cfg.family = machine["family"];
+        if (!session_join_.empty() && cfg.family != "kbm") {
+            fprintf(stderr, "--session-join: only Keyboardmania is supported on Firebeat\n");
+            return false;
+        }
         cfg.rom_dir = o.root + "/dumps/" + o.game + "/rom";
         cfg.dongle_file = machine["dongle"];
         if (!machine["cabinet"].empty()) cfg.cabinet = std::stoi(machine["cabinet"]);
@@ -217,6 +225,9 @@ public:
         } else if (sink_) {
             fb::set_audio_sink(sink_);
         }
+
+        if (!session_join_.empty() && !fb::join_session(session_join_, session_quantum_))
+            return false;
 
         // HIRAKU starts in the game, not the BIOS. On the real machine (and in MAME)
         // everything else powered up with the BIOS: the SPU's 68000, for one, tests
@@ -484,6 +495,8 @@ private:
     std::unique_ptr<cardmedia::Changer> changer_;
     std::vector<std::string> notices_;
     double bios_seconds_ = 21.65;
+    std::string session_join_;
+    int session_quantum_ = 500;
     AudioSink sink_;
     hk_ctx ctx_{};
 };

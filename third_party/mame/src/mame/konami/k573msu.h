@@ -11,6 +11,8 @@
 
 #include <deque>
 
+#include "k573msu_routing.h"
+
 #include "cpu/mips/mips1.h"
 #include "bus/ata/ataintf.h"
 #include "bus/ata/atapicdr.h"
@@ -32,6 +34,7 @@ public:
 
 	// HIRAKU: the serial channel the 573's SIO1 is wired to (msu_local() in the fork's ksys573.cpp)
 	ns16550_device &link_uart();
+	k573msu_routing::state routing_state() const;
 
 protected:
 	virtual void device_start() override;

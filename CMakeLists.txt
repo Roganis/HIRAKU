@@ -277,6 +277,11 @@ target_include_directories(hiraku_eamuse PUBLIC runtime)
 find_package(Threads REQUIRED)
 target_link_libraries(hiraku_eamuse PUBLIC hiraku_sys Threads::Threads)
 
+# The session cable uses the cabinet's scheduler, not either emulated CPU.
+add_library(hiraku_session STATIC runtime/sys573/link.cpp)
+target_include_directories(hiraku_session PUBLIC runtime)
+target_link_libraries(hiraku_session PUBLIC hiraku_sys Threads::Threads)
+
 # --- cabinet tables, lights file formats (shared with the launcher) -------------
 add_library(hiraku_cabinet STATIC runtime/shell/cabinet.cpp runtime/host/hiddesc.cpp)
 target_include_directories(hiraku_cabinet PUBLIC runtime)
@@ -713,7 +718,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   set_source_files_properties(runtime/core/exec.cpp PROPERTIES COMPILE_OPTIONS "-mllvm;-enable-tail-merge=false")
 endif()
 target_include_directories(hiraku_rt PUBLIC runtime)
-target_link_libraries(hiraku_rt PUBLIC hiraku_ppc musashi hiraku_ata hiraku_cabinet hiraku_xt446 hiraku_jit hiraku_lang)
+target_link_libraries(hiraku_rt PUBLIC hiraku_ppc musashi hiraku_ata hiraku_cabinet hiraku_xt446 hiraku_jit hiraku_lang hiraku_session)
 hk_stencils(ppc403 hiraku_rt)   # the executor's functions made at run time (exec_jit.cpp)
 hk_pgo(firebeat hiraku_rt musashi hiraku_xt446)   # not the game code: see hk_pgo above
 
@@ -994,10 +999,10 @@ target_link_libraries(hiraku_mame573 PUBLIC hiraku_image)   # CHDs read in place
 target_compile_options(hiraku_mame573 PRIVATE -w ${HK_573_OPT_LIST})
 target_link_libraries(hiraku_mame573 PUBLIC hk_softfloat3)
 
-add_library(hiraku_sys573 STATIC runtime/sys573/board.cpp runtime/sys573/core.cpp runtime/sys573/mips.cpp runtime/sys573/mipsjit.cpp runtime/sys573/idle.cpp runtime/sys573/npu.cpp runtime/sys573/link.cpp
+add_library(hiraku_sys573 STATIC runtime/sys573/board.cpp runtime/sys573/core.cpp runtime/sys573/mips.cpp runtime/sys573/mipsjit.cpp runtime/sys573/idle.cpp runtime/sys573/npu.cpp runtime/sys573/link_mame.cpp
   runtime/sys573/cardunit.cpp runtime/sys573/rental.cpp runtime/sys573/mcal.cpp runtime/sys573/memcard.cpp)
 target_include_directories(hiraku_sys573 PUBLIC runtime)
-target_link_libraries(hiraku_sys573 PUBLIC hiraku_mame573 hiraku_cabinet hiraku_eamuse hiraku_jit hiraku_lang)
+target_link_libraries(hiraku_sys573 PUBLIC hiraku_mame573 hiraku_cabinet hiraku_eamuse hiraku_jit hiraku_lang hiraku_session)
 hk_stencils(r3000 hiraku_sys573)
 # hiraku-eamuse: the e-AMUSEMENT server on the network, for several cabinets (tools/eamuse/server.cpp):
 # every game's (docs/EAMUSE3.md); plain C++, no emulator
@@ -1099,7 +1104,7 @@ target_compile_options(hiraku_mametw PRIVATE -w -O2)
 # the PS1's R3000 recompiled as on the 573 (runtime/sys573/mips.h: the same code, built in here too)
 # and the 573's session cable (runtime/sys573/link.h), which joins a club kit's IIDX cabinet to its DDR one
 add_library(hiraku_twinkle STATIC runtime/twinkle/board.cpp runtime/twinkle/core.cpp runtime/twinkle/m65851.cpp runtime/sys573/mips.cpp
-  runtime/sys573/mipsjit.cpp runtime/sys573/idle.cpp runtime/sys573/link.cpp runtime/dev/m68000_loops.cpp)
+  runtime/sys573/mipsjit.cpp runtime/sys573/idle.cpp runtime/sys573/link_mame.cpp runtime/dev/m68000_loops.cpp)
 target_include_directories(hiraku_twinkle PUBLIC runtime)
 target_link_libraries(hiraku_twinkle PUBLIC hiraku_jit)
 hk_stencils(r3000 hiraku_twinkle)
@@ -1116,7 +1121,7 @@ if(HK_FFMPEG_FOUND)
 else()
   message(STATUS "hiraku: no FFmpeg libraries (libavformat, libavcodec): Twinkle without its background video")
 endif()
-target_link_libraries(hiraku_twinkle PUBLIC hiraku_mametw hiraku_cabinet)
+target_link_libraries(hiraku_twinkle PUBLIC hiraku_mametw hiraku_cabinet hiraku_session)
 target_compile_options(hiraku_twinkle PRIVATE -O2 -Wno-unused-parameter)
 # Twinkle's own MAME devices (the 68000, SCSI, the RF5C400...) with Twinkle's profile; the PS1 parts
 # it shares with the 573 (hiraku_mame573) keep the 573's

@@ -1,0 +1,19 @@
+# Dancing Stage Fusion (GKE33, Europe), Konami 2005: Konami Python 1
+id = "dstagef"
+title = "Dancing Stage Fusion"
+family = "pyddr"        # DDR on Konami Python: 4 panels, Start and two menu buttons per player; the stage's light board
+core = "python"         # PCSX2 Reliquary hosted by HIRAKU (runtime/python/, PLAN.md section 23); not in MAME
+boot_seconds = 18       # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 33      # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+
+[python]
+io_mode = "EXTIO"       # the interface board's input profile (Reliquary's IoMode): DDR's panels and menu buttons
+# SHA-1 of the EE program: boot record C on the disk, Konami-LZ-decoded (tools/pythonfs.py)
+ee_sha1 = "59ac4d3fe29e72f48f8ea4cfa09f85db9a649b70"
+hdd = "dstagef"         # the disk (CHD)
+needs = ["external_dongle"]   # ... and its security plug, the black dongle: "Unable to locate security plug" without it (tools/ingest.py)
+
+[sound]
+level_db = -10.5        # dB. A stage measured -7.5 LUFS from the core's own samples (2026-12-23), its
+                        # loudest moments at full scale as the game mixes them: far above pop'n music's
+                        # -17 to -21 on the same machine (the family's +1 dB is theirs)

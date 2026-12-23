@@ -160,6 +160,31 @@ std::vector<Control> make_ddr() {
     return c;
 }
 
+// Dance Dance Revolution on Konami Python 1 (Dancing Stage Fusion, runtime/python/): four panels
+// and Start per player as the 573's cabinet, and a left and a right menu button beside each Start
+// (the game's INPUT CHECK: LEFT, RIGHT, UP, DOWN, SELECT L, SELECT R, START for each player, TEST
+// BUTTON, SERVICE BUTTON, COIN MECH SWITCH 1 and 2; its menus say "1P LEFT/RIGHT" for the menu
+// buttons). No memory cards.
+std::vector<Control> make_pyddr() {
+    std::vector<Control> c;
+    const char *dirs[4] = {"Left", "Down", "Up", "Right"};
+    const char *p1[4] = {"key:Left, joy0:button0", "key:Down, joy0:button1", "key:Up, joy0:button2", "key:Right, joy0:button3"};
+    const char *p2[4] = {"key:Keypad 4, joy1:button0", "key:Keypad 2, joy1:button1", "key:Keypad 8, joy1:button2",
+                         "key:Keypad 6, joy1:button3"};
+    for (int p = 1; p <= 2; p++) {
+        std::string P = "P" + std::to_string(p), g = "Player " + std::to_string(p);
+        for (int k = 0; k < 4; k++) c.push_back({P + " " + dirs[k], std::string(dirs[k]) + " panel", g, false, p == 1 ? p1[k] : p2[k]});
+        c.push_back({p == 1 ? "1 Player Start" : "2 Players Start", "Start", g, false, p == 1 ? "key:1, joy0:button9" : "key:2, joy1:button9"});
+        c.push_back({P + " Select L", "Select left", g, false, p == 1 ? "key:Z, joy0:button6" : "key:Keypad 7, joy1:button6"});
+        c.push_back({P + " Select R", "Select right", g, false, p == 1 ? "key:C, joy0:button7" : "key:Keypad 9, joy1:button7"});
+    }
+    c.push_back({"Coin 1", "Coin", "Cabinet", false, "key:5, joy0:button8"});
+    c.push_back({"Coin 2", "Coin (player 2's slot)", "Cabinet", false, "key:6, joy1:button8"});
+    c.push_back({"Test", "Test", "Cabinet", false, "key:F2"});
+    c.push_back({"Service", "Service", "Cabinet", false, "key:9"});
+    return c;
+}
+
 // Dance Dance Revolution Solo (System 573, MAME ksys573.cpp "ddrsolo"): one player, six panels
 // (up-left and up-right too), each read by two sensors ("P1 Left 1", "P1 Left 2"); a panel here
 // presses both. Select L/R beside Start.
@@ -605,6 +630,34 @@ std::vector<Lamp> make_ddr_lamps() {
     return l;
 }
 
+// Dance Dance Revolution on Konami Python 1 (Dancing Stage Fusion): the 573 cabinet's lamps under
+// the same names, so a lights file carries over, read off the game's LAMP CHECK (I/O CHECK in test
+// mode: FOOT 1P UP ... SPEAKER) lamp by lamp. reg 0 is the stage's light board's packet on the
+// interface board's serial port, its three bytes as one number (first byte highest): the panels
+// and the speaker neon, lit by a 1. reg 1 is the interface board's own outputs (the fifth word of
+// the game's output command), lit by a 0. As on the 573, a side's menu buttons have no output of
+// their own: each is a lamp here on its Start's.
+std::vector<Lamp> make_pyddr_lamps() {
+    std::vector<Lamp> l;
+    const char *dirs[4] = {"Up", "Left", "Right", "Down"};
+    const int bits[4] = {6, 4, 3, 5};   // in a player's byte
+    for (int p = 0; p < 2; p++)
+        for (int k = 0; k < 4; k++)
+            l.push_back({"P" + std::to_string(p + 1) + " Foot " + dirs[k], "Pad " + std::to_string(p + 1), 0, (p ? 8 : 16) + bits[k]});
+    for (int p = 0; p < 2; p++) {
+        const std::string P = "P" + std::to_string(p + 1);
+        l.push_back({P + " Start Lamp", "Cabinet", 1, 2 + p, true});
+        l.push_back({P + " Select L Lamp", "Cabinet", 1, 2 + p, true});
+        l.push_back({P + " Select R Lamp", "Cabinet", 1, 2 + p, true});
+    }
+    l.push_back({"Body Right Low", "Cabinet", 1, 4, true});
+    l.push_back({"Body Left Low", "Cabinet", 1, 6, true});
+    l.push_back({"Body Left High", "Cabinet", 1, 7, true});
+    l.push_back({"Body Right High", "Cabinet", 1, 5, true});
+    l.push_back({"Speaker Neon", "Cabinet", 0, 6});
+    return l;
+}
+
 // DDR Solo: the outputs MAME's ddrsolo_output_callback names (reg 0, bit = output number)
 std::vector<Lamp> make_ddrsolo_lamps() {
     return {
@@ -708,6 +761,7 @@ const std::vector<Control> &controls(const std::string &family) {
         {"bm3", make_bm3()}, {"popn", make_popn()}, {"ppp", make_ppp()}, {"kbm", make_kbm()},
         {"djbm", make_djbm()}, {"djpopn", make_djpopn()}, {"djpstage", make_djpstage()}, {"ddr", make_ddr()}, {"ddrsolo", make_ddrsolo()},
         {"ddrkids", make_ddrkids()},
+        {"pyddr", make_pyddr()},
         {"dmx", make_dmx()}, {"mambo", make_mambo()}, {"drmn", make_drmn()}, {"gtrf", make_gtrf()}, {"iidx", make_iidx()}, {"pypopn", make_pypopn()},
         {"pcpopn", make_pypopn()},   // the PC pop'n music games (runtime/pc/): the same controls
         {"pcpopnhc", make_pcpopnhc()},
@@ -722,6 +776,7 @@ const std::vector<Lamp> &lamps(const std::string &family) {
         {"djbm", make_djbm_lamps()}, {"djpopn", make_djpopn_lamps()}, {"djpstage", make_djpstage_lamps()},
         {"ddr", make_ddr_lamps()}, {"ddrsolo", make_ddrsolo_lamps()}, {"ddrkids", make_ddrkids_lamps()}, {"dmx", make_dmx_lamps()}, {"mambo", make_mambo_lamps()}, {"drmn", make_drmn_lamps()}, {"gtrf", make_gtrf_lamps()}, {"iidx", make_iidx_lamps()},
         {"pypopn", make_pypopn_lamps()}, {"pcpopn", make_pypopn_lamps()}, {"pcpopnhc", make_pypopn_lamps()},
+        {"pyddr", make_pyddr_lamps()},
         {"eemall", make_eemall_lamps()}};
     auto f = all.find(family);
     return f != all.end() ? f->second : all.at("bm3");

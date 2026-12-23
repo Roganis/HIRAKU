@@ -89,6 +89,17 @@ const std::map<std::string, Family> &families() {
         m["ddrkids"] = {{{"P1 Up", A::prev}, {"P1 Down", A::next}, {"P1 Select L", A::prev}, {"P1 Select R", A::next},
                          {"P1 Left", A::shelf_prev}, {"P1 Right", A::shelf_next}, {"1 Player Start", A::start}},
                         {{M("Select L / R"), M("choose a game")}, {M("Left / Right panels"), M("change shelf")}, {M("Start"), M("play")}}};
+        // DDR on Konami Python (Dancing Stage Fusion): the 573 cabinet's panels, and the menu buttons
+        // beside each Start choose a game too
+        {
+            Family f = m["ddr"];
+            for (const char *p : {"P1", "P2"}) {
+                f.rules.push_back({std::string(p) + " Select L", A::prev});
+                f.rules.push_back({std::string(p) + " Select R", A::next});
+            }
+            f.hints = {{M("Select L / R"), M("choose a game")}, {M("Left / Right panels"), M("change shelf")}, {M("Start"), M("play")}};
+            m["pyddr"] = f;
+        }
         // Dance Maniax: Select beside Start; the upper sensors change shelf
         {
             Family f;
@@ -209,10 +220,11 @@ std::string lamp_for(const std::string &family, const std::string &control) {
         if (rest.rfind("Button ", 0) == 0) return P + (family == "iidx" ? " Key Lamp " : " Button Lamp ") + rest.substr(7);
     } else if (family == "popn" || family == "djpopn" || family == "pypopn" || family == "pcpopn" || family == "pcpopnhc") {
         if (p1 && rest.rfind("Button ", 0) == 0) return "Button Lamp " + rest.substr(7);
-    } else if (family == "ddr") {
+    } else if (family == "ddr" || family == "pyddr") {
         if (start1) return "P1 Start Lamp";
         if (start2) return "P2 Start Lamp";
         if (rest == "Up" || rest == "Down" || rest == "Left" || rest == "Right") return P + " Foot " + rest;
+        if (family == "pyddr" && (rest == "Select L" || rest == "Select R")) return P + " " + rest + " Lamp";
     } else if (family == "ddrsolo" || family == "ddrkids" || family == "mambo" || family == "drmn") {
         if (start1) return "Start Lamp";
         if (family == "ddrkids" && (control == "P1 Select L" || control == "P1 Select R"))

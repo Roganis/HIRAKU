@@ -148,7 +148,7 @@ folder (each told by its name and size) and says which are missing.
 | Set | Media | Logical size (data) | Game record | State |
 |---|---|---|---|---|
 | `popn9` pop'n music 9 (JAB) | HDD `c00_jab.chd` | 20.0 GB (~3 GiB of data, the rest `'O'` fill) | `GQC00` | **boots to attract in Reliquary** [V]. MAME flags its own disk BAD_DUMP; ours has a different SHA1 |
-| `dstagef` Dancing Stage Fusion | HDD `dstagef.chd` | 1.23 GB (nearly all data) | (Reliquary's built-in WE2K3 record) | **edited media**, see below |
+| `dstagef` Dancing Stage Fusion (EAC) | HDD `dstagef.chd` | 1.23 GB (nearly all data) | `GKE33`, black dongle `GKE33EAA` | **plays in HIRAKU** (2026-12-23) [V]; edited media, see below |
 | `dogstdx` Dog Station Deluxe | HDD `c30f04.chd` | 6.0 GB (~480 MiB) | `GNC30` | the only CHD matching MAME |
 | `wswe` Winning Eleven 2002 | CF `c18jaa03.chd` | 128 MB | `GEC18` | |
 | `wswe2k3` Winning Eleven 2003 | CF `c27jaa03.chd` | 128 MB | `GEC27` | |
@@ -171,6 +171,36 @@ Every set also has: the boot ROM, the config ROM, a DS2430 dongle (40 bytes: 32-
 **`dstagef` is not a clean dump** [V]:
 - its boot ROM is 32 bytes short: 32 bytes of 0xFF padding are missing before 0x70000, and its 0xF000 record is exactly the one hard-coded in Reliquary. Inserting 32 × 0xFF at 0x6FFE0 restores MAME's ROM apart from the records. Reliquary rejects the short file and falls back to a generated ROM;
 - the first sector of its boot record A reads `"LAPA"` and zeros. The rest of record A matches wswe2k3's.
+
+**Neither stops it in HIRAKU** (2026-12-23) [V]. Both edits are in the interface board's own
+programs: its boot ROM and record A, the TMPR3927 program (section 4). Reliquary stands in for that
+board and runs neither. The game starts the same with the short boot ROM, which Reliquary rejects
+for its generated one, and with no boot ROM file at all. Records B and C and the data are read as
+they are: the BIOS's checks pass, the game's own ROM CHECK reads the whole disk and reports
+`HDD: OK`, and a credit plays three stages to the game over. So what the edit breaks is running the
+board for real (PY-7's TX39, or a cabinet), not playing. HIRAKU restores no bytes: the files are
+used as they are.
+
+**Dancing Stage Fusion on the board** [V] (family `pyddr`, docs/PLAY-NOTES.md):
+- The game shows `GKE33 E·C` at start-up and `Ver.EAC` in its test menu; SYSTEM INFORMATION gives
+  SOFT ID CODE `E33:E:A:C:20051019`, BOOT ROM VER. A. It needs the black dongle ("Unable to locate
+  security plug" without it) and, as every Python 1 game, the memory-card dongle.
+- **Inputs:** Reliquary's `IoMode=EXTIO` profile: each player's four panels, two menu buttons and
+  Start, Test and Service as switches; the two coin slots as counters (the game's INPUT CHECK shows
+  COIN MECH SWITCH 1/2 never ON, and credits are added all the same).
+- **The stage's light board** hangs on the interface board's serial port: four-byte packets
+  `b0 b1 b2 sum`, bit 7 of `b0` set, `sum = (b0 + b1 + b2) & 0x7f`, each acknowledged with 0x11.
+  `b0` is player 1's panel lights (0x40 up, 0x20 down, 0x10 left, 0x08 right), `b1` player 2's the
+  same, `b2` 0x40 the speaker's neon; bits 3–5 of `b2` count through the panels' sensors in INPUT
+  CHECK (0x08 to 0x28). `Hiraku::uart_write` hands the packets to the core and lets Reliquary
+  answer them.
+- **The interface board's own lamps:** the fifth word of the eight-word output command, a lamp lit
+  by a 0: bit 2 START 1P, bit 3 START 2P, bit 4 BODY RIGHT LOW, bit 5 BODY RIGHT HIGH, bit 6 BODY
+  LEFT LOW, bit 7 BODY LEFT HIGH. The first word echoes the coin count. The sixth word is 0x100 in
+  the test menu (meaning not known).
+- **Saved:** settings, the clock's set mark and the bookkeeping in the M48T58 (a few bytes change
+  on each SAVE AND EXIT and each credit once the clock is set; nothing before). The disk is not
+  written in a credit.
 
 SHA1s of every file are in `Python-work/notes/media-survey.md` §6. The `keys/` files are listed there by size and hash only.
 

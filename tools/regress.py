@@ -300,6 +300,12 @@ CASES = {
                                              "--lan-host", "out/regress/work/popn14-lan.sock"], "popn14-eamuse-on", "popn14-nettaisen-b"),
     "popn14-nettaisen-b": ("popn14", 29300, ["--script", "oracle/scripts/popn14-nettaisen-b.his", "-card0", "E004010000001402",
                                              "--lan-join", "out/regress/work/popn14-lan.sock"], "popn14-eamuse-on", "popn14-nettaisen-a"),
+    # Dancing Stage Fusion (Konami Python 1, family pyddr): three coins, a stage stepped on the four
+    # panels to its result; the test menu's INPUT CHECK (every control) and LAMP CHECK (the stage's
+    # light board and the interface board's lamps). One software rasterizer thread, as the Python 2
+    # cases below: with the extra threads one frame's picture in thousands differs run to run
+    "dstagef-play": ("dstagef", 11700, ["--script", "oracle/scripts/dstagef-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "dstagef-test": ("dstagef", 5400, ["--script", "oracle/scripts/dstagef-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
     # Konami Python 2 (PY-6): the boot program, the core's network and the attract. One software
     # rasterizer thread: with PCSX2's extra threads, a few anti-aliased text pixels (attract's COIN(S)
     # 0/2) come out a little different run to run (the sound and the machine identical)

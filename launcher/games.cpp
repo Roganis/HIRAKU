@@ -275,7 +275,7 @@ Shelf shelf(const Game &g) {
         {"beatmania", {"djbm", "bm3"}},
         {"beatmania IIDX", {"iidx"}},
         {"pop'n music", {"djpopn", "djpstage", "popn", "pypopn", "pcpopn", "pcpopnhc"}},
-        {"Dance Dance Revolution", {"ddr", "ddrsolo", "ddrkids"}},
+        {"Dance Dance Revolution", {"ddr", "ddrsolo", "ddrkids", "pyddr"}},
         {"GuitarFreaks", {"gtrf"}},
         {"DrumMania", {"drmn"}},
         {"Keyboardmania", {"kbm"}},
@@ -312,6 +312,7 @@ Look familyLook(const QString &family) {
            : family == "ddr"  ? Look{QColor(0x8a, 0x2b, 0xc8), "DDR"}
            : family == "ddrsolo" ? Look{QColor(0x8a, 0x2b, 0xc8), "Solo"}
            : family == "ddrkids" ? Look{QColor(0x8a, 0x2b, 0xc8), "Kids"}
+           : family == "pyddr" ? Look{QColor(0x8a, 0x2b, 0xc8), "DDR"}
            : family == "dmx"  ? Look{QColor(0x1e, 0xa0, 0xb4), "DMX"}
            : family == "mambo" ? Look{QColor(0xe0, 0x8c, 0x1e), "Mambo"}
            : family == "drmn" ? Look{QColor(0xc8, 0x3a, 0x2b), "DM"}

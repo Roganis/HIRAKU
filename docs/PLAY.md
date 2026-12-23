@@ -324,6 +324,7 @@ key of your own (**Settings > General > Game menu**).
 | DDR | the Up / Down panels | the Left / Right panels | Start |
 | DDR Solo | Select L / R, or Up / Down | the Left / Right panels | Start |
 | DDR Kids | Select L / R, or Up / Down | the Left / Right panels | Start |
+| Dancing Stage Fusion | Select L / R, or Up / Down | the Left / Right panels | Start |
 | Dance Maniax | Select L / R | the upper sensors | Start |
 | DrumMania | Select L / R, or hi-hat / cymbal | the toms | Start, or the snare |
 | GuitarFreaks | the neck's R / B | the neck's G | Start, or the pick |
@@ -377,7 +378,7 @@ about as loud as the others** (Settings > Audio, on by default; `--even-volume o
 | the others (the 64-bit pop'n music, ee'MALL) | 0 |
 
 A game that stands apart from its family can have its own in its `game.toml`: `[sound]` with
-`level_db = -2.5` (dB, replacing the family's). The log says which applies (`audio: level evened out: ...`).
+`level_db = -2.5` (dB, replacing the family's; Dancing Stage Fusion's is -10.5). The log says which applies (`audio: level evened out: ...`).
 
 ## Latency
 
@@ -914,6 +915,41 @@ cabinets join with `--lan-host SOCKET` and `--lan-join SOCKET`, each with its ow
 data folder holds `1`.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-popn-music-914)
+
+## Konami Python 1: Dancing Stage Fusion
+
+Dancing Stage Fusion (Europe, 2005) runs on the same core as pop'n music 9–14, with a dance
+cabinet around it: four panels, Start and two menu buttons for each player.
+
+**Adding it:** drop the set's folder (with or without its `.py1`) on the launcher's window, with
+the `bios` and `keys` folders if no Python game was added before. Besides its disk the game needs
+its memory-card dongle (`kn00002.ps2`) and its security plug, the black dongle
+(`ds2430_black_*.u3`): without one of them HIRAKU says which is missing and adds nothing.
+
+| Key | Dancing Stage Fusion |
+|---|---|
+| Arrows | player 1's Left, Down, Up and Right panels |
+| Z / C | player 1's menu buttons, left and right (SELECT L / R) |
+| 1 | player 1's Start |
+| Keypad 4 2 8 6 | player 2's panels |
+| Keypad 7 / 9 | player 2's menu buttons |
+| 2 | player 2's Start |
+| 5 / 6 | coin, the first and the second slot (three coins make a credit) |
+| F2 / 9 | test / service |
+
+**Playing:** boot takes about 18 s. The menu buttons choose (style, song, difficulty), Start
+confirms. In the test menu player 1's menu buttons move, player 1's Start chooses, and player 2's
+menu buttons change a value.
+
+**What it keeps:** its settings, in its backup memory (the save folder). Its coin counts
+(BOOKKEEPING) only once its clock is set: test menu > CLOCK > SAVE AND EXIT, then BOOKKEEPING on.
+
+**Sound:** the game is much louder than pop'n music on the same machine (a stage measures about
+-7.5 LUFS), so it has a level of its own, -10.5 dB ([Sound levels](#sound-levels)).
+
+It has no e-AMUSEMENT and no card. Not yet: a hands-on play test, or a pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-dancing-stage-fusion)
 
 ## Konami Python 2: DrumMania V and V2
 

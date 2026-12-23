@@ -264,7 +264,7 @@ QColor badge(const QString &family, QColor fallback) {
     if (family == "pcpopn" || family == "pcpopnhc") return rainbow(1);
     if (family == "ppp" || family == "mambo") return rainbow(3);
     if (family == "kbm") return teal;
-    if (family == "ddr" || family == "ddrsolo" || family == "ddrkids") return rainbow(5);
+    if (family == "ddr" || family == "ddrsolo" || family == "ddrkids" || family == "pyddr") return rainbow(5);
     if (family == "drmn") return rainbow(4);
     if (family == "iidx") return g_look == Night ? QColor("#3a2e7a") : QColor("#2a1f5c");
     if (family == "bm3") return indigo;

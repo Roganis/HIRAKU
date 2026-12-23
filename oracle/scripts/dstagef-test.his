@@ -1,0 +1,57 @@
+# Dancing Stage Fusion (Konami Python 1, GKE33): the test menu's I/O CHECK, from power-on. Test at
+# the title, I/O CHECK, INPUT CHECK: every control held in turn (each player's four panels, the
+# two menu buttons and Start; the coin slots, Service, Test), left by holding 1P Start and pressing
+# 2P Start. Then LAMP CHECK on AUTO: the game lights its fifteen lamps one after another (the
+# panels' and the speaker's on the stage's light board, Start and the body's on the interface
+# board), left with 1P Start. A snapshot at each step.
+game dstagef
+
+at 2400 press "Test" 10
+at 2700 press "1 Player Start" 6
+at 2800 press "P1 Select R" 6
+at 2900 press "1 Player Start" 6
+at 3000 press "P1 Left" 40
+at 3030 snap
+at 3060 press "P1 Down" 40
+at 3090 snap
+at 3120 press "P1 Up" 40
+at 3150 snap
+at 3180 press "P1 Right" 40
+at 3210 snap
+at 3240 press "P1 Select L" 40
+at 3270 snap
+at 3300 press "P1 Select R" 40
+at 3330 snap
+at 3360 press "1 Player Start" 40
+at 3390 snap
+at 3420 press "P2 Left" 40
+at 3450 snap
+at 3480 press "P2 Down" 40
+at 3510 snap
+at 3540 press "P2 Up" 40
+at 3570 snap
+at 3600 press "P2 Right" 40
+at 3630 snap
+at 3660 press "P2 Select L" 40
+at 3690 snap
+at 3720 press "P2 Select R" 40
+at 3750 snap
+at 3780 press "2 Players Start" 40
+at 3810 snap
+at 3840 press "Coin 1" 40
+at 3870 snap
+at 3900 press "Coin 2" 40
+at 3930 snap
+at 3960 press "Service" 40
+at 3990 snap
+at 4020 press "Test" 40
+at 4050 snap
+at 4100 press "1 Player Start" 60
+at 4120 press "2 Players Start" 10
+at 4200 snap
+at 4215 press "P1 Select R" 6
+at 4240 press "P1 Select R" 6
+at 4260 snap
+at 4280 press "1 Player Start" 6
+from 4340 every 62 snap
+at 5340 press "1 Player Start" 6

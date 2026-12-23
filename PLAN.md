@@ -536,7 +536,7 @@ HIRAKU runs the Konami Python games by hosting PCSX2 Reliquary's emulator (a GPL
 its shell: `runtime/python/`, `core = "python"`, the binary `hiraku-python`, built inside Reliquary's
 tree by `oracle/pcsx2/build-reliquary.sh` with `oracle/pcsx2/reliquary-oracle.patch` (taps and hooks,
 no emulation logic). Reliquary is pinned at 1.9.4 (update procedure: `oracle/pcsx2/README.md`). Python 1
-runs pop'n music 9–14, Python 2 DrumMania V and V2 (`drmnvj`, `drmnv2j`). MAME's Python drivers are
+runs pop'n music 9–14 and Dancing Stage Fusion (`dstagef`), Python 2 DrumMania V and V2 (`drmnvj`, `drmnv2j`). MAME's Python drivers are
 skeletons, so Reliquary (`pcsx2-qt`, CPU mode pinned) is the reference: every game's EE and IOP RAM
 hashes match it at 50 checkpoints over 3,000 frames (`HK_FRAMEHASH`; `--bare-board` leaves out HIRAKU's
 card unit and network, which pop'n 13 probes). Hardware, media, disk format: docs/PYTHON.md; playing:
@@ -557,6 +557,7 @@ GPL-3.0-or-later.
 | PY-4 | latency: each vsync's own picture by default (`--picture-overlap`: the old way) | done (59a6322, e1891ec) |
 | PY-5 | pop'n 10–14 | done (0b0ef83) |
 | PY-6 | Python 2: DrumMania V and V2, steps 1–3 | done (eb772d9, 6e2c841, af67f55) |
+| PY-8 | Dancing Stage Fusion: family `pyddr`, controls, lamps, ingest, regress | built 2026-12-23, not yet played by hand |
 | PY-7 | optional: EE static recompile, IOP on the 573's recompiler, the board's TX39 run for real | not started, on purpose |
 
 **Facts that guide the work:**
@@ -663,6 +664,38 @@ lobby, lockstep LAN cable (`--lan-host`/`--lan-join`), 3–4 cabinets, online re
 `tools/eamuse/check.py` and `corpus.json` for server owners. A bemaniutils patch for pop'n 9 stays out of
 tree (`tools/eamuse/bemaniutils/`): bemaniutils takes no AI-written contributions.
 
+### Dancing Stage Fusion (PY-8, 2026-12-23)
+
+The board's dance game (`dstagef`, GKE33, Europe 2005; `games/dstagef/game.toml`, family `pyddr`,
+`io_mode = "EXTIO"`). It was parked as edited media: the two edits are in the interface board's own
+programs (its boot ROM, 32 bytes short, and the first sector of its TMPR3927 program on the disk),
+which Reliquary's stand-in for that board never runs, so the game plays with the files as they
+are; nothing is repaired. Its own ROM CHECK reports `HDD: OK`. What the edit would break is the
+board run for real (PY-7's TX39, or a cabinet).
+
+- **Controls** (`runtime/shell/cabinet.cpp` `make_pyddr`, `core.cpp` `DDR_INPUTS`): the game's INPUT
+  CHECK names, each seen ON with its control: four panels, SELECT L / R and START per player, TEST,
+  SERVICE. The coin slots are counters to the board, so COIN MECH SWITCH 1/2 never show ON; both
+  slots add credits. No card unit, no network (the launcher passes it no e-AMUSEMENT options).
+- **Lamps** (`make_pyddr_lamps`, the 573 DDR cabinet's names): the fifteen of the game's LAMP
+  CHECK. The panels' and the speaker's go to the stage's light board, four-byte packets on the
+  board's serial port (`Hiraku::uart_write`; Reliquary acknowledges them); Start's and the body's
+  four are the fifth word of the board's output command. Formats: docs/PYTHON.md, section 3.
+- **Ingest:** by its EE program's SHA-1, from the folder or the `.py1`. `needs` in game.toml lists
+  the files a game can't start without beside its disk; ingest now refuses a Python 1 set without
+  its memory-card dongle (pop'n too) or a needed dongle, naming them, instead of adding a game that
+  stops at a BIOS or security error.
+- **Checked** in scripted runs, no window: three coins, Start, style, song, a stage stepped on all
+  four panels to CLEARED and its result (`dstagef-play`; the same digest in three runs); a whole
+  credit of three stages to the total score, the game over and the attract; the INPUT CHECK and
+  LAMP CHECK (`dstagef-test`, the same in three runs); the second slot's coins and player 2's Start; GAME OPTIONS changed, saved and
+  read back after a restart; the clock set, BOOKKEEPING on, a credit's three coins counted after a
+  restart; the Vulkan GS's pictures by eye. Sound present from the title on; a stage at -7.5 LUFS
+  with full-scale moments, so the game has its own `[sound] level_db = -10.5`. 3.2 ms a frame
+  (software GS, desktop).
+- One software rasterizer thread in its regress cases, as DrumMania's: with the extra threads one
+  frame's picture in 11,700 differed in one run of three.
+
 ### Konami Python 2 (PY-6)
 
 DrumMania V (E02) and V2 (F02) from Reliquary's `.py2` (`tools/ingest.py SET.py2`, `board=python2`). A
@@ -683,7 +716,8 @@ Full history: docs/PLAN-HISTORY.md §23.
 - (build) DrumMania V ingested from MAME's set (only Reliquary's `.py2` now).
 - (build) docs/EAMUSE3.md, "Not known yet": no INTERNET RANKING place with a KONAMI ID; a few statuses.
 - (build) Watch: under heavy disk I/O (2026-10-15) five Python cases differed; where was not captured.
-- (parked) Dancing Stage Fusion: edited media; needs a clean dump or a documented repair.
+- (owner) Dancing Stage Fusion by hand: a pad, the feel, the lamps; Double, Versus and Nonstop past their menus.
+- (build) Dancing Stage Fusion: the INPUT CHECK's COIN MECH SWITCH 1/2 (the board's coin switches are counters only in Reliquary's profile); the sixth output word (0x100 in the test menu); a new best in RANKING MODE not seen (a credit of single stages adds none).
 - (parked) DDR SuperNOVA 1/2, GuitarFreaks/DrumMania V3: no media.
 - (parked) PY-7: only if PY-2/PY-3 say the CPUs matter.
 - (parked) Sound per SPU2 chunk (≤2 ms to gain); the GS's texture straight in the window (clashes with picture modes).

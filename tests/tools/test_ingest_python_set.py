@@ -322,6 +322,22 @@ try:
     check(rc == 1 and "missing  HddIdPath (the disk's ID)" in log and "the black dongle: several files could be it" in log
           and "no .py2 written" in log and not any(n.endswith(".py2") for n in os.listdir(k2)),
           f"(k) the disk's ID missing, two black dongles: said, nothing written (exit {rc})", log)
+
+    # (m) Python 1: what a game cannot start without is said before anything is copied: the
+    # memory-card dongle for every game, and what its game.toml lists ([python] needs)
+    sys.path.insert(0, os.path.dirname(INGEST))
+    import ingest as ing
+    plug = {"python": {"needs": ["external_dongle"]}}
+    whole = {"hdd": "disk.chd", "memcard": "kn00002.ps2", "external_dongle": "ds2430_black_x.u3"}
+    check(ing.python1_lacking(plug, whole) == [] and ing.python1_lacking({}, {"hdd": "d", "memcard": "m"}) == [],
+          "(m) Python 1: nothing lacking when the card and the plug are there")
+    lack = ing.python1_lacking(plug, {"hdd": "disk.chd"})
+    check(len(lack) == 2 and "kn00002.ps2" in lack[0] and "ds2430_black_" in lack[1], f"(m) Python 1: the card and the plug lacking, each named: {lack}")
+    lack = ing.python1_lacking({}, {"hdd": "disk.chd", "external_dongle": "x"})
+    check(len(lack) == 1 and "memory-card dongle" in lack[0], f"(m) Python 1: a game without a list still needs the card: {lack}")
+    fusion = next((g for g in ing.all_games() if g.get("id") == "dstagef"), {})
+    check(fusion.get("python", {}).get("needs") == ["external_dongle"] and fusion.get("family") == "pyddr",
+          "(m) Dancing Stage Fusion's game.toml lists its security plug")
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

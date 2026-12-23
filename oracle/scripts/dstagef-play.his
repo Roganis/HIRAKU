@@ -1,0 +1,24 @@
+# Dancing Stage Fusion (Konami Python 1, GKE33): a credit, from power-on. The checks, the title at
+# frame ~1,440. Three coins (a credit, as the game is set), Start, the caution; the style select
+# (Select R, Select L: the menu buttons, back on the style offered; Start), the music select
+# (Select R to the next song, Select L back to the first, Start; Start again takes the difficulty
+# offered). The song played by stepping on all four panels every 8 frames: cleared, the result
+# (the panels still pressed), the second stage's music select. Snapshots every 300 frames.
+game dstagef
+
+at 2400 press "Coin 1" 8
+at 2430 press "Coin 1" 8
+at 2460 press "Coin 1" 8
+at 2600 press "1 Player Start" 8
+at 3000 press "P1 Select R" 8
+at 3060 press "P1 Select L" 8
+at 3120 press "1 Player Start" 8
+at 3450 press "P1 Select R" 8
+at 3510 press "P1 Select L" 8
+at 3600 press "1 Player Start" 8
+at 3800 press "1 Player Start" 8
+from 4000 every 8 press "P1 Left" 4
+from 4000 every 8 press "P1 Down" 4
+from 4000 every 8 press "P1 Up" 4
+from 4000 every 8 press "P1 Right" 4
+every 300 snap

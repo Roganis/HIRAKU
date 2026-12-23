@@ -1211,6 +1211,24 @@ def python_keys(args, base: str, board: int) -> tuple[str | None, list[str]]:
     return best
 
 
+# What a Python 1 game cannot start without, besides its disk: the memory-card dongle (the arcade
+# BIOS boots the game from it, and stops at "Boot Program Error / Dongle Card Does Not Exist"
+# without it), and what its game.toml lists ([python] needs: a game that stops at "Security Error
+# ... Unable to locate security plug" without its black dongle). Tried with Dancing Stage Fusion,
+# one file left out a run (2026-12-23): it starts without the board's boot ROM and config ROM, the
+# card's ID and the backup RAM (the emulator makes them up; the game says its backup memory was
+# initialised).
+PY1_NEEDED = {"memcard": "the memory-card dongle (kn00002.ps2; a .py1's MemoryCardDonglePath)",
+              "external_dongle": "its security plug, the black dongle (ds2430_black_<code>.u3; ExternalDonglePath)",
+              "internal_dongle": "the white dongle (ds2430.u3; InternalDonglePath)"}
+
+
+def python1_lacking(game: dict, files: dict) -> list[str]:
+    """What a Python 1 game needs and these files (machine.txt key -> path) lack, each said plainly"""
+    need = ["memcard"] + [k for k in game.get("python", {}).get("needs", []) if k != "memcard"]
+    return [PY1_NEEDED.get(k, k) for k in need if k not in files]
+
+
 def ingest_python1(args, g: dict, base: str) -> int:
     """A Konami Python 1 game from its .py1's keys (paths relative to base)."""
     import pythonfs
@@ -1240,6 +1258,10 @@ def ingest_python1(args, g: dict, base: str) -> int:
         return 1
     gid = game["id"]
     print(f"game     {gid}: {game['title']} (Konami Python, EE program {ee_sha1[:12]})")
+    if lacking := python1_lacking(game, files):
+        print(f"ERROR    {game['title']} ({gid}) cannot start without {' and '.join(lacking)}: put "
+              f"{'it' if len(lacking) == 1 else 'them'} in the set's folder and add the game again")
+        return 1
     PY_ADDED.add(gid)
     outdir = os.path.join(args.out, gid)
     for sub in ("rom", "bios", "keys"):

@@ -201,6 +201,17 @@ const std::map<std::string, std::string> POPN_INPUTS = {
     {"Service", "Service"},    {"1 Player Start", "P1Start"},
 };
 
+// Dance Dance Revolution on the same board (family pyddr, Reliquary's EXTIO profile:
+// BuildP1IODDRInputSourceBits): the panels are the players' Up/Down/Left/Right, the menu
+// buttons beside each Start its Button 1 and 2.
+const std::map<std::string, std::string> DDR_INPUTS = {
+    {"P1 Left", "P1Left"},   {"P1 Down", "P1Down"},   {"P1 Up", "P1Up"},   {"P1 Right", "P1Right"},
+    {"P1 Select L", "P1Button1"}, {"P1 Select R", "P1Button2"}, {"1 Player Start", "P1Start"},
+    {"P2 Left", "P2Left"},   {"P2 Down", "P2Down"},   {"P2 Up", "P2Up"},   {"P2 Right", "P2Right"},
+    {"P2 Select L", "P2Button1"}, {"P2 Select R", "P2Button2"}, {"2 Players Start", "P2Start"},
+    {"Coin 1", "Coin1"},     {"Coin 2", "Coin2"},     {"Test", "Test"},    {"Service", "Service"},
+};
+
 // Konami Python 2 (PY-6): the cabinet families' inputs (MAME's names, shell/cabinet.cpp) on the
 // P2IO board, as Reliquary's Python 2 USB device names them (usb-python2.cpp, Bindings)
 const std::map<std::string, std::string> PY2_INPUTS = {
@@ -827,6 +838,11 @@ public:
             };
             if (const char *f = getenv("HK_PY_P2IO_LOG")) p1io_log_ = fopen(f, "w");
         }
+        // Dance Dance Revolution: the stage's light board on the serial port; the emulator answers it
+        if (family_ == "pyddr") Hiraku::uart_write = [](const u8 *data, u32 size) {
+            self_->on_extio(data, size);
+            return false;
+        };
         if (card_) Hiraku::uart_write = [](const u8 *data, u32 size) {
             std::vector<uint8_t> reply;
             if (!self_->card_->write(data, size, reply)) {
@@ -1157,7 +1173,7 @@ private:
             return;
         }
         for (const InputBindingInfo &b : FireWire::GetP1IOBindings()) by_name[b.name] = b.bind_index;
-        for (const auto &[mame, p1io] : POPN_INPUTS)
+        for (const auto &[mame, p1io] : family_ == "pyddr" ? DDR_INPUTS : POPN_INPUTS)
             if (auto it = by_name.find(p1io); it != by_name.end()) binds_[mame] = it->second;
     }
 
@@ -1173,12 +1189,40 @@ private:
                 if (lit != lamps_[k]) lamps_[k] = lit, lamp_changes_++;
             }
         }
+        // Dance Dance Revolution: word 4, the pyddr family's reg 1
+        if (quads > 4 && family_ == "pyddr") ddr_lamps(1, payload[4]);
         std::vector<u32> words(payload, payload + std::min<u32>(quads, 16));
         if (words == p1io_last_) return;
         p1io_last_ = words;
         if (p1io_log_) {
             fprintf(p1io_log_, "%llu out", (unsigned long long)frame_);
             for (u32 w : words) fprintf(p1io_log_, " %08x", w);
+            fputc('\n', p1io_log_);
+        }
+    }
+
+    // The pyddr family's lamps of one register (shell/cabinet.cpp, make_pyddr_lamps)
+    void ddr_lamps(int reg, u32 value) {
+        const auto &defs = hk::cab::lamps(family_);
+        for (size_t k = 0; k < defs.size() && k < lamps_.size(); k++) {
+            if (defs[k].reg != reg) continue;
+            const uint8_t lit = (uint8_t)(((value >> defs[k].bit) & 1) ^ (defs[k].active_low ? 1 : 0));
+            if (lit != lamps_[k]) lamps_[k] = lit, lamp_changes_++;
+        }
+    }
+
+    // CPU thread: bytes for the stage's light board (DDR's "EXTIO"), written to the interface
+    // board's serial port. HK_PY_P1IO_LOG: each change.
+    void on_extio(const u8 *data, u32 size) {
+        // a packet: three bytes (the first with its top bit set) and their sum's low seven bits
+        if (size == 4 && (data[0] & 0x80) && ((data[0] + data[1] + data[2]) & 0x7f) == data[3])
+            ddr_lamps(0, (u32)data[0] << 16 | (u32)data[1] << 8 | data[2]);
+        std::vector<u8> bytes(data, data + size);
+        if (bytes == extio_last_) return;
+        extio_last_ = bytes;
+        if (p1io_log_) {
+            fprintf(p1io_log_, "%llu extio", (unsigned long long)frame_);
+            for (u8 b : bytes) fprintf(p1io_log_, " %02x", b);
             fputc('\n', p1io_log_);
         }
     }
@@ -1536,6 +1580,7 @@ private:
     bool bare_board_ = false;   // --bare-board: no card unit or e-AMUSEMENT network, as plain Reliquary
     std::span<const u8> font_data_;   // mapped for the process's life
     std::map<std::string, u32> binds_;
+    std::vector<u8> extio_last_;   // the stage's light board: its last packet
     struct Setting { std::string section, key, value; };
     std::vector<Setting> extra_settings_;
     std::vector<uint8_t> lamps_;

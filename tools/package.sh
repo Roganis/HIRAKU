@@ -246,7 +246,8 @@ Game data from a PC that has it already: tools/pack-data.py there (docs/PLAY.md)
 EOF
 if [ -d "$d/bin/resources" ]; then cat >> "$d/README.txt" <<'EOF'
 
-Konami Python games (pop'n music 9-14; bin/hiraku-python --game popn9 on the command line):
+Konami Python games (pop'n music 9-14, Dancing Stage Fusion; bin/hiraku-python --game popn9 on the
+command line):
 add a game's folder (with or without its .py1) together with the folders bios (the arcade BIOS,
 COH-H31000) and keys (the MagicGate key files), which HIRAKU can't ship; later games find them.
 The default software renderer draws on the CPU; --renderer vk (or gl) on the GPU, with the

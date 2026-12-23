@@ -1627,6 +1627,62 @@ In test mode, blue (buttons 4/6) moves and red (5) selects; I/O CHECK > INPUT CH
 
 **Not yet:** the board's own CPU (Reliquary answers its FireWire commands directly), Python games other than pop'n 9–14 (they need their own `games/<id>/game.toml`; the ingester tells you the program's SHA-1).
 
+## Konami Python 1: Dancing Stage Fusion
+
+Dancing Stage Fusion (`dstagef`, GKE33, Europe, 2005) is the dance game of the Konami Python 1
+board: the machine of pop'n music 9–14 (above), its interface board in another role. HIRAKU's
+family for it is `pyddr` (`games/dstagef/game.toml`, `io_mode = "EXTIO"`).
+
+```bash
+tools/ingest.py /path/to/dstagef        # the set's folder, or its .py1
+```
+
+- **Adding it.** As the pop'n games: told by its EE program's SHA-1, from the folder or the `.py1`
+  (the `.py1`'s own `GameId` is not used). `game.toml`'s `needs` lists what it can't start without
+  beside the disk: the memory-card dongle, as every Python 1 game, and the black dongle. Checked
+  by leaving each file out: no black dongle gives "Security Error 5-1500-0001 Unable to locate
+  security plug", no memory card the BIOS's "Boot Program Error / Dongle Card Does Not Exist or Is
+  Not Right"; without the backup memory the game says "Backup memory has been initialized.
+  5-3500-0000" and starts with factory settings; it starts as well without `kn00002.id`, the
+  interface board's boot ROM or its config ROM.
+- **Controls.** The names are the game's own INPUT CHECK's (test menu > I/O CHECK): LEFT, RIGHT,
+  UP, DOWN, SELECT L, SELECT R and START for each player, TEST BUTTON, SERVICE BUTTON, each seen
+  to turn ON with its control. COIN MECH SWITCH 1 and 2 stay OFF there: the board hands the game
+  its coins as counts, and both slots add credits in the game (three coins a credit as it comes).
+  Each panel's four sensors go on together with the panel.
+- **Lamps.** From the game's own LAMP CHECK, lamp by lamp: [LIGHTS.md](LIGHTS.md). The panels'
+  lights and the speaker's neon go to the stage's light board, a four-byte packet on the interface
+  board's serial port (a byte for each player's panels, a third with the neon and the sensor
+  select, their sum); Start's and the body's four lamps are the interface board's own outputs.
+  `HK_PY_P1IO_LOG=FILE` writes both as the game sends them.
+- **The test menu.** Test opens it at any time. Player 1's menu buttons move, player 1's Start
+  chooses, player 2's menu buttons change a value; INPUT CHECK is left by holding player 1's Start
+  and pressing player 2's. GAME OPTIONS has the difficulty, the number of stages (3), the event
+  mode, the music select's time and the language; COIN OPTIONS free play and each slot's coins a
+  credit. SAVE AND EXIT writes them to the backup memory, kept in the save folder. The four DIP
+  switches are RESERVED (DIP SWITCH CHECK).
+- **Its clock.** The backup memory comes with its clock not set, and until it is the game keeps
+  no bookkeeping ("FIRST. SET THE CLOCK."): CLOCK > SAVE AND EXIT, then BOOKKEEPING > on > SAVE AND
+  EXIT. From then on its coin counts stay over a restart. The test menu's RANKING MODE lists the
+  best scores by category, five each, as they come from the factory; a credit of single stages
+  ends at its total score and adds none.
+- **Sound.** A stage measures about -7.5 LUFS at the core's output, its loudest moments at full
+  scale (some 6,000 samples in a 95 s stretch), as the game mixes it: ten decibels above pop'n
+  music on the same machine. The game's own `[sound] level_db = -10.5` brings it to the other
+  games'. Its test menu has no volume of its own (SOUND OPTIONS: stereo, and sound in attract).
+- **The media's two oddities** ([PYTHON.md](PYTHON.md), section 3) don't stop it: the interface
+  board's boot ROM is 32 bytes short, so the emulator uses the stand-in it makes itself (as it does
+  with no file at all), and the first sector of the interface board's program on the disk is
+  overwritten, a program the emulator never runs, since it stands in for that board. The game's
+  own ROM CHECK (test menu) reads the whole disk and ends with "HDD: OK". What a real board would
+  do with these files is another matter: HIRAKU doesn't repair them.
+- **Checks.** `tools/regress.py check dstagef-play dstagef-test`: three coins and a stage stepped
+  to its result; the INPUT CHECK with every control and the LAMP CHECK. They run with one software
+  rasterizer thread, as DrumMania V's: with the extra threads one frame's picture in thousands can
+  differ from run to run (the sound and the machine identical).
+- **Not checked:** by hand, on a pad, with the lamps on real hardware; the Double and Versus
+  styles and the Nonstop mode beyond their menus; every song; Windows.
+
 ### A Python game stops at an error screen at start-up
 
 The arcade BIOS checks the game's files before it starts it, and when one is missing or wrong it stops at a screen that doesn't say which. What the screen says, and the file to check in the game's folder (`dumps/<game>/`):
@@ -1636,6 +1692,8 @@ The arcade BIOS checks the game's files before it starts it, and when one is mis
 | Boot Program Error / Boot File Is Not Right. | `keys/arcade_kelf_override_kbit.bin` and `keys/arcade_kelf_override_kc.bin` (Python 1: missing, or both there but wrong) |
 | Boot Program Error / Boot File Not Exit. | `keys/kek.bin`, and the memory card file (`rom/*.ps2`): a blank one stops here too |
 | 5-1504-000 SECURITY ERROR (PLUG IS NOT CORRECT) | the black dongle, `rom/ds2430_black_*.u3`: another game's |
+| Security Error 5-1500-0001 Unable to locate security plug. (Dancing Stage Fusion) | the black dongle, `rom/ds2430_black_*.u3`: missing |
+| Boot Program Error / Dongle Card Does Not Exist or Is Not Right. | the memory card file (`rom/*.ps2`): missing |
 | 5-1504-000 SECURITY ERROR (INTERNAL) | `rom/b22a01.u42`, the interface board's boot ROM: cut short |
 | SECURITY ERROR / MAC ADDRESS ERROR | `rom/b22a01.u42`: blank |
 

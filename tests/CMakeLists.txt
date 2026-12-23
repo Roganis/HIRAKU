@@ -201,6 +201,13 @@ target_link_libraries(test_diskahead PRIVATE hiraku_ata)
 target_include_directories(test_diskahead PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME disk_read_ahead COMMAND test_diskahead ${CMAKE_CURRENT_BINARY_DIR})
 
+# The MSU DSP's timed output gain: real and predicted PCM, including rate changes.
+add_executable(test_msu_dsp_gain core/test_msu_dsp_gain.cpp)
+target_include_directories(test_msu_dsp_gain PRIVATE
+  ${CMAKE_SOURCE_DIR}/third_party/mame/shim
+  ${CMAKE_SOURCE_DIR}/third_party/mame/src/devices)
+add_test(NAME msu_dsp_gain COMMAND test_msu_dsp_gain)
+
 # The Firebeat SPU board's up/down volume control (runtime/spu/volchip.h): steps, limits, channels
 add_executable(test_volchip spu/test_volchip.cpp)
 target_include_directories(test_volchip PRIVATE ${CMAKE_SOURCE_DIR}/runtime)

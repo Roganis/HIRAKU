@@ -150,6 +150,8 @@ void tc9446f_device::midio_w(bool line)
 
 				set_output_gain(0, gain);
 				set_output_gain(1, gain);
+				m_hk_gain.write(machine().time(), gain);
+				m_hk_valid = false;
 			}
 
 			m_cmd_cur_word++;
@@ -328,6 +330,7 @@ int tc9446f_device::hk_predict(int n, const float *&l, const float *&r)
 		m_hk_samples_idx = samples_idx;
 	}
 
+	const size_t from = m_hk_out[0].size();
 	while (int(m_hk_out[0].size()) < n && !m_hk_end) {
 		if (m_hk_sample_count == 0) {
 			if (mp3_decoder_state != DECODER_STREAM_BUFFER) {
@@ -355,6 +358,9 @@ int tc9446f_device::hk_predict(int n, const float *&l, const float *&r)
 				m_hk_sample_count = 0;
 		}
 	}
+	m_hk_gain.apply(m_hk_out[0].data(), m_hk_out[1].data(), from,
+		m_hk_out[0].size(), stream->start_index(),
+		[this](attotime when) { return stream->index_at(when); }, false);
 	l = m_hk_out[0].data();
 	r = m_hk_out[1].data();
 	return int(std::min<size_t>(n, m_hk_out[0].size()));
@@ -372,8 +378,12 @@ void tc9446f_device::sound_stream_update(sound_stream &stream)
 			fill_buffer();
 
 		if (sample_count <= 0)
-			return;
+			break;
 
 		append_buffer(stream, pos, csamples);
 	}
+
+	m_hk_gain.apply(stream.m_buf[0].data(), stream.m_buf[1].data(), 0,
+		static_cast<size_t>(csamples), stream.start_index(),
+		[&stream](attotime when) { return stream.index_at(when); }, true);
 }

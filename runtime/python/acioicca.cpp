@@ -2,6 +2,7 @@
 // GuitarFreaks and DrumMania V3's IC card readers on Konami Python 2 (acioicca.h).
 #include "python/acioicca.h"
 
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 
@@ -76,7 +77,7 @@ bool AcioCardUnits::write(const uint8_t *data, uint32_t size, std::vector<uint8_
         }
         if (aa == 0) { in_.pop_front(); continue; }   // (not a packet's start)
         if (aa > 1) reply.insert(reply.end(), aa - 1, 0xaa);
-        in_.erase(in_.begin(), in_.begin() + (ptrdiff_t)(aa - 1));
+        in_.erase(in_.begin(), in_.begin() + (std::ptrdiff_t)(aa - 1));
         // one packet, unescaped: aa NODE HI LO SEQ LEN payload SUM
         std::vector<uint8_t> p = {0xaa};
         size_t at = 1;
@@ -91,7 +92,7 @@ bool AcioCardUnits::write(const uint8_t *data, uint32_t size, std::vector<uint8_
             if (p.size() >= 6 && p.size() == 7u + p[5]) { whole = true; break; }
         }
         if (!whole) return true;   // the rest comes with the next write
-        in_.erase(in_.begin(), in_.begin() + (ptrdiff_t)at);
+        in_.erase(in_.begin(), in_.begin() + (std::ptrdiff_t)at);
         uint8_t sum = 0;
         for (size_t i = 1; i + 1 < p.size(); i++) sum = (uint8_t)(sum + p[i]);
         if (sum == p.back()) packet(p, reply);

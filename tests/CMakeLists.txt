@@ -41,6 +41,11 @@ add_custom_target(ppc_cases DEPENDS ${HK_PPC_CASES}/cases.bin)
 add_dependencies(test_ppc ppc_cases)
 add_test(NAME ppc_semantics COMMAND test_ppc ${HK_PPC_CASES})
 endif()
+# Static PowerPC control-flow analysis (synthetic instructions; no game image).
+add_executable(test_ppc_analyze ppc/test_analyze.cpp)
+target_link_libraries(test_ppc_analyze PRIVATE hiraku_ppc)
+add_test(NAME ppc_analyze COMMAND test_ppc_analyze)
+
 # hiraku-recomp: a nopoll function still asks at its entry whether a mod changed it, and files that
 # didn't change aren't written again (a made-up program)
 find_package(Python3 COMPONENTS Interpreter QUIET)

@@ -110,6 +110,10 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
         // field it imports (location, line, portfw, public, share), or it fails the start-up (5-2009);
         // pop'n 18's (J39) also the location's name and type, the line's class and share/eacoin
         // (its map in libavs-win32-ea3.dll, from 0x35fe0)
+        // share/eapass/valid: the days a player is kept after the last play, shown as the card is
+        // taken ("your data becomes invalid N days after"). Players are kept for good here: at 0
+        // pop'n 15 says "after a long time" (0x4437e1); the others, not looked at, get a year
+        const std::string valid = game == "G15" ? "0" : "365";
         return "<facility status=\"0\" expire=\"600\"><location><id>HIRAKU</id><country>JP</country>"
                "<region>" + std::to_string(shop_pref()) + "</region><name>" + esc(shop_name()) + "</name><type __type=\"u8\">0</type></location>"
                "<line><id>0</id><class __type=\"u8\">0</class></line><portfw><globalip __type=\"ip4\">192.168.0.2"
@@ -117,7 +121,7 @@ std::string Server::answer_later(const Game &g, const Call &call, const Request 
                "</portfw><public><flag __type=\"u8\">0</flag><name>" + esc(shop_name()) + "</name><latitude>0</latitude>"
                "<longitude>0</longitude></public><share><url><eapass>www.ea-pass.konami.net</eapass>"
                "<arcadefan>www.konami.jp/am</arcadefan><konaminetdx>http://am.573.jp</konaminetdx>"
-               "<konamiid>http://id.konami.jp</konamiid></url><eapass><valid __type=\"u16\">1</valid></eapass>"
+               "<konamiid>http://id.konami.jp</konamiid></url><eapass><valid __type=\"u16\">" + valid + "</valid></eapass>"
                "<eacoin><notchamount __type=\"s32\">0</notchamount><notchcount __type=\"s32\">0</notchcount>"
                "<supplylimit __type=\"s32\">100000</supplylimit></eacoin></share>"
                "</facility>";

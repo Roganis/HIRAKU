@@ -979,6 +979,23 @@ uint32_t psxmdec_device::hk_out_clocks( int32_t n_size ) const
 		n_1_status |= ( 1L << 29 );
 		m_hk_depth = ( n_0_command >> 27 ) & 3; // HIRAKU: for hk_out_clocks()
 		break;''', 'mdec decode depth')
+    # the control register's reset bit (MAME only keeps the word): a movie cut short left the busy bit
+    # set for good, and the next one never started (dsftkd: How To Play skipped, then the opening)
+    s = edit(s, '''		n_1_command = data;
+		break;
+''', '''		n_1_command = data;
+		// HIRAKU: bit 31 resets the MDEC: what it was decoding is dropped, and it's no longer busy
+		if( ( data & 0x80000000 ) != 0 )
+		{
+			n_0_command = 0;
+			n_0_address = 0;
+			n_0_size = 0;
+			n_1_status = 0;
+			n_offset = 0;
+			n_decoded = 0;
+		}
+		break;
+''', 'mdec reset bit')
     return s
 
 

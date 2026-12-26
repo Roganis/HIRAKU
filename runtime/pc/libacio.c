@@ -39,16 +39,17 @@ struct reader {
     DWORD ejected_at;    // the slot reader: when the game pushed it out (EJECT), 0: not
     uint8_t key_serial;
     uint32_t keys_last;
+    int let_go;          // pop'n 15: its card came out: asleep and empty until the game wakes it
     int ended;           // IIDX: the game ended the card's reading (workflow END): END, not ACTIVE, until its next step
 };
 static struct reader g_readers[2];
 static struct reader *reader(int unit) { return &g_readers[unit == 1 && two_readers() ? 1 : 0]; }
 
-// pop'n 15's reader is read with a card held to it: it stays there 2 s (HK_PC_CARD_MS another
-// time). From pop'n 16 on the cabinet's reader is a slot: the card stays in until the game pushes
-// it out (workflow EJECT, at the credit's end), then a moment at the slot's mouth (the front sensor
-// only: "take your card"), then it's taken. popn22.dll's cabinets touch the card again (PLAN.md
-// section 35: its "take your card" waits for the card to leave)
+// The pop'n music cabinets' reader is a slot, from pop'n 15 on: the card stays in until the game
+// pushes it out (workflow EJECT, at the credit's end), then a moment at the slot's mouth (the front
+// sensor only: "take your card"), then it's taken. popn22.dll's cabinets touch the card again
+// (PLAN.md section 35: its "take your card" waits for the card to leave): it stays there 2 s
+// (HK_PC_CARD_MS another time)
 static int slot_reader(void) {
     static int slot = -1;
     if (slot < 0) {
@@ -56,9 +57,19 @@ static int slot_reader(void) {
         GetModuleFileNameA((HMODULE)hk_program(), path, MAX_PATH);
         const char *base = strrchr(path, '\\');
         base = base ? base + 1 : path;
-        slot = _stricmp(base, "popn15.exe") != 0 && _stricmp(base, "popn22.dll") != 0;
+        slot = _stricmp(base, "popn22.dll") != 0;
     }
     return slot;
+}
+static int popn15(void) {
+    static int is = -1;
+    if (is < 0) {
+        char path[MAX_PATH];
+        GetModuleFileNameA((HMODULE)hk_program(), path, MAX_PATH);
+        const char *base = strrchr(path, '\\');
+        is = _stricmp(base ? base + 1 : path, "popn15.exe") == 0;
+    }
+    return is;
 }
 static int two_readers(void) {
     static int two = -1;
@@ -123,12 +134,22 @@ static void update(int unit) {
         r->card_at = GetTickCount();
         r->ejected_at = 0;
         r->ended = 0;
+        r->let_go = 0;
         hk_log("hiraku-pc: a card at player %d's reader", two ? 2 : 1);
     }
     const DWORD in_for = r->card_at ? GetTickCount() - r->card_at : 0;
     if (r->card_at && r->ejected_at && GetTickCount() - r->ejected_at <= MOUTH_MS) {   // out, at the mouth
         r->state = EJECT_CHECK;
         r->st.front_sensor = 1, r->st.rear_sensor = 0;
+    } else if (popn15() && r->card_at && r->ejected_at) {
+        // pop'n 15's, the card taken: asleep until the game wakes it. Its "take your card" pages (the
+        // credit's end, 0x443460; ENTRY's, backed out of, 0x488709) wait for a reader asleep or ready,
+        // and for ever on one that says it is closing
+        r->card_at = 0, r->ejected_at = 0;
+        memset(r->st.uid, 0, 8);
+        r->st.front_sensor = r->st.rear_sensor = 0;
+        r->let_go = 1;
+        r->state = SLEEP;
     } else if (two_readers() && r->card_at && r->ejected_at) {
         // IIDX, the pass taken: the reader asleep and empty, and so it stays until the game wakes it
         // (INIT, at the next entry: it wakes a sleeping reader only). The game's "take your pass" step
@@ -162,7 +183,7 @@ static void update(int unit) {
             memset(r->st.uid, 0, 8);
             r->st.front_sensor = r->st.rear_sensor = 0;
         }
-        if (r->state == STEP || r->state == ACTIVE) r->state = CLOSE_EJECT;
+        if (r->state == STEP || r->state == ACTIVE) r->state = r->let_go ? SLEEP : CLOSE_EJECT;
     }
 }
 
@@ -260,6 +281,7 @@ API int ac_io_icca_workflow(int w, int unit) {
     struct reader *r = reader(unit);
     trace(unit == 1 && two_readers() ? "workflow (reader 2)" : "workflow", w, r->state);
     if (w != STEP) r->ended = 0;
+    if (w == START || w == INIT) r->let_go = 0;
     switch (w) {
     // IIDX GOLD reads a pass, then ends the reading and waits for the reader to say END (with the pass
     // still in: ACTIVE for ever held it at "please wait")
@@ -280,10 +302,12 @@ API int ac_io_icca_workflow(int w, int unit) {
             if (!r->ejected_at) r->ejected_at = GetTickCount();
         } else {
             r->card_at = 0;
+            if (popn15()) r->let_go = 1;   // no card in: asleep all the same, or its page waits for ever
         }
         break;
-    case CLOSE_EJECT:   // IIDX GOLD: the pass pushed out as by EJECT (it waited with the pass held in)
-        if (two_readers() && r->card_at && !r->ejected_at) r->ejected_at = GetTickCount();
+    case CLOSE_EJECT:   // IIDX GOLD: the pass pushed out as by EJECT (it waited with the pass held in);
+        // pop'n 15 the same, with the network down
+        if ((two_readers() || popn15()) && r->card_at && !r->ejected_at) r->ejected_at = GetTickCount();
         r->state = r->card_at ? EJECT_CHECK : SLEEP;
         break;
     case CLOSE_END: r->state = SLEEP; break;

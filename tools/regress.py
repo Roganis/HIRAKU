@@ -197,6 +197,12 @@ CASES = {
     "dstage-install": ("dstage", 12000, ["--rtc", "1792180437", "--script", "oracle/scripts/dstage-install.his"]),
     "dstage-play": ("dstage", 16000, ["--rtc", "1792182015", "--script", "oracle/scripts/dstage-play.his"],
                     "dstage-install"),
+    # Dancing Stage featuring TRUE KiSS DESTiNATiON: the install, then a credit whose How To Play is
+    # skipped with Start, a movie cut short: the attract's opening movie must play after it (frame
+    # 8000 on; the MDEC's reset, third_party/mame/README.md)
+    "dsftkd-install": ("dsftkd", 24000, ["--rtc", "1792180437", "--script", "oracle/scripts/dsftkd-install.his"]),
+    "dsftkd-play": ("dsftkd", 11000, ["--rtc", "1792182015", "--script", "oracle/scripts/dsftkd-play.his"],
+                    "dsftkd-install"),
     # GuitarFreaks 2nd Mix (analog board, X76F100 cassette, 32 MiB PC Card): the first boot's install,
     # Test at the flash prompt, the CD to the flash and the PC Card (out/oracle/gtrfrk2m/gtrfrk2m-install)
     "gtrfrk2m-install": ("gtrfrk2m", 21000, ["--rtc", "1792179133", "--script", "oracle/scripts/gtrfrk2m-install.his"]),

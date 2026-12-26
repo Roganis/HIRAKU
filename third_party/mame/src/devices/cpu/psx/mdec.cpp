@@ -576,6 +576,16 @@ void psxmdec_device::write(offs_t offset, uint32_t data)
 	case 1:
 		LOG( "%s: mdec 1 command %08x\n", machine().describe_context(), data );
 		n_1_command = data;
+		// HIRAKU: bit 31 resets the MDEC: what it was decoding is dropped, and it's no longer busy
+		if( ( data & 0x80000000 ) != 0 )
+		{
+			n_0_command = 0;
+			n_0_address = 0;
+			n_0_size = 0;
+			n_1_status = 0;
+			n_offset = 0;
+			n_decoded = 0;
+		}
 		break;
 	}
 }

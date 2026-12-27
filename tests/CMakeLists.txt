@@ -609,6 +609,12 @@ if(TARGET hiraku-pc-test-modfiles AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPI
   add_test(NAME pc_mod_files COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_modfiles.sh ${CMAKE_BINARY_DIR})
   set_tests_properties(pc_mod_files PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
+# HIRAKU's two DLLs in one PC game's process, HIRAKU's folder on the game's backup drive: the one
+# loaded second still finds hiraku-pc's link (tests/pc/test_twodlls.c)
+if(TARGET hiraku-pc-test-twodlls AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_two_dlls COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_twodlls.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_two_dlls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
 # The mods' [[hook]]s in a PC game's process (runtime/pc/hooks.c), under Wine: a program of HIRAKU's
 # with made-up functions loads the board's DLL, which hooks them as listed (tests/pc/test_hooks.c)
 if(TARGET hiraku-pc-test-hooks AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))

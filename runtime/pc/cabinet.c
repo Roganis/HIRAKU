@@ -499,7 +499,19 @@ static const char *mod_file(const char *p) {
     return g_files[e].mod;
 }
 
-// The path the game asked for, or where HK_PC_MAP sends it (in buf)
+// p is the folder `in` (n letters) or in it: a whole folder name, "D:\popn15" doesn't take "D:\popn15x"
+static int within(const char *p, const char *in, size_t n) {
+    for (size_t k = 0; k < n; k++) {
+        const char a = p[k] == '/' ? '\\' : p[k], b = in[k] == '/' ? '\\' : in[k];
+        if (!a || ((a | 0x20) != (b | 0x20) && a != b)) return 0;
+    }
+    return in[n - 1] == '\\' || in[n - 1] == '/' || !p[n] || p[n] == '\\' || p[n] == '/';
+}
+
+// The path the game asked for, or where HK_PC_MAP sends it (in buf). One already in a folder the
+// game's paths are sent to stays: a program names its own files in full (GetModuleFileNameA), and
+// with HIRAKU on the player's E:, the game's backup drive, they would be looked for in the backup
+// folder. (A drive's root is no such folder: the game's drive would never be sent anywhere)
 static const char *mapped(const char *p, char *buf) {
     if (!p) return p;
     if (g_nfiles) {   // a mod's file instead of the game's, or one it adds
@@ -507,19 +519,17 @@ static const char *mapped(const char *p, char *buf) {
         if (m) return strcpy(buf, m);
     }
     for (int i = 0; i < g_nmap; i++) {
+        const size_t n = strlen(g_map[i].to);
+        if (n > 3 && within(p, g_map[i].to, n)) return p;
+    }
+    for (int i = 0; i < g_nmap; i++) {
         const size_t n = g_map[i].n;
-        size_t k = 0;
-        for (; k < n && p[k]; k++) {
-            const char a = p[k] == '/' ? '\\' : p[k], b = g_map[i].from[k];
-            if ((a | 0x20) != (b | 0x20) && a != b) break;
-        }
         // a drive mapped whole ("E:\") named without its backslash, as a program making a path's
         // folders one by one asks for it (ee'MALL 2nd avenue: GetFileAttributesA("E:"), else
         // CreateDirectoryA("E:"), failing on the Wine prefix's drive, and its shop's download with it)
-        if (k == n - 1 && n == 3 && !p[k] && g_map[i].from[k] == '\\') return strcpy(buf, g_map[i].to);
-        if (k < n) continue;
-        // a whole folder name: "D:\popn15" doesn't take "D:\popn15x"
-        if (g_map[i].from[n - 1] != '\\' && p[n] && p[n] != '\\' && p[n] != '/') continue;
+        if (n == 3 && g_map[i].from[2] == '\\' && p[0] && p[1] && !p[2] && (p[0] | 0x20) == (g_map[i].from[0] | 0x20) && p[1] == ':')
+            return strcpy(buf, g_map[i].to);
+        if (!within(p, g_map[i].from, n)) continue;
         if (snprintf(buf, MAX_PATH, "%s%s", g_map[i].to, p + n) >= MAX_PATH) return p;
         return buf;
     }
@@ -2255,6 +2265,18 @@ static void patch_imports(HMODULE m) {
     }
 }
 
+// A DLL of HIRAKU's, by the section HK_OWN_DLL leaves in it (cabinet.h): they lie in the program's
+// folder with the game's, and the one loaded second would have its own files sent where the game's go
+HK_OWN_DLL
+static int ours(HMODULE m) {
+    const char *base = (const char *)m;
+    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    const IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD k = 0; k < nt->FileHeader.NumberOfSections; k++)
+        if (!strncmp((const char *)sec[k].Name, HK_OWN_SECTION, IMAGE_SIZEOF_SHORT_NAME)) return 1;
+    return 0;
+}
+
 // The game's own modules: the program and the DLLs in its folder (not Windows', not ours)
 static void patch_game_modules(void) {
     char exe[MAX_PATH];
@@ -2270,6 +2292,7 @@ static void patch_game_modules(void) {
         if (mods[i] == g_self || !GetModuleFileNameA(mods[i], p, MAX_PATH)) continue;
         if (mods[i] != GetModuleHandleA(NULL) && (strlen(p) <= dirlen || _strnicmp(p, exe, dirlen) || p[dirlen] != '\\'))
             continue;
+        if (ours(mods[i])) continue;
         patch_imports(mods[i]);
     }
 }

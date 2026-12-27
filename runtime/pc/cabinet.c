@@ -268,20 +268,45 @@ const char *hk_magnetic_card_file(int u) {
     return path[u & 1];
 }
 
-// A save (a magnetic card): n bytes as the file at `path`, whole or not at all. Written beside it,
-// sent to the disk and checked, then put in its place: a full or failing disk keeps the card from
-// before (opened "wb" it would be left empty, and the next read take it for a new card). 1: written
+// The new file put in the old one's place. Another program (an antivirus, a backup) may hold a file
+// just written for a moment, and Windows refuses the rename until it lets go: tried again for a
+// third of a second. Refused still with no file there yet, there is nothing to lose: copied instead.
+// 0, or Windows' error
+static DWORD put_in_place(const char *tmp, const char *path) {
+    DWORD why = 0;
+    for (DWORD wait = 5;; wait *= 2) {
+        if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return 0;
+        why = GetLastError();
+        if (why != ERROR_SHARING_VIOLATION && why != ERROR_LOCK_VIOLATION && why != ERROR_ACCESS_DENIED) return why;
+        if (wait > 160) break;   // (5 + 10 + ... + 160 ms)
+        Sleep(wait);
+    }
+    if (!CopyFileA(tmp, path, TRUE)) return why;
+    DeleteFileA(tmp);
+    return 0;
+}
+
+// A save (a magnetic card, the video board's flash): n bytes as the file at `path`, whole or not at
+// all. Written beside it, sent to the disk and checked, then put in its place: a full or failing disk
+// keeps the one from before (opened "wb" it would be left empty, and the next read take it for a new
+// card). 1: written
 int hk_write_file(const char *path, const void *data, size_t n) {
     char tmp[MAX_PATH + 8];
+    const char *step = "making the new file";
     if (!path || !*path || snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return 0;
     HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) return 0;
-    DWORD put = 0;
-    int ok = WriteFile(h, data, (DWORD)n, &put, NULL) && put == n && FlushFileBuffers(h);
-    ok = CloseHandle(h) && ok;
-    if (ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return 1;
-    DeleteFileA(tmp);
-    hk_log("hiraku-pc: cannot write %s: the one from before is kept", path);
+    DWORD put = 0, why = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    if (h != INVALID_HANDLE_VALUE) {
+        step = "writing it";
+        if (!WriteFile(h, data, (DWORD)n, &put, NULL)) why = GetLastError();
+        else if (put != n) why = ERROR_DISK_FULL;
+        else if (!FlushFileBuffers(h)) why = GetLastError(), step = "sending it to the disk";
+        if (!CloseHandle(h) && !why) why = GetLastError();
+        if (!why) why = put_in_place(tmp, path), step = "putting it in place";
+        if (!why) return 1;
+        DeleteFileA(tmp);
+    }
+    hk_log("hiraku-pc: cannot write %s (%s: Windows' error %lu): the one from before is kept", path, step, why);
     return 0;
 }
 

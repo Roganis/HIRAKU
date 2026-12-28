@@ -225,6 +225,8 @@ for the games that have a `games/<id>/macros.txt`.
   example on the title screen with credits in. The window title says "typing" until it's done.
 - **The list:** right-click the game > **Unlocks** shows each code with its key and where to
   type it. A code the game reads at power-on can be set to type itself at every start there.
+- **Dancing Stage featuring Disney's RAVE** has one for its test menu, MANIAC MODE: player 2's Select
+  left and Select right held, then Test (player 1's two only move the menu's cursor).
 - **From a terminal:** `--macro NAME` runs one at its own frame, `--macro NAME@FRAME` at a given
   frame.
 

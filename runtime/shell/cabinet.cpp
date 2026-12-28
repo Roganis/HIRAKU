@@ -151,7 +151,10 @@ std::vector<Control> make_ddr() {
         std::string P = "P" + std::to_string(p), g = "Player " + std::to_string(p);
         for (int k = 0; k < 4; k++) c.push_back({P + " " + dirs[k], std::string(dirs[k]) + " panel", g, false, p == 1 ? p1[k] : p2[k]});
         c.push_back({p == 1 ? "1 Player Start" : "2 Players Start", "Start", g, false, p == 1 ? "key:1, joy0:button9" : "key:2, joy1:button9"});
-        for (int k = 1; k <= 3; k++) c.push_back({P + " Button " + std::to_string(k), "Panel button " + std::to_string(k), g, false, ""});
+        // (the panel's two beside Start, the test menu's LEFT and RIGHT)
+        c.push_back({P + " Button 2", "Select left", g, false, ""});
+        c.push_back({P + " Button 3", "Select right", g, false, ""});
+        c.push_back({P + " Button 1", "Panel button 1", g, false, ""});
     }
     c.push_back({"Coin 1", "Coin", "Cabinet", false, "key:5, joy0:button8"});
     c.push_back({"Test", "Test", "Cabinet", false, "key:F2"});

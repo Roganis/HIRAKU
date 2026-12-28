@@ -625,7 +625,8 @@ Test again. Later boots check the flash (about 80 s). Two coins make a credit.
 | 5 | coin |
 | F2 / 9 | test / service |
 
-A dance pad is bound in Controls, Dance Dance Revolution page. The sound is mixed at half level,
+The panel's Select left and Select right of each player have no key until you give them one (Controls,
+Dance Dance Revolution page): player 1's move the test menu's cursor. A dance pad is bound there too. The sound is mixed at half level,
 which never clips. Not yet: a hands-on test with a pad.
 
 The opening movie plays at the cabinet's pace and ends with its music (in MAME it runs a third

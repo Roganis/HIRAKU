@@ -1114,6 +1114,12 @@ add_executable(test_m68000_loops dev/test_m68000_loops.cpp)
 target_link_libraries(test_m68000_loops PRIVATE hiraku_twinkle hiraku_twinkle_blocks)   # (the blocks no game has: empty tables)
 target_compile_options(test_m68000_loops PRIVATE -Wno-unused-parameter)   # (the shim's stand-ins)
 add_test(NAME m68000_loops COMMAND test_m68000_loops)
+# A byte or half stored on a 32-bit bus as its devices see it (the shim's write_dword with a mask),
+# as MAME has it: beatmania IIDX's 2P key lamps on Twinkle hang on it. No game needed
+add_executable(test_bus_lanes dev/test_bus_lanes.cpp)
+target_link_libraries(test_bus_lanes PRIVATE hiraku_twinkle hiraku_twinkle_blocks)
+target_compile_options(test_bus_lanes PRIVATE -Wno-unused-parameter)   # (the shim's stand-ins)
+add_test(NAME bus_lanes COMMAND test_bus_lanes)
 
 # Windows: the tests' programs take paths as UTF-8, as HIRAKU's own do (the manifest the root file
 # gives to its programs: utf8_paths is about it), and SDL3.dll is beside those that load it

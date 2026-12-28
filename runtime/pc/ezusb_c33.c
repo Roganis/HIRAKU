@@ -1293,10 +1293,22 @@ static void *__thiscall c33_filebuf_open(void *self, const char *p, int mode) {
     char b[MAX_PATH];
     return g_filebuf_open(self, hk_map_path(p, b), mode);
 }
+static char g_sound_name[MAX_PATH];   // the last sound asked for, and how it went: c33_InitDXSound
+static DWORD g_sound_why;
 static HMMIO WINAPI c33_mmioOpenA(LPSTR p, LPMMIOINFO info, DWORD flags) {
     char b[MAX_PATH];
     // (a memory file's "name" is no path: only names given as one are mapped)
-    return g_mmioOpenA(p && !(info && info->pchBuffer) ? (LPSTR)hk_map_path(p, b) : p, info, flags);
+    if (!p || (info && info->pchBuffer)) return g_mmioOpenA(p, info, flags);
+    const char *to = hk_map_path(p, b);
+    HMMIO m = g_mmioOpenA((LPSTR)to, info, flags);
+    lstrcpynA(g_sound_name, to, sizeof g_sound_name);
+    g_sound_why = 0;
+    if (!m) {   // (mmioOpenA gives no reason without a MMIOINFO: Windows' own for the file)
+        HANDLE h = CreateFileA(to, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        g_sound_why = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    }
+    return m;
 }
 
 // A whole path turned into UTF-16 for Windows' own DLLs: DXShow.dll's movies (the walks between
@@ -1400,12 +1412,16 @@ static void *crt_hook(const char *dll, const char *fn) {
     return NULL;
 }
 
-// TEST SWITCH (off unless set): HK_PC_C33_TRACE=1, the program's own trace (WC.dll's DummyPrintf,
-// an empty routine on the cabinet) into the log, its first 4,000 lines but for its bare numbers
-// ("%d", many each frame)
+// The program's own trace (WC.dll's DummyPrintf, an empty routine on the cabinet), but for its bare
+// numbers ("%d", many each frame). Its words while its sound starts are kept, for c33_InitDXSound.
+// TEST SWITCH (off unless set): HK_PC_C33_TRACE=1, its first 4,000 lines into the log
+static int g_sound_starting, g_words;
+static char g_word[4][128];   // the last of them, one after the other round
 static void __cdecl c33_trace(const char *f, ...) {
     static LONG n;
-    if (!f || !strcmp(f, "%d") || InterlockedIncrement(&n) > 4000) return;
+    static int on = -1;
+    if (on < 0) on = getenv("HK_PC_C33_TRACE") != NULL;
+    if ((!on && !g_sound_starting) || !f || !strcmp(f, "%d")) return;
     char b[512];
     va_list a;
     va_start(a, f);
@@ -1413,7 +1429,39 @@ static void __cdecl c33_trace(const char *f, ...) {
     va_end(a);
     size_t k = strlen(b);
     while (k && (b[k - 1] == '\n' || b[k - 1] == '\r')) b[--k] = 0;
-    hk_log("trace: %s", b);
+    if (g_sound_starting && k) {
+        char *w = g_word[g_words++ & 3];
+        lstrcpynA(w, b, sizeof g_word[0]);
+        for (; *w; w++)
+            if ((unsigned char)*w >= 0x80) *w = '?';   // (its Japanese: the log is UTF-8)
+    }
+    if (on && InterlockedIncrement(&n) <= 4000) hk_log("trace: %s", b);
+}
+
+// 2nd avenue's start-up check AUDIO is DXAudio.dll's InitDXSound: 0, or one of four numbers, which its
+// screen shows as SYSTEM ERROR whichever it is. The log says which, with what a player can act on:
+// the file, the memory left (a 32-bit program's 2 GB; its sounds take 222 MB of them)
+typedef int(__thiscall *InitDXSound_t)(void *, HWND, int, int, int);
+static InitDXSound_t g_InitDXSound;
+static int __thiscall c33_InitDXSound(void *self, HWND w, int rate, int bits, int c) {
+    g_sound_starting = 1, g_words = 0, g_sound_name[0] = 0, g_sound_why = 0;
+    const int r = g_InitDXSound(self, w, rate, bits, c);
+    g_sound_starting = 0;
+    if (!r) return r;
+    static const char *const what[] = {"a sound file isn't there", "no memory", "DirectSound didn't start", "a sound couldn't be loaded"};
+    size_t all = 0, most = 0;
+    MEMORY_BASIC_INFORMATION m;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    for (uintptr_t p = (uintptr_t)si.lpMinimumApplicationAddress; p < (uintptr_t)si.lpMaximumApplicationAddress; p = (uintptr_t)m.BaseAddress + m.RegionSize) {
+        if (!VirtualQuery((void *)p, &m, sizeof m) || !m.RegionSize) break;
+        if (m.State == MEM_FREE) all += m.RegionSize, most = m.RegionSize > most ? m.RegionSize : most;
+    }
+    hk_log("hiraku-pc: C33: the program's sound start-up failed (its AUDIO: SYSTEM ERROR): %d, %s", r, r >= 1 && r <= 4 ? what[r - 1] : "not a number known");
+    if (g_sound_name[0]) hk_log("hiraku-pc: C33: the last sound it opened: %s (Windows' error %lu)", g_sound_name, g_sound_why);
+    hk_log("hiraku-pc: C33: the program's memory: %u MB free, %u MB of them in one piece", (unsigned)(all >> 20), (unsigned)(most >> 20));
+    for (int k = g_words > 4 ? g_words - 4 : 0; k < g_words; k++) hk_log("hiraku-pc: C33: its own words: %s", g_word[k & 3]);
+    return r;
 }
 
 // The cabinet's import hooks, for the game's modules (cabinet.c): the serial port's calls, each
@@ -1429,7 +1477,12 @@ static void *c33_hook(const char *dll, const char *fn, void *next) {
         if (!g_charlevel && m) g_charlevel = (charlevel_t)(void *)GetProcAddress(m, fn);
         return g_charlevel ? (void *)c33_charlevel : NULL;
     }
-    if (!_stricmp(dll, "WC.dll") && !strcmp(fn, "DummyPrintf") && getenv("HK_PC_C33_TRACE")) return (void *)c33_trace;
+    if (!_stricmp(dll, "WC.dll") && !strcmp(fn, "DummyPrintf")) return (void *)c33_trace;
+    if (!_stricmp(dll, "DXAudio.dll") && !strcmp(fn, "?InitDXSound@CDXAudio@@QAEHPAUHWND__@@HHH@Z")) {
+        HMODULE m = GetModuleHandleA("DXAudio.dll");
+        if (!g_InitDXSound && m) g_InitDXSound = (InitDXSound_t)(void *)GetProcAddress(m, fn);
+        return g_InitDXSound ? (void *)c33_InitDXSound : NULL;
+    }
     if (!_stricmp(dll, "ole32.dll") && !strcmp(fn, "CoCreateInstance"))   // (the walk movies' format)
         return g_next_cci = (cci_t)next, (void *)c33_CoCreateInstance;
     if (_stricmp(dll, "kernel32.dll")) return next ? NULL : crt_hook(dll, fn);

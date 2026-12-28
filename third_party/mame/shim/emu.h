@@ -891,7 +891,7 @@ public:
         u64 ba = unit_to_byte(a) & m_byte_mask;
         if (mask == 0xffffffffu) { write_sized(ba, 4, d); return; }
         if (m_write_tap) m_write_tap((offs_t)(ba & ~u64(3)), d & mask, mask);
-        write_bus(ba & ~u64(3), d & mask, mask);
+        write_bus(ba & ~u64(3), d, mask, true);
     }
 
     u64 unmap() const { return 0; }   // what an unmapped read gives (MAME's default, 0)
@@ -983,7 +983,7 @@ private:
     const address_map_entry *one_handler(u64 ba, int size, bool write) const;
     void write_slow(u64 ba, int size, u64 data);
     u64 read_bus(u64 bus_ba, u64 mask);   // one bus word at aligned byte address, lanes in mask
-    void write_bus(u64 bus_ba, u64 data, u64 mask);
+    void write_bus(u64 bus_ba, u64 data, u64 mask, bool raw = false);
     u64 unit_to_byte(offs_t a) const { return m_shift < 0 ? (u64)a << (-m_shift) : (u64)a; }
     void collect(address_map &map, offs_t base, offs_t mirror);
     void collect_units(address_map &sub, const address_map_entry &outer, offs_t base, offs_t mirror);

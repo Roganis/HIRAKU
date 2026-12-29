@@ -1730,7 +1730,11 @@ machine (Konami Python 2: [PYTHON.md](PYTHON.md)); the guitar games' family is `
 - **Lamps.** GuitarFreaks: Spot Left, Spot Right, Start Lamp P1, Start Lamp P2, in the order of
   the game's LAMP CHECK (the 573 cabinet's four). DrumMania V3: DrumMania V's, item for item.
 - **Sound.** Each guitar plays on its own speaker: a credit on guitar 1 sounds on the left only,
-  on guitar 2 on the right only (the attract's demonstration on both). The guitar games mix far
+  on guitar 2 on the right only (the attract's demonstration on both). The music plays on both: the
+  guitar games send it out of the console's digital output (S/PDIF) and the guitars out of the
+  analogue one, and HIRAKU mixes the two at the levels the game gives them. SOUND OPTIONS in the
+  test menu has a volume for each (BGM, SE MYSELF, SE PARTNER: 20 of 30 from the factory); its scale
+  checks play the same notes on both, 7 dB lower on the music's side. The guitar games mix far
   below the others (a stage with one guitar -26 to -29 LUFS), so their `game.toml` adds 6 dB
   (`level_db`); DrumMania V3 needs nothing (-18 LUFS in attract).
 - **A credit.** BEGINNER's first stage cannot be failed, which is what the regress scripts play

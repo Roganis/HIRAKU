@@ -967,7 +967,8 @@ DrumMania V, V2 and V3 and GuitarFreaks V2 and V3 run on the same core as pop'n 
 **GuitarFreaks** has the System 573 GuitarFreaks' controls ([the table](#system-573-guitarfreaks-11th-mix-and-session-play)):
 each guitar's three neck buttons, pick, wailing, effect knob and Start. The knob has three places
 here (the fourth is the third). Each guitar plays on its own speaker, guitar 1 on the left and
-guitar 2 on the right. In test mode **P1 R/B** move, **P1 Start** chooses, **P2 R/B** change a
+guitar 2 on the right, and the music on both. If the music is too quiet against the guitars, raise
+SOUND VOLUME (BGM) in the test menu's SOUND OPTIONS. In test mode **P1 R/B** move, **P1 Start** chooses, **P2 R/B** change a
 value; INPUT CHECK is left with both Starts. Two coins make a credit. **DrumMania V3** has
 DrumMania V's controls and test mode.
 

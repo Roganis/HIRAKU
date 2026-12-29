@@ -713,7 +713,8 @@ guitar games are family `gtrf` on the P2IO's profile 1: the 573 cabinet's contro
 the knob three places: `effect_knob()`) and its four lamps (bank 2 bits 0-3, lit by a 0), each read
 off the game's own INPUT CHECK and LAMP CHECK; DrumMania V3 takes DrumMania V's tables as they are.
 Sound: `level_db = 6` for the guitar games (a stage with one guitar -26 to -29 LUFS, each guitar on its
-own speaker). Card units: two magnetic units on the guitar cabinet (`gfdmcard.cpp`, nodes 1 and 2); V3's
+own speaker; the music leaves by the console's S/PDIF output, mixed in by the emulator's
+`MixSpdifAnalogHack`, on for Python 2 since 2026-12-29). Card units: two magnetic units on the guitar cabinet (`gfdmcard.cpp`, nodes 1 and 2); V3's
 e-AMUSEMENT PASS readers (`acioicca.cpp`, `card_unit = "icca"`). e-AMUSEMENT: the start-up only (facility's
 typed fields, shopinfo regist's two forms, V3's `cardmng inquire`); the players' calls are other shapes
 than DrumMania V's (docs/EAMUSE3.md, "GuitarFreaks V2's later revisions and V3"). Regress:

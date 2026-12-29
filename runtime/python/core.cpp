@@ -1204,6 +1204,10 @@ private:
         si.SetBoolValue("EmuCore/GS", "FrameLimitEnable", false);
         si.SetIntValue("EmuCore/GS", "VsyncEnable", 0);
         si.SetBoolValue("EmuCore/GS", "OsdShowMessages", false);
+        // GuitarFreaks V2 and V3 play the guitars on the analogue output and the music on the digital
+        // one (S/PDIF, PCM past the SPU2's mixer): the cabinet hears both. The emulator leaves the
+        // digital output out unless told, and mixes it in only while a game uses it this way.
+        if (python2_) si.SetBoolValue("EmuCore/Gamefixes", "MixSpdifAnalogHack", true);
         si.SetStringValue("SPU2/Output", "Backend", "Null");
         si.SetBoolValue("InputSources", "SDL", false);
         si.SetBoolValue("InputSources", "XInput", false);

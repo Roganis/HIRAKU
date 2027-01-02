@@ -735,6 +735,29 @@ hiraku-gtfrk11m --session-join /tmp/gfdm.sock
 Credits and Start on one cabinet open **WELCOME**, with 15 s for the other to join. Both windows
 play the session music.
 
+### Three cabinets: DrumMania, GuitarFreaks and Keyboardmania
+
+Install and boot each game on its own first. The DrumMania cabinet needs the multi-session
+unit's firmware and session disc. With DrumMania 10th Mix, GuitarFreaks 11th Mix and
+Keyboardmania 3rd Mix added, start these in three terminals, in this order:
+
+```bash
+hiraku-drmn10m --session-host 127.0.0.1:57320 --session-host-port3 127.0.0.1:57330
+hiraku-gtfrk11m --session-join 127.0.0.1:57320
+hiraku-kbm3rd --session-join 127.0.0.1:57330
+```
+
+DrumMania hosts the unit: port 2 joins GuitarFreaks, port 3 Keyboardmania. It waits for
+GuitarFreaks, then Keyboardmania, before running. The cables carry serial signals and the
+unit's backing music to both guests. TCP loopback works on Linux and Windows (append `.exe`
+to the program names on Windows). Keep both ports distinct and, if changing
+`--session-quantum`, use the same value on all three cabinets (default 500 microseconds).
+
+Insert credits on each cabinet and press Start within the session recruitment window.
+Cabinet return audio is experimental: set `HK_MSU_RETURN_AUDIO=1` in the DrumMania host's
+environment to include the guests' sound; `HK_MSU_GROUP_AUDIO=1` also enables the experimental
+group-aware mix. Leave both unset for the default backing-music mode.
+
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-guitarfreaks-11th-mix-and-session-play-with-drummania-further-than-mame)
 
 ## System 573: Dance Maniax and Mambo a GoGo

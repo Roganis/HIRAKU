@@ -33,6 +33,10 @@ public:
     Timer(std::string name, EventFn fn);
     ~Timer();
     void at(uint64_t when);          // absolute tick
+    // For a timestamped device event stream only: keep its original deadline
+    // even when a CPU poll is late, so other timers can run between its events.
+    void at_ordered(uint64_t when);
+    uint64_t fired_at() const;        // scheduled tick of the current/last callback
     void in(uint64_t ticks);         // relative to now
     // Re-arm `period` after the tick this timer's current firing was due at, not after now: events
     // run at the next poll, a little after they are due, and a periodic timer re-armed from now

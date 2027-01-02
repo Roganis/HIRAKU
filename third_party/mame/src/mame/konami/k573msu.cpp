@@ -10,6 +10,8 @@
 
 // HIRAKU: HK_MSU_TRACE=1 prints the unit's accesses to its UARTs, CD drive and FPGA
 static const bool hk_trace = getenv("HK_MSU_TRACE") != nullptr;
+static const bool hk_audio_trace = getenv("HK_MSU_AUDIO_TRACE") != nullptr;
+static const bool hk_routing_trace = getenv("HK_MSU_ROUTING_TRACE") != nullptr;
 
 #define LOG_GENERAL    (1 << 0)
 #define LOG_INT_ATA    (1 << 1)
@@ -172,6 +174,11 @@ void k573msu_device::device_add_mconfig(machine_config &config)
 ns16550_device &k573msu_device::link_uart()
 {
 	return *subdevice<ns16550_device>("duart_com_0:chan1");
+}
+
+k573msu_routing::state k573msu_device::routing_state() const
+{
+	return k573msu_routing::decode(k573msu_routing::read_registers(m_dsp_unk_flags));
 }
 
 
@@ -372,6 +379,15 @@ uint16_t k573msu_device::fpga_dsp_read(offs_t offset, uint16_t mem_mask)
 void k573msu_device::fpga_dsp_write(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	if (hk_trace) fprintf(stderr, "msu dsp w %x %04x\n", offset * 2, data);
+	// Omit MP3 FIFO data, FIFO lengths, the decoded DSP serial command
+	// exchange and the IRQ flags. Keep the other control register writes.
+	const unsigned addr = offset * 2;
+	const bool trace_routing = hk_routing_trace && k573msu_routing::is_register(addr) &&
+		m_dsp_unk_flags[offset] != data;
+	if (hk_audio_trace && addr >= 8 && addr != 0x0c && addr != 0x0e &&
+		!(addr >= 0x20 && addr <= 0x26) && !(addr >= 0x60 && addr <= 0x68))
+		fprintf(stderr, "msu audio %.6f fpga-dsp w %04x %04x mask %04x\n",
+			machine().time().as_double(), addr, unsigned(data), unsigned(mem_mask));
 	if (!(offset >= 0x30 && offset <= 0x34) && offset >= 4) {
 		LOGMASKED(LOG_DSP, "%s: fpgasoft_write %08x %08x\n", machine().describe_context().c_str(), offset * 2, data);
 	}
@@ -514,6 +530,21 @@ void k573msu_device::fpga_dsp_write(offs_t offset, uint16_t data, uint16_t mem_m
 	}
 
 	m_dsp_unk_flags[offset] = data;
+
+	if (trace_routing) {
+		const auto state = routing_state();
+		fprintf(stderr, "msu routing %.6f w %04x %04x mask %04x",
+			machine().time().as_double(), addr, unsigned(data), unsigned(mem_mask));
+		for (unsigned i = 0; i < state.channels.size(); ++i) {
+			const auto &ch = state.channels[i];
+			fprintf(stderr, " dsp%u=%u/%u/%u/%04x", i,
+				unsigned(ch.routing_fields[0]), unsigned(ch.source),
+				unsigned(ch.fifo_enabled), unsigned(ch.control));
+		}
+		fprintf(stderr, " candidates=%x/%x/%x/%x\n",
+			unsigned(state.candidate_groups[0]), unsigned(state.candidate_groups[1]),
+			unsigned(state.candidate_groups[2]), unsigned(state.candidate_groups[3]));
+	}
 }
 
 // HIRAKU: the LEDs show the boot loader's progress, inverted (0xc0: a UART failed its check)
@@ -575,6 +606,9 @@ uint16_t k573msu_device::fpga_read(offs_t offset, uint16_t mem_mask)
 void k573msu_device::fpga_write(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	if (hk_trace) fprintf(stderr, "msu fpga w %x %04x\n", offset * 2, data);
+	if (hk_audio_trace)
+		fprintf(stderr, "msu audio %.6f fpga w %04x %04x mask %04x\n",
+			machine().time().as_double(), unsigned(offset * 2), unsigned(data), unsigned(mem_mask));
 	if (offset != 4)
 		LOGMASKED(LOG_FPGA, "%s: fpga_write %08x %08x %08x\n", machine().describe_context().c_str(), offset * 2, data, mem_mask);
 }

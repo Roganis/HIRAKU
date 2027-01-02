@@ -3,6 +3,8 @@
 #include "sys573/link.h"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <cerrno>
 #include <cstdlib>
 #include <cstdio>
@@ -18,12 +20,13 @@ namespace hk::k573 {
 namespace {
 
 constexpr uint32_t MAGIC = 0x48'4b'35'37;   // "HK57"
+constexpr uint32_t RETURN_AUDIO = 1;   // the v3 hello's previously reserved pad
 constexpr uint32_t VERSION = 3;   // 2: sound with the steps; 3: whether a side sends sound
 
 struct Hello {
     uint32_t magic, version;
     int64_t quantum_attos;
-    uint32_t audio, pad;   // this side sends sound with its steps
+    uint32_t audio, pad;   // original audio declaration, optional capabilities
 };
 
 struct StepHeader {
@@ -81,8 +84,13 @@ int unix_socket(const std::string &path, bool host) {
 
 }  // namespace
 
-bool SessionLink::open(const std::string &where, bool host, attotime quantum, bool audio) {
+bool SessionLink::open(const std::string &where, bool host, int64_t quantum, bool audio, bool return_audio) {
+    if (quantum <= 0 || quantum >= LinkTime::SECOND) {
+        fprintf(stderr, "session: invalid synchronization quantum\n");
+        return false;
+    }
     m_host = host;
+    m_return_audio = false;
     m_quantum = quantum;
     const bool tcp = is_tcp(where);
     if (host) {
@@ -106,7 +114,7 @@ bool SessionLink::open(const std::string &where, bool host, attotime quantum, bo
         fprintf(stderr, "session: no other cabinet at %s\n", where.c_str());
         return false;
     }
-    Hello mine{MAGIC, VERSION, (int64_t)quantum.as_attoseconds(), audio ? 1u : 0u, 0}, theirs{};
+    Hello mine{MAGIC, VERSION, quantum, audio ? 1u : 0u, return_audio ? RETURN_AUDIO : 0u}, theirs{};
     if (!send_all(&mine, sizeof mine) || !recv_all(&theirs, sizeof theirs) || theirs.magic != MAGIC ||
         theirs.version != VERSION || theirs.quantum_attos != mine.quantum_attos) {
         fprintf(stderr, "session: the other side isn't a matching HIRAKU session cable (version or quantum)\n");
@@ -114,26 +122,33 @@ bool SessionLink::open(const std::string &where, bool host, attotime quantum, bo
         m_fd = -1;
         return false;
     }
-    m_far_audio = theirs.audio != 0;
-    fprintf(stderr, "session: connected (%s, %.3f ms quantum)\n", host ? "host" : "guest", quantum.as_double() * 1e3);
+    // Older v3 peers leave pad zero and never receive unexpected cabinet audio.
+    m_return_audio = return_audio && (theirs.pad & RETURN_AUDIO) &&
+        (host ? audio && !theirs.audio : !audio && theirs.audio != 0);
+    m_far_audio = theirs.audio != 0 || (host && m_return_audio);
+    if (m_return_audio) fprintf(stderr, "session: experimental MSU return audio enabled\n");
+    fprintf(stderr, "session: connected (%s, %.3f ms quantum)\n", host ? "host" : "guest", double(quantum) / 1e15);
     return true;
 }
 
-void SessionLink::attach(running_machine &m) {
-    m_machine = &m;
-    if (m_fd < 0) return;
-    m_sync_timer = m.alloc_timer([this](s32 p) { sync(p); });
-    m_deliver_timer = m.alloc_timer([this](s32 p) { deliver(p); });
-    m_sync_timer->adjust(m_quantum, 0, m_quantum);
+void SessionLink::attach(std::function<LinkTime()> clock, std::function<void(LinkTime)> arm,
+                         std::function<void()> stop, bool receive_audio) {
+    m_clock = std::move(clock);
+    m_arm = std::move(arm);
+    m_stop = std::move(stop);
+    m_receive_audio = receive_audio;
 }
 
 void SessionLink::out(Line line, int state) {
+    if (is_open()) out_at(line, state, time());
+}
+
+void SessionLink::out_at(Line line, int state, LinkTime t) {
     state = state ? 1 : 0;
     // every TXD call, not only changes: the fork's SIO1 (psxsio1_uart_device::write_rxd) takes a
     // bit per call, as the UARTs' bit clocks call it on a wire; DTR and RTS only when they change
     if (m_fd < 0 || (line != TXD && m_last[line] == state)) return;
     m_last[line] = state;
-    const attotime t = m_machine ? m_machine->time() : attotime::zero;
     static const bool trace = getenv("HK_SESSION_LOG") != nullptr;
     if (trace) fprintf(stderr, "session out %d %d at %.9f\n", line, state, t.as_double());
     // HK_SESSION_BYTES=1: the bytes sent, from TXD's bits (a call a bit: a start bit, eight data
@@ -149,19 +164,35 @@ void SessionLink::out(Line line, int state) {
             m_tx_bits = -1;
         }
     }
-    m_out.push_back({t.seconds(), t.attoseconds(), (uint8_t)line, (uint8_t)state});
+    const Event event{t.seconds, t.attoseconds, static_cast<uint8_t>(line), static_cast<uint8_t>(state)};
+    // A timestamped TX callback can follow a modem-control write that
+    // happened later in machine time, but before the CPU polled the timer.
+    const auto before = [](LinkTime a, const Event &b) { return a < LinkTime{b.seconds, b.attoseconds}; };
+    if (!m_out.empty() && before(t, m_out.back())) {
+        m_out.insert(std::upper_bound(m_out.begin(), m_out.end(), t, before), event);
+    } else {
+        m_out.push_back(event);
+    }
+}
+
+void SessionLink::sync(SessionLink *peer) {
+    sync_one(time());
+    if (peer) peer->sync_one(peer->time());
+}
+
+void SessionLink::sync_at(LinkTime boundary) {
+    sync_one(boundary);
 }
 
 // At each quantum boundary T: send our changes before T, take theirs (before T, as they had them
 // at their T), to deliver a quantum later.
-void SessionLink::sync(s32) {
+void SessionLink::sync_one(LinkTime boundary) {
     if (m_fd < 0) return;
-    const attotime now = m_machine->time();
     m_step++;
     std::vector<Event> send;
     size_t keep = 0;
     for (const Event &e : m_out) {
-        if (attotime(e.seconds, e.attoseconds) < now) send.push_back(e);
+        if (LinkTime{e.seconds, e.attoseconds} < boundary) send.push_back(e);
         else m_out[keep++] = e;   // after T (the CPU ran a little past it): next time
     }
     m_out.resize(keep);
@@ -175,26 +206,42 @@ void SessionLink::sync(s32) {
     if (th.step != m_step) return lost("out of step");
     // (a step is a quantum's line changes and sound: a header asking for more than any cabinet sends
     // isn't one, and isn't given the memory it names)
-    if (th.count > 0x10000 || th.audio_frames > 0x20000) return lost("not a step");
+    if (th.count > 0x10000 || th.audio_frames > MAX_AUDIO_FRAMES) return lost("not a step");
     std::vector<Event> got(th.count);
     if (th.count && !recv_all(got.data(), got.size() * sizeof(Event))) return lost("closed");
-    if (th.audio_frames) {
+    if (th.audio_frames && !m_receive_audio) {
+        std::array<float, 1024> discard;
+        size_t samples = size_t(th.audio_frames) * 2;
+        while (samples) {
+            const size_t n = std::min(samples, discard.size());
+            if (!recv_all(discard.data(), n * sizeof(float))) return lost("closed");
+            samples -= n;
+        }
+    } else if (th.audio_frames) {
+        if (m_return_audio && audio_available() + th.audio_frames > MAX_AUDIO_FRAMES)
+            return lost("return audio backlog");
         if (m_audio_next) {
             m_audio_in.erase(m_audio_in.begin(), m_audio_in.begin() + (ptrdiff_t)m_audio_next);
             m_audio_next = 0;
         }
         const size_t at = m_audio_in.size();
         m_audio_in.resize(at + (size_t)th.audio_frames * 2);
-        if (!recv_all(m_audio_in.data() + at, (size_t)th.audio_frames * 2 * sizeof(float))) return lost("closed");
+        if (!recv_all(m_audio_in.data() + at, (size_t)th.audio_frames * 2 * sizeof(float))) {
+            m_audio_in.resize(at);
+            return lost("closed");
+        }
     }
     if (m_in_next) {
         m_in.erase(m_in.begin(), m_in.begin() + (ptrdiff_t)m_in_next);
         m_in_next = 0;
     }
     for (Event &e : got) {
-        const attotime at = attotime(e.seconds, e.attoseconds) + m_quantum;
-        e.seconds = at.seconds();
-        e.attoseconds = at.attoseconds();
+        if (e.seconds < 0 || e.seconds >= INT32_MAX || e.attoseconds < 0 ||
+            e.attoseconds >= LinkTime::SECOND || e.line >= LINES || e.state > 1)
+            return lost("invalid line event");
+        const LinkTime at = LinkTime{e.seconds, e.attoseconds}.add(m_quantum);
+        e.seconds = at.seconds;
+        e.attoseconds = at.attoseconds;
         m_in.push_back(e);
     }
     arm_delivery();
@@ -203,23 +250,26 @@ void SessionLink::sync(s32) {
 void SessionLink::arm_delivery() {
     if (m_in_next >= m_in.size()) return;
     const Event &e = m_in[m_in_next];
-    attotime at(e.seconds, e.attoseconds), now = m_machine->time();
-    m_deliver_timer->adjust(at > now ? at - now : attotime::zero);
+    if (m_arm) m_arm({e.seconds, e.attoseconds});
 }
 
-void SessionLink::deliver(s32) {
-    const attotime now = m_machine->time();
-    while (m_in_next < m_in.size() && !(now < attotime(m_in[m_in_next].seconds, m_in[m_in_next].attoseconds))) {
+void SessionLink::deliver(bool single) {
+    const LinkTime now = time();
+    while (m_in_next < m_in.size() && !(now < LinkTime{m_in[m_in_next].seconds, m_in[m_in_next].attoseconds})) {
         const Event &e = m_in[m_in_next++];
         static const bool trace = getenv("HK_SESSION_LOG") != nullptr;
-        if (trace) fprintf(stderr, "session in %d %d at %.9f (now %.9f)\n", e.line, e.state, attotime(e.seconds, e.attoseconds).as_double(), now.as_double());
+        if (trace) fprintf(stderr, "session in %d %d at %.9f (now %.9f)\n", e.line, e.state, LinkTime{e.seconds, e.attoseconds}.as_double(), now.as_double());
         if (in) in((Line)e.line, e.state);
+        if (single) break;
     }
     arm_delivery();
 }
 
 void SessionLink::send_audio(const float *lr, size_t frames) {
-    if (m_fd >= 0) m_audio_out.insert(m_audio_out.end(), lr, lr + frames * 2);
+    if (m_fd < 0 || !frames) return;
+    if (m_return_audio && (frames > MAX_AUDIO_FRAMES || m_audio_out.size() / 2 + frames > MAX_AUDIO_FRAMES))
+        return lost("outgoing return audio backlog");
+    m_audio_out.insert(m_audio_out.end(), lr, lr + frames * 2);
 }
 
 size_t SessionLink::mix_audio(float *lr, size_t frames) {
@@ -256,10 +306,16 @@ bool SessionLink::recv_all(void *p, size_t n) {
 
 void SessionLink::lost(const char *why) {
     fprintf(stderr, "session: the other cabinet is gone (%s) at %.3f s; the cable is idle now\n", why,
-            m_machine ? m_machine->time().as_double() : 0.0);
+            time().as_double());
+    close();
+}
+
+void SessionLink::close() {
+    if (m_fd < 0) return;
     net::close(m_fd);
     m_fd = -1;
-    if (m_sync_timer) m_sync_timer->adjust(attotime::never);
+    if (m_stop) m_stop();
+    if (on_disconnect) on_disconnect();
 }
 
 }  // namespace hk::k573

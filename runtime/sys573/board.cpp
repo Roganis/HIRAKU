@@ -27,6 +27,7 @@
 #include "bus/pccard/pccard.h"
 #include "bus/pccard/linflash.h"
 #include "sys573/link.h"
+#include "sys573/session_audio.h"
 #include "sys573/cardunit.h"
 #include "sys573/rental.h"
 #include "sys573/mcal.h"
@@ -49,6 +50,7 @@
 #include <sys/stat.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 
 namespace hk::k573 {
@@ -104,6 +106,7 @@ sys573_jvs_host::sys573_jvs_host(const machine_config &mconfig, const char *tag,
 // device is constructed, before init() can hand the board its cfg.
 const Config *g_build = nullptr;
 SessionLink g_link;   // the session cable to another cabinet's process (link.h), when there is one
+SessionLink g_link_port3;  // the MSU's Keyboardmania port
 Eamuse g_eamuse;      // the network unit's network and e-AMUSEMENT server (eagfdm.h), with the unit
 CardUnit g_cards;     // the e-AMUSEMENT card units (cardunit.h), with the network unit
 RentalUnit g_rental;  // Mambo a GoGo's e-Amusement rental unit (rental.h)
@@ -317,6 +320,30 @@ void sys573_state::device_add_mconfig(machine_config &config) {
                 if (l == SessionLink::TXD) port2.rx_w(s);
                 else if (l == SessionLink::DTR) port2.dsr_w(s);
                 else port2.cts_w(s);
+            };
+            if (!c.session_host_port3.empty()) {
+                g_link.on_disconnect = [&port2] {
+                    port2.rx_w(1);
+                    port2.dsr_w(1);
+                    port2.cts_w(1);
+                };
+            }
+        }
+        if (!c.session_host_port3.empty()) {
+            // MSU port 3 (Keyboardmania), on the second UART pair.
+            auto &port3 = *msu.subdevice<ns16550_device>("duart_com_1:chan1");
+            port3.out_tx_callback().set([](int s) { g_link_port3.out(SessionLink::TXD, s); });
+            port3.out_dtr_callback().set([](int s) { g_link_port3.out(SessionLink::DTR, s); });
+            port3.out_rts_callback().set([](int s) { g_link_port3.out(SessionLink::RTS, s); });
+            g_link_port3.in = [&port3](SessionLink::Line l, int s) {
+                if (l == SessionLink::TXD) port3.rx_w(s);
+                else if (l == SessionLink::DTR) port3.dsr_w(s);
+                else port3.cts_w(s);
+            };
+            g_link_port3.on_disconnect = [&port3] {
+                port3.rx_w(1);
+                port3.dsr_w(1);
+                port3.cts_w(1);
             };
         }
     } else if (!c.session_join.empty() || !c.session_host.empty()) {
@@ -856,6 +883,8 @@ struct Board {
     PresentHook present_hook;
     std::vector<u32> present_rgb;
     AudioSink audio_sink;
+    SessionAudio session_audio;
+    MsuAudio msu_audio;
     // the MP3 decoders: the digital board's MAS3507D and the multi-session unit's four TC9446Fs,
     // each at 44.1 kHz, resampled for the host when the MP3 is another rate (the emulation never
     // sees this), and where its resampler is between samples
@@ -914,6 +943,12 @@ void picture(screen_device &screen, const bitmap_rgb32 &bm, std::vector<u32> &ou
 }  // namespace
 
 bool init(const Config &cfg) {
+    if (!cfg.session_host_port3.empty() &&
+        (!cfg.msu || cfg.session_host.empty() || !cfg.session_join.empty() ||
+         cfg.session_host_port3 == cfg.session_host)) {
+        fprintf(stderr, "--session-host-port3: requires an MSU host and a distinct socket for port 3\n");
+        return false;
+    }
     g.cfg = cfg;
     auto rom = [&](const std::string &f) { return cfg.rom_dir + "/" + f; };
     g.machine = std::make_unique<running_machine>();
@@ -984,11 +1019,28 @@ bool init(const Config &cfg) {
     g_memcards.configure(cfg.memcard1, cfg.memcard2);
     g_memcards.by_card = cfg.card_media && cfg.memory_card_reader;
     hk_psx_sio1_uart = cfg.msu || !cfg.session_join.empty() || !cfg.session_host.empty() || cfg.card_readers > 0 || cfg.rental;
+    const char *return_audio_env = getenv("HK_MSU_RETURN_AUDIO");
+    const bool return_audio = cfg.msu && g.audio_sink && return_audio_env && std::string(return_audio_env) == "1";
     if (!cfg.session_host.empty() || !cfg.session_join.empty()) {
         const bool host = !cfg.session_host.empty();
         if (!g_link.open(host ? cfg.session_host : cfg.session_join, host, attotime::from_usec(cfg.session_quantum_us),
-                         host && cfg.msu))
+                         host && cfg.msu, host ? return_audio : !cfg.msu && bool(g.audio_sink)))
             return false;
+    }
+    if (!cfg.session_host_port3.empty()) {
+        if (!g_link_port3.open(cfg.session_host_port3, true, attotime::from_usec(cfg.session_quantum_us), true, return_audio)) {
+            g_link.close();
+            return false;
+        }
+        fprintf(stderr, "session: MSU port 3 (%s)\n",
+                g_link_port3.return_audio() ? "serial, backing music and cabinet audio" : "serial and backing music");
+    }
+
+    const char *group_audio_env = getenv("HK_MSU_GROUP_AUDIO");
+    if (return_audio && group_audio_env && std::string(group_audio_env) == "1" &&
+        (g_link.return_audio() || g_link_port3.return_audio())) {
+        g.msu_audio = MsuAudio(true);
+        fprintf(stderr, "session: experimental MSU group-aware cabinet audio enabled\n");
     }
 
     g_build = &g.cfg;
@@ -1028,7 +1080,7 @@ bool init(const Config &cfg) {
             if (rtc->has_battery()) rtc->set_current_time(system_time(m.m_base_time));
     };
     m.start();
-    g_link.attach(m);
+    g_link.attach(m, g_link_port3.is_open() ? &g_link_port3 : nullptr);
     if (g_memcards.any_given() && !cfg.memory_card_reader) {
         fprintf(stderr, "board: --memcard: %s has no memory card reader (MAME's set has none fitted)\n", cfg.game.c_str());
         g_memcards.configure("", "");
@@ -1113,7 +1165,22 @@ const u32 *render_between(double t, int &w, int &h) {
 [[noreturn]] void run() {
     running_machine &m = *g.machine;
     const attotime step = attotime::from_msec(1);
+    const auto *msu = g.msu_audio.group_routing() ? g.state->subdevice<k573msu_device>("k573msu") : nullptr;
     attotime next_audio;
+    const auto emit_audio = [](std::vector<float> &lr) {
+        for (float &v : lr) {
+            v *= g.cfg.mix_gain;
+            const float a = std::fabs(v);
+            if (a > g.sound_peak) g.sound_peak = a;
+            if (a > 1.0f) g.sound_over++;
+        }
+        g.sound_samples += lr.size();
+        g.audio_sink(lr.data(), static_cast<int>(lr.size() / 2));
+    };
+    const SessionAudio::Sink session_sink = [&](const float *lr, int n) {
+        std::vector<float> samples(lr, lr + 2 * size_t(n));
+        emit_audio(samples);
+    };
     if (g.cfg.fine_sound) m.alloc_timer([](s32) {})->adjust(step, 0, step);
     for (;;) {
         m.timeslice();
@@ -1219,7 +1286,9 @@ const u32 *render_between(double t, int &w, int &h) {
                 // joined to another cabinet's unit, or to a club kit's IIDX cabinet: its music too
                 // (link.h), as the host waits for it
                 const bool far_music = !g.cfg.msu && g_link.is_open() && g_link.far_audio();
-                if (far_music) n = std::min(n, g_link.audio_available());
+                const bool guest_return = !g.cfg.msu && g_link.return_audio();
+                const bool host_return = g.cfg.msu && (g_link.return_audio() || g_link_port3.return_audio());
+                if (far_music && !guest_return) n = std::min(n, g_link.audio_available());
                 if (n) {
                     std::vector<float> lr(n * 2);
                     for (size_t i = 0; i < n; i++) { lr[2 * i] = l[i]; lr[2 * i + 1] = r[i]; }
@@ -1236,7 +1305,7 @@ const u32 *render_between(double t, int &w, int &h) {
                     }
                     // the multi-session unit's share, which the other cabinet in a session plays
                     // too (link.h); and theirs, when this cabinet joined another's unit
-                    const bool host = g_link.is_open() && g.cfg.msu;
+                    const bool host = g.cfg.msu && (g_link.is_open() || g_link_port3.is_open());
                     std::vector<float> unit(host ? n * 2 : 0);
                     for (Board::Decoder &d : g.decoders)
                         for (int ch = 0; ch < 2; ch++) {
@@ -1246,17 +1315,24 @@ const u32 *render_between(double t, int &w, int &h) {
                                 for (size_t i = 0; i < n; i++) unit[2 * i + ch] += q[i] * d.gain;
                             q.pop(n);
                         }
-                    if (host) g_link.send_audio(unit.data(), n);
-                    else if (far_music) g_link.mix_audio(lr.data(), n);
-                    for (float &v : lr) {
-                        v *= g.cfg.mix_gain;
-                        const float a = std::fabs(v);
-                        if (a > g.sound_peak) g.sound_peak = a;
-                        if (a > 1.0f) g.sound_over++;
+                    if (host && !host_return) {
+                        g_link.send_audio(unit.data(), n);
+                        g_link_port3.send_audio(unit.data(), n);
+                    } else if (far_music && !guest_return) g_link.mix_audio(lr.data(), n);
+                    if (host_return) {
+                        uint8_t routes = MsuReturnRoutes::all;
+                        if (g.msu_audio.group_routing())
+                            routes = msu ? MsuReturnRoutes::from_groups(msu->routing_state().candidate_groups) : 0;
+                        g.msu_audio.push(g_link, g_link_port3, session_sink, lr.data(), unit.data(), n, routes);
+                    } else if (guest_return) {
+                        g.session_audio.push(g_link, session_sink, lr.data(), static_cast<int>(n));
+                    } else {
+                        emit_audio(lr);
                     }
-                    g.sound_samples += lr.size();
-                    g.audio_sink(lr.data(), (int)n);
                 }
+                // A peer's next chunk can arrive without a new local sample.
+                if (host_return) g.msu_audio.drain(g_link, g_link_port3, session_sink);
+                if (guest_return) g.session_audio.drain(g_link, session_sink);
             }
         } else {
             for (sound_stream *s : m.m_streams) {
@@ -1430,6 +1506,27 @@ std::string sound_report() {
         out += b;
     }
     if (!msu.empty()) out += "; the unit's MP3s peak at " + msu + ", at " + std::to_string(msu_rate) + " Hz";
+    if (g.cfg.msu && (g_link.return_audio() || g_link_port3.return_audio())) {
+        for (int p = 0; p < 2; p++) {
+            snprintf(b, sizeof b, "\nsession: MSU port %d return: %llu frames mixed, peak %.4f",
+                     p + 2, static_cast<unsigned long long>(g.msu_audio.received_frames(p)), g.msu_audio.input_peak(p));
+            out += b;
+        }
+        snprintf(b, sizeof b, "\nsession: MSU host audio queue peak %zu frames, pending %zu", g.msu_audio.peak_frames(), g.msu_audio.pending_frames());
+        out += b;
+        if (g.msu_audio.group_routing()) {
+            out += "\nsession: MSU grouped PCM frames by route mask:";
+            const auto &frames = g.msu_audio.group_frames();
+            for (unsigned mask = 0; mask < frames.size(); ++mask) {
+                snprintf(b, sizeof b, " %x=%llu", mask, static_cast<unsigned long long>(frames[mask]));
+                out += b;
+            }
+        }
+    } else if (g_link.return_audio()) {
+        snprintf(b, sizeof b, "\nsession: cabinet audio: %llu frames mixed, local queue peak %zu frames, pending %zu",
+                 static_cast<unsigned long long>(g.session_audio.mixed_frames()), g.session_audio.peak_frames(), g.session_audio.pending_frames());
+        out += b;
+    }
     if (g.cfg.fine_sound) {   // the MP3 handed on ahead of the decoders' updates (run())
         u64 predicted = 0, differed = 0;
         for (const Board::Decoder &d : g.decoders) predicted += d.predicted, differed += d.differed;

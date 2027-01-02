@@ -69,6 +69,7 @@ struct Config {
     // session play (link.h): the cabinet with the multi-session unit hosts the cable (a socket
     // path or host:port); the other joins it. Both run in lockstep, a quantum of emulated time apart.
     std::string session_host, session_join;
+    std::string session_host_port3;        // MSU port 3, Keyboardmania (serial only)
     int session_quantum_us = 500;
     std::string nvram_dir;                 // flash, timekeeper, cassette, card ("" = blank each run)
     int64_t rtc_time = 0;                  // the timekeeper's time at power-on (seconds since 1970)

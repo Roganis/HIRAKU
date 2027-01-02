@@ -130,16 +130,41 @@ std::vector<uint32_t> jump_table(const Prog &p, uint32_t at) {
             continue;
         }
         if (index < 0 || !p.in(table)) return {};
-        // the index: slwi rI, rX, 2 -> rX bounded by cmplwi
-        int x = -1;
-        size_t scaled = 0;   // where the index is scaled: its bound is checked before that
+        // The index: slwi rI, rX, 2 -> rX bounded by cmplwi; or GCC's
+        // extraction of the same bit field twice, first for the compare and
+        // then directly as the byte offset into the table.
+        int n = -1;
         for (size_t m = j + 1; m < back.size(); m++) {
             const Insn &d = back[m];
-            if (d.op == Op::rlwinm && d.ra == index && d.sh == 2 && d.mb == 0 && d.me == 29) { x = d.rt, scaled = m; break; }
+            if (d.op == Op::rlwinm && d.ra == index && d.me == 29 && d.mb <= 29) {
+                if (d.sh == 2 && d.mb == 0) {
+                    n = bound(d.rt, m + 1);
+                } else if (d.mb != 0 && !d.rc && m + 2 < back.size()) {
+                    const Insn &cmp = back[m + 1], &extract = back[m + 2];
+                    // The unscaled field must be right-justified, and the
+                    // scaled field must be exactly that field shifted left
+                    // two bits. Its original source must still be intact.
+                    if (cmp.op == Op::cmpli && extract.op == Op::rlwinm &&
+                        cmp.ra == extract.ra && extract.rt == d.rt && extract.ra != extract.rt &&
+                        extract.sh == ((d.sh + 30) & 31) &&
+                        extract.mb == d.mb + 2 && extract.me == 31 &&
+                        cmp.uimm <= (0xffffffffu >> extract.mb)) {
+                        // The unsigned greater-than branch skips the dispatch;
+                        // GCC can schedule the table's addis before this branch.
+                        // Neither that instruction nor the scale changes CR.
+                        size_t g = m - 1;
+                        if (g > j && back[g].op == Op::addis) --g;
+                        const Insn &guard = back[g];
+                        if (g > j && guard.op == Op::bc && !guard.lk &&
+                            (guard.bo & 0x1e) == 12 && guard.bi == 4 * cmp.crfd + 1 &&
+                            guard.target > at)
+                            n = static_cast<int>(cmp.uimm);
+                    }
+                }
+                break;
+            }
             if (dest(d) == index) break;
         }
-        if (x < 0) return {};
-        int n = bound(x, scaled + 1);
         if (n < 0 || n > 1024) return {};
         std::vector<uint32_t> out;   // each target once, in the table's order
         for (int e = 0; e <= n; e++) {

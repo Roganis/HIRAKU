@@ -56,6 +56,12 @@ void Timer::at(uint64_t when) {
     g_events[slot_].when = std::max(when, g_base);
     regrant();
 }
+void Timer::at_ordered(uint64_t when) {
+    fold();
+    g_events[slot_].when = when;
+    regrant();
+}
+uint64_t Timer::fired_at() const { return g_events[slot_].fired; }
 void Timer::in(uint64_t ticks) { at(now() + ticks); }
 void Timer::again(uint64_t period) { at(g_events[slot_].fired + period); }
 void Timer::cancel() { g_events[slot_].when = UINT64_MAX; }

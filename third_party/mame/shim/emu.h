@@ -86,6 +86,9 @@ constexpr int INPUT_LINE_IRQ0 = 0, INPUT_LINE_IRQ1 = 1, INPUT_LINE_IRQ2 = 2, INP
 enum { STATE_GENPC = -1, STATE_GENPCBASE = -2, STATE_GENSP = -3, STATE_GENFLAGS = -4 };
 enum { AS_PROGRAM = 0, AS_DATA = 1, AS_IO = 2, AS_OPCODES = 3 };
 enum endianness_t { ENDIANNESS_LITTLE, ENDIANNESS_BIG };
+// the host's (a little-endian host, as shim/endianness.h)
+constexpr endianness_t ENDIANNESS_NATIVE = ENDIANNESS_LITTLE;
+#define NATIVE_ENDIAN_VALUE_LE_BE(leval, beval) (leval)
 enum { SUSPEND_REASON_HALT = 1, SUSPEND_REASON_RESET = 2, SUSPEND_REASON_SPIN = 4, SUSPEND_REASON_TRIGGER = 8,
        SUSPEND_REASON_DISABLE = 16, SUSPEND_REASON_TIMESLICE = 32, SUSPEND_REASON_CLOCK = 64 };
 
@@ -817,6 +820,10 @@ struct address_map_entry {
     template <typename F> address_map_entry &lw8(F f, const char *n) { return lw<u8>(n, f); }
     template <typename F> address_map_entry &lw16(F f, const char *n) { return lw<u16>(n, f); }
     template <typename F> address_map_entry &lw32(F f, const char *n) { return lw<u32>(n, f); }
+    // MAME's lrw8(NAME(read), NAME(write)) and wider: both lambdas, each with its name
+    template <typename R, typename W> address_map_entry &lrw8(R r, const char *rn, W w, const char *wn) { lr<u8>(rn, r); return lw<u8>(wn, w); }
+    template <typename R, typename W> address_map_entry &lrw16(R r, const char *rn, W w, const char *wn) { lr<u16>(rn, r); return lw<u16>(wn, w); }
+    template <typename R, typename W> address_map_entry &lrw32(R r, const char *rn, W w, const char *wn) { lr<u32>(rn, r); return lw<u32>(wn, w); }
 
     template <class C, typename F> void set_r(C *obj, F f);
     template <class C, typename F> void set_w(C *obj, F f);
@@ -895,12 +902,24 @@ public:
     }
 
     u64 unmap() const { return 0; }   // what an unmapped read gives (MAME's default, 0)
+    endianness_t endianness() const { return m_big ? ENDIANNESS_BIG : ENDIANNESS_LITTLE; }
     // MAME's read_interruptible / write_interruptible: a bus-wide access by a CPU that can redo it.
     // Wait-state entries (before_time, after_delay) apply to the space's CPU; without any, these
     // are plain masked accesses.
     u64 read_interruptible(offs_t a, u64 mask);
     void write_interruptible(offs_t a, u64 d, u64 mask);
     bool m_waits = false;   // an entry with wait states is mapped
+    // A handler narrower than the bus gets, as its mem_mask, the lanes the access touches within its
+    // unit, as MAME's handler_entry_*_units pass them (mem_mask >> dshift): a byte written into a
+    // 16-bit handler comes with 0x00ff or 0xff00. Off, the default the System 573, Twinkle and XT446
+    // boards were matched with, each unit gets its whole mask. The Konami GS board sets it: its
+    // video RAM is a 16-bit handler on a 64-bit bus, written a byte at a time (COMBINE_DATA).
+    bool m_unit_access_mask = false;
+    // For a CPU's waiting-loop finder (the SH-3's, hiraku-edits.py sh4.h m_hk_idle_on): writes of any
+    // kind counted, and reads that reach a handler outside [m_hk_quiet_lo, m_hk_quiet_hi), the range a
+    // board knows only returns what was stored (changed by writes and timers alone)
+    u64 m_hk_writes = 0, m_hk_noisy = 0;
+    u64 m_hk_quiet_lo = 0, m_hk_quiet_hi = 0;
     template <class C> void cache(C &c) { c.m_space = this; c.hk_bind(); }
     template <class C> void specific(C &c) { c.m_space = this; c.hk_bind(); }
 
@@ -1028,6 +1047,7 @@ inline u64 address_space::read_sized(u64 ba, int size) {
 }
 
 inline void address_space::write_sized(u64 ba, int size, u64 data) {
+    m_hk_writes++;
     ba &= m_byte_mask;
     page_t &p = m_pages[ba >> m_pbits];
     if (p.direct_w && size == m_bus_bytes) {
@@ -1810,6 +1830,7 @@ private:
     void rate_from_now(u32 rate);
 };
 enum sound_stream_flags : u32 { STREAM_DEFAULT_FLAGS = 0, STREAM_SYNCHRONOUS = 1 };
+constexpr int ALL_OUTPUTS = 65535;   // MAME's (disound.h): a route for every output
 class device_sound_interface {
 public:
     device_sound_interface(const machine_config &, device_t &dev) : m_sound_device(&dev) {}

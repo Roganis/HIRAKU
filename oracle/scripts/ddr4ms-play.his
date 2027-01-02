@@ -1,0 +1,41 @@
+# Dance Dance Revolution 4th Mix Solo (G*A33 VER. ABA): a game, from what ddr4ms-install.his left
+# (the flash and the PC Card installed; the game cassette in). The first boot says the RTC RAM was
+# cleared (NOTE 600) and goes on by itself; the title at frame ~6,900. Three coins (a credit, as
+# the Asian set asks), Start, the caution; the style select (Select R, Select L, Start: the
+# default), the genre select and the music select (the same: Select R, Select L back to the first
+# song in the list, Start), the step select (Start). The song played by stepping on all six panels
+# (both sensors of each, MAME's port names) every 8 frames: CLEARED, the result, the next stage's
+# music select (the panels still pressed). Hashes the main RAM every frame, snapshots every 60
+# frames, to compare with MAME.
+game ddr4ms
+
+hash ram  0x80000000 0x80400000   # 4 MiB main RAM (KSEG0)
+
+at 7000 press "Coin 1" 8
+at 7040 press "Coin 1" 8
+at 7080 press "Coin 1" 8
+at 7200 press "1 Player Start" 8
+at 7600 press "P1 Select R" 8
+at 7700 press "P1 Select L" 8
+at 7800 press "1 Player Start" 8
+at 8000 press "P1 Select R" 8
+at 8100 press "P1 Select L" 8
+at 8200 press "1 Player Start" 8
+at 8450 press "P1 Select R" 8
+at 8550 press "P1 Select L" 8
+at 8650 press "1 Player Start" 8
+at 8900 press "1 Player Start" 8
+from 9500 every 8 press "P1 Left 1" 4
+from 9500 every 8 press "P1 Left 2" 4
+from 9500 every 8 press "P1 Up-Left 1" 4
+from 9500 every 8 press "P1 Up-Left 2" 4
+from 9500 every 8 press "P1 Down 1" 4
+from 9500 every 8 press "P1 Down 2" 4
+from 9500 every 8 press "P1 Up 1" 4
+from 9500 every 8 press "P1 Up 2" 4
+from 9500 every 8 press "P1 Up-Right 1" 4
+from 9500 every 8 press "P1 Up-Right 2" 4
+from 9500 every 8 press "P1 Right 1" 4
+from 9500 every 8 press "P1 Right 2" 4
+from 0 every 60 snap
+at 15600 quit

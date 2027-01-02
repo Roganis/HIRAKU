@@ -44,6 +44,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <sstream>
 #include <functional>
 #include <map>
@@ -97,6 +98,7 @@
 #include "python/icca.h"
 #include "python/eanet.h"
 #include "python/ethnet.h"
+#include "python/acioicca.h"
 #include "python/gfdmcard.h"
 #include "eamuse/remote.h"
 #include "eamuse/server.h"
@@ -201,6 +203,17 @@ const std::map<std::string, std::string> POPN_INPUTS = {
     {"Service", "Service"},    {"1 Player Start", "P1Start"},
 };
 
+// Dance Dance Revolution on the same board (family pyddr, Reliquary's EXTIO profile:
+// BuildP1IODDRInputSourceBits): the panels are the players' Up/Down/Left/Right, the menu
+// buttons beside each Start its Button 1 and 2.
+const std::map<std::string, std::string> DDR_INPUTS = {
+    {"P1 Left", "P1Left"},   {"P1 Down", "P1Down"},   {"P1 Up", "P1Up"},   {"P1 Right", "P1Right"},
+    {"P1 Select L", "P1Button1"}, {"P1 Select R", "P1Button2"}, {"1 Player Start", "P1Start"},
+    {"P2 Left", "P2Left"},   {"P2 Down", "P2Down"},   {"P2 Up", "P2Up"},   {"P2 Right", "P2Right"},
+    {"P2 Select L", "P2Button1"}, {"P2 Select R", "P2Button2"}, {"2 Players Start", "P2Start"},
+    {"Coin 1", "Coin1"},     {"Coin 2", "Coin2"},     {"Test", "Test"},    {"Service", "Service"},
+};
+
 // Konami Python 2 (PY-6): the cabinet families' inputs (MAME's names, shell/cabinet.cpp) on the
 // P2IO board, as Reliquary's Python 2 USB device names them (usb-python2.cpp, Bindings)
 const std::map<std::string, std::string> PY2_INPUTS = {
@@ -208,6 +221,17 @@ const std::map<std::string, std::string> PY2_INPUTS = {
     {"Cymbal", "DMCymbal"},       {"Bass Drum", "DMBassDrum"}, {"Select L", "DMSelectLeft"},
     {"Select R", "DMSelectRight"}, {"1 Player Start", "DMStart"}, {"Coin 1", "Coin1"},
     {"Coin 2", "Coin2"},          {"Test", "Test"},           {"Service", "Service"},
+};
+
+// GuitarFreaks on the same board (family gtrf, Reliquary's profile 1): each guitar's neck buttons,
+// pick and wailing. The effect knob is not a button: effect_knob().
+const std::map<std::string, std::string> PY2_GTRF_INPUTS = {
+    {"P1 Button R", "GFP1Red"}, {"P1 Button G", "GFP1Green"}, {"P1 Button B", "GFP1Blue"},
+    {"P1 Pick", "GFP1Pick"},    {"P1 Wailing", "GFP1Wailing"}, {"1 Player Start", "GFP1Start"},
+    {"P2 Button R", "GFP2Red"}, {"P2 Button G", "GFP2Green"}, {"P2 Button B", "GFP2Blue"},
+    {"P2 Pick", "GFP2Pick"},    {"P2 Wailing", "GFP2Wailing"}, {"2 Players Start", "GFP2Start"},
+    {"Coin 1", "Coin1"},        {"Coin 2", "Coin2"},          {"Test", "Test"},
+    {"Service", "Service"},
 };
 
 // ... and the lamps, on the P2IO's four output banks (LAMP_OUT; DrumMania V's LAMP CHECK, item by
@@ -218,6 +242,12 @@ const Py2Lamp PY2_DRMN_LAMPS[] = {
     {"Hi-Hat", 3, 0, true},     {"Snare", 3, 1, true},          {"High Tom", 3, 2, true}, {"Low Tom", 3, 3, true},
     {"Cymbal", 3, 4, true},     {"Start Lamp", 3, 6, false},    {"Select Lamp", 3, 7, false},
     {"Spot Left/Right", 2, 0, true}, {"Neon Woofer", 2, 1, false}, {"Neon Top", 2, 2, false},
+};
+
+// GuitarFreaks' lamps (V2 and V3's LAMP CHECK, item by item: SPOT LEFT, SPOT RIGHT, START LEFT,
+// START RIGHT): bank 2's bits 0 to 3, each lit by a 0. The 573 cabinet's four.
+const Py2Lamp PY2_GTRF_LAMPS[] = {
+    {"Spot Left", 2, 0, true}, {"Spot Right", 2, 1, true}, {"Start Lamp P1", 2, 2, true}, {"Start Lamp P2", 2, 3, true},
 };
 
 // The e-AMUSEMENT 10-key (cardunit.h): its keys' PS/2 set 2 scan codes, as the game maps them
@@ -547,6 +577,7 @@ public:
         mkdirs(run_dir_);
         if (m["board"] == "python2") {
             python2_ = true;
+            if (family_ == "gtrf") p2io_lamps_[2] = 0x0f, p2io_lamps_[3] = 0;   // GuitarFreaks' four lamps off (PY2_GTRF_LAMPS)
             if (!lan_where_.empty()) { fprintf(stderr, "--lan-host/--lan-join: pop'n music only\n"); return false; }
             if (!write_py2(o, m)) return false;
             const std::string bios = o.data_path(m["bios"]);
@@ -727,9 +758,40 @@ public:
         server_ = std::make_unique<hk::ea::Server>(run_dir_ + "/eamuse");
         server_->now = [this] { return (int64_t)1054468800 + (int64_t)seconds(); };
         eth_->http = [this](const std::string &req) { return server_->handle(req); };
-        // the card unit (gfdmcard.h: the 573 GuitarFreaks and DrumMania's magnetic card reader and
-        // 10-key) on the P2IO's serial port 0; its card, the run folder's card1.bin
-        card_ = std::make_unique<hk::py::GfdmCardUnit>(run_dir_ + "/card1.bin");
+        // the card units on the P2IO's serial port 0, one a player (GuitarFreaks: two). V and V2: the
+        // 573 GuitarFreaks and DrumMania's magnetic card reader and 10-key (gfdmcard.h), their cards
+        // the run folder's card1.bin and card2.bin. V3 (machine.txt's card_unit=icca): e-AMUSEMENT
+        // PASS readers (acioicca.h), a card only a number: -card0 and -card1, else the run folder's
+        // card0.txt and card1.txt, else a new number kept there (a run with no save folder: a fixed one)
+        const int readers = family_ == "gtrf" ? 2 : 1;
+        if (m["card_unit"] == "icca") {
+            std::string error;
+            ea_.read_card_files(run_dir_, &error);
+            if (!error.empty()) { fprintf(stderr, "%s\n", error.c_str()); return false; }
+            std::vector<std::string> ids;
+            for (int k = 0; k < readers; k++) {
+                if (ea_.card[k].empty() && o.nvram_dir.empty()) {
+                    ea_.card[k] = k ? "E004010000000002" : "E004010000000001";
+                } else if (ea_.card[k].empty()) {
+                    std::random_device rd;
+                    char id[17];
+                    snprintf(id, sizeof id, "E004%04X%08X", rd() & 0xffff, rd());
+                    ea_.card[k] = id;
+                    FileSystem::WriteStringToFile((run_dir_ + "/card" + std::to_string(k) + ".txt").c_str(), ea_.card[k] + "\n");
+                }
+                printf("e-AMUSEMENT: player %d's IC card %s\n", k + 1, ea_.card[k].c_str());
+                ids.push_back(ea_.card[k]);
+            }
+            auto units = std::make_unique<hk::py::AcioCardUnits>(ids);
+            ic_units_ = units.get();
+            card_ = std::move(units);
+        } else {
+            std::vector<std::string> files;
+            for (int k = 0; k < readers; k++) files.push_back(run_dir_ + "/card" + std::to_string(k + 1) + ".bin");
+            auto units = std::make_unique<hk::py::GfdmCardUnit>(files);
+            mag_units_ = units.get();
+            card_ = std::move(units);
+        }
         eth_->now = [this] { return server_->now(); };
         if (!FileSystem::WriteStringToFile(py1_path_.c_str(), py2)) { fprintf(stderr, "python: cannot write %s\n", py1_path_.c_str()); return false; }
         return true;
@@ -827,6 +889,11 @@ public:
             };
             if (const char *f = getenv("HK_PY_P2IO_LOG")) p1io_log_ = fopen(f, "w");
         }
+        // Dance Dance Revolution: the stage's light board on the serial port; the emulator answers it
+        if (family_ == "pyddr") Hiraku::uart_write = [](const u8 *data, u32 size) {
+            self_->on_extio(data, size);
+            return false;
+        };
         if (card_) Hiraku::uart_write = [](const u8 *data, u32 size) {
             std::vector<uint8_t> reply;
             if (!self_->card_->write(data, size, reply)) {
@@ -972,6 +1039,7 @@ public:
     // back first. With a real reader, -autocard stops: its card would sit at the slot (the front
     // sensor on in test mode) and turn the reader's away.
     bool card_read(int player, const std::string &number) override {
+        if (python2_) return false;   // (GuitarFreaks and DrumMania's units: the game's own cards and keys only)
         if (!card_ || player != 0) return false;
         if (ea_.autocard[0]) {
             ea_.autocard[0] = false;
@@ -993,6 +1061,21 @@ public:
     }
 
     bool set_input(const std::string &name, int value) override {
+        // GuitarFreaks on Python 2: the second guitar's card unit ("P2 Card", "P2 Keypad 5")
+        if ((ic_units_ || mag_units_) && name.compare(0, 3, "P2 ") == 0 && (name == "P2 Card" || KEYPAD_SCAN.count(name.substr(3)))) {
+            int &was = held_[name];
+            const bool edge = (value != 0) != (was != 0);
+            was = value;
+            if (!edge) return true;
+            if (name == "P2 Card") {
+                if (value) ic_units_ ? ic_units_->card_button(1) : mag_units_->card_button(1);
+                card_changed();
+            } else {
+                const uint8_t scan = KEYPAD_SCAN.at(name.substr(3));
+                ic_units_ ? ic_units_->key(1, scan, value != 0) : mag_units_->key(1, scan, value != 0);
+            }
+            return true;
+        }
         if (card_ && (name == "Card" || KEYPAD_SCAN.count(name))) {
             int &was = held_[name];
             const bool edge = (value != 0) != (was != 0);
@@ -1006,11 +1089,24 @@ public:
             }
             return true;
         }
+        if (python2_ && family_ == "gtrf" && name.size() == 14 && name.compare(2, 12, " Effect Knob") == 0 && name[0] == 'P' &&
+            (name[1] == '1' || name[1] == '2'))
+            return effect_knob(name[1] - '1', value);
         auto it = binds_.find(name);
         if (it == binds_.end()) return false;
         if (python2_) USB::SetDeviceBindValue(0, it->second, value ? 1.0f : 0.0f);   // the P2IO, on USB port 1
         else FireWire::SetP1IOBindValue(it->second, value ? 1.0f : 0.0f);
         return true;
+    }
+    // GuitarFreaks' effect knob (the gtrf family's control, a place 0-3 as the 573 guitars' two-bit
+    // knob gives): the P2IO reads it on two lines with three places, which Reliquary keeps as the
+    // last of its three "effect" bindings held; so that place's binding is held and the others let
+    // go. The 573 knob's fourth place has none here: it is the third.
+    bool effect_knob(int player, int place) {
+        place = place < 0 ? 0 : place > 2 ? 2 : place;
+        for (int k = 0; k < 3; k++)
+            if (knob_binds_[player][k] >= 0) USB::SetDeviceBindValue(0, (u32)knob_binds_[player][k], k == place ? 1.0f : 0.0f);
+        return knob_binds_[player][place] >= 0;
     }
     int audio_rate() const override { return 48000; }
     bool audio_per_frame() const override { return true; }   // on_vsync()
@@ -1108,6 +1204,10 @@ private:
         si.SetBoolValue("EmuCore/GS", "FrameLimitEnable", false);
         si.SetIntValue("EmuCore/GS", "VsyncEnable", 0);
         si.SetBoolValue("EmuCore/GS", "OsdShowMessages", false);
+        // GuitarFreaks V2 and V3 play the guitars on the analogue output and the music on the digital
+        // one (S/PDIF, PCM past the SPU2's mixer): the cabinet hears both. The emulator leaves the
+        // digital output out unless told, and mixes it in only while a game uses it this way.
+        if (python2_) si.SetBoolValue("EmuCore/Gamefixes", "MixSpdifAnalogHack", true);
         si.SetStringValue("SPU2/Output", "Backend", "Null");
         si.SetBoolValue("InputSources", "SDL", false);
         si.SetBoolValue("InputSources", "XInput", false);
@@ -1152,12 +1252,17 @@ private:
         std::map<std::string, u32> by_name;
         if (python2_) {
             for (const InputBindingInfo &b : USB::GetDeviceBindings(0)) by_name[b.name] = b.bind_index;
-            for (const auto &[mame, p2io] : PY2_INPUTS)
+            for (const auto &[mame, p2io] : family_ == "gtrf" ? PY2_GTRF_INPUTS : PY2_INPUTS)
                 if (auto it = by_name.find(p2io); it != by_name.end()) binds_[mame] = it->second;
+            if (family_ == "gtrf")   // the effect knobs' three places (effect_knob())
+                for (int p = 0; p < 2; p++)
+                    for (int k = 0; k < 3; k++)
+                        if (auto it = by_name.find("GFP" + std::to_string(p + 1) + "Effect" + std::to_string(k + 1)); it != by_name.end())
+                            knob_binds_[p][k] = (int)it->second;
             return;
         }
         for (const InputBindingInfo &b : FireWire::GetP1IOBindings()) by_name[b.name] = b.bind_index;
-        for (const auto &[mame, p1io] : POPN_INPUTS)
+        for (const auto &[mame, p1io] : family_ == "pyddr" ? DDR_INPUTS : POPN_INPUTS)
             if (auto it = by_name.find(p1io); it != by_name.end()) binds_[mame] = it->second;
     }
 
@@ -1173,6 +1278,8 @@ private:
                 if (lit != lamps_[k]) lamps_[k] = lit, lamp_changes_++;
             }
         }
+        // Dance Dance Revolution: word 4, the pyddr family's reg 1
+        if (quads > 4 && family_ == "pyddr") ddr_lamps(1, payload[4]);
         std::vector<u32> words(payload, payload + std::min<u32>(quads, 16));
         if (words == p1io_last_) return;
         p1io_last_ = words;
@@ -1183,14 +1290,41 @@ private:
         }
     }
 
+    // The pyddr family's lamps of one register (shell/cabinet.cpp, make_pyddr_lamps)
+    void ddr_lamps(int reg, u32 value) {
+        const auto &defs = hk::cab::lamps(family_);
+        for (size_t k = 0; k < defs.size() && k < lamps_.size(); k++) {
+            if (defs[k].reg != reg) continue;
+            const uint8_t lit = (uint8_t)(((value >> defs[k].bit) & 1) ^ (defs[k].active_low ? 1 : 0));
+            if (lit != lamps_[k]) lamps_[k] = lit, lamp_changes_++;
+        }
+    }
+
+    // CPU thread: bytes for the stage's light board (DDR's "EXTIO"), written to the interface
+    // board's serial port. HK_PY_P1IO_LOG: each change.
+    void on_extio(const u8 *data, u32 size) {
+        // a packet: three bytes (the first with its top bit set) and their sum's low seven bits
+        if (size == 4 && (data[0] & 0x80) && ((data[0] + data[1] + data[2]) & 0x7f) == data[3])
+            ddr_lamps(0, (u32)data[0] << 16 | (u32)data[1] << 8 | data[2]);
+        std::vector<u8> bytes(data, data + size);
+        if (bytes == extio_last_) return;
+        extio_last_ = bytes;
+        if (p1io_log_) {
+            fprintf(p1io_log_, "%llu extio", (unsigned long long)frame_);
+            for (u8 b : bytes) fprintf(p1io_log_, " %02x", b);
+            fputc('\n', p1io_log_);
+        }
+    }
+
     // CPU thread: a Python 2 lamp output (P2IO, a bank of 8). HK_PY_P2IO_LOG=<file>: each change.
     void on_p2io_lamp(u8 bank, u8 value) {
         if (bank >= 4 || p2io_lamps_[bank] == value) return;
         p2io_lamps_[bank] = value;
-        if (family_ == "drmn") {
+        if (family_ == "drmn" || family_ == "gtrf") {
             const auto &defs = hk::cab::lamps(family_);
+            const std::span<const Py2Lamp> table = family_ == "gtrf" ? std::span<const Py2Lamp>(PY2_GTRF_LAMPS) : std::span<const Py2Lamp>(PY2_DRMN_LAMPS);
             for (size_t k = 0; k < defs.size() && k < lamps_.size(); k++)
-                for (const Py2Lamp &l : PY2_DRMN_LAMPS)
+                for (const Py2Lamp &l : table)
                     if (defs[k].name == l.name) {
                         const uint8_t lit = (uint8_t)(((p2io_lamps_[l.bank] >> l.bit) & 1) ^ (l.active_low ? 1 : 0));
                         if (lit != lamps_[k]) lamps_[k] = lit, lamp_changes_++;
@@ -1531,11 +1665,15 @@ private:
     FILE *disk_log_ = nullptr;               // HK_PY_DISK_LOG
     std::unique_ptr<threads::Log> thread_log_;   // HK_PY_THREADS
     std::deque<uint8_t> sci_in_;   // the card reader's bytes for the game (P2IO serial port 0)
+    hk::py::AcioCardUnits *ic_units_ = nullptr;   // card_, when it is V3's IC card readers
+    hk::py::GfdmCardUnit *mag_units_ = nullptr;   // card_, when it is V and V2's magnetic card units
     uint8_t p2io_lamps_[4] = {0, 0, 0x01, 0x1f};   // the P2IO's lamp banks: all lamps off till the game writes them
     std::unique_ptr<hk::py::EtherNet> eth_;
     bool bare_board_ = false;   // --bare-board: no card unit or e-AMUSEMENT network, as plain Reliquary
     std::span<const u8> font_data_;   // mapped for the process's life
     std::map<std::string, u32> binds_;
+    int knob_binds_[2][3] = {{-1, -1, -1}, {-1, -1, -1}};   // GuitarFreaks on Python 2: each knob's three places (effect_knob())
+    std::vector<u8> extio_last_;   // the stage's light board: its last packet
     struct Setting { std::string section, key, value; };
     std::vector<Setting> extra_settings_;
     std::vector<uint8_t> lamps_;

@@ -96,6 +96,7 @@ extern char **environ;
 #include "pc/c33.h"
 #include "pc/owed.h"
 #include "pc/process.h"
+#include "pc/drivepath.h"
 #include "pc/readahead.h"
 #include "pc/textplan.h"
 #include "shell/logall.h"
@@ -507,10 +508,22 @@ public:
 
         if (!make_link()) return false;
 
+        // A game that names its whole drive (map_drive=1: the IIDX China games, D:/JDZ-001/contents
+        // in the program, its data only a folder in it): the drive itself, last, so the data, the
+        // program's copy and the backup drives above it still win (cabinet.c takes the first match).
+        // Where the drive is here comes from the data folder and the name the game gives it
+        // (D:\JDZ-001\contents\data under D:\JDZ-001: two folders up). Only when asked for, and
+        // only when that name really is under the drive: the other PC games are as they were, and a
+        // dump whose real folders are not in the drive's shape gets no guess (pc/drivepath.h).
+        const std::string drive_root = m["map_drive"] == "1" ? hk::pc::drive_root(data, data_as_, drive) : "";
+        if (m["map_drive"] == "1" && drive_root.empty())
+            fprintf(stderr, "hiraku-pc: map_drive=1, but %s is not under %s: the drive itself is not mapped\n", data_as_.c_str(), drive.c_str());
+
         // What the DLLs are told (runtime/pc/cabinet.h)
         set_env("HK_PC_MAP", data_as_ + "=" + win_path(data) + ";" + drive + "\\prog=" + win_path(save_ + "/prog") + ";" +
                                  save_drive + "=" + win_path(run_e_) + "\\" +
-                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : ""));
+                                 (m.count("save_drive2") ? ";" + m["save_drive2"] + "=" + win_path(save_ + "/f") + "\\" : "") +
+                                 (drive_root.empty() ? "" : ";" + drive + "=" + win_path(drive_root)));
         set_env("HK_PC_HZ", "0");   // the shell paces
         set_env("HK_PC_PRESS_TIME", press_time_ ? "1" : "");
         set_env("HK_PC_JUDGE_OFFSET", judge_offset_ ? std::to_string(judge_offset_) : "");
@@ -534,6 +547,7 @@ public:
             if (lower == "rteffect.dll" && c02_driver_) continue;   // HIRAKU's, below
             if ((lower == "ezusb.dll" && !c02_driver_) || lower == "libacio.dll")
                 from = bin_dir() + "/pc/" + (c02_ && lower == "ezusb.dll" ? "c02/" : "") + (c33_ && lower == "ezusb.dll" ? "c33/" : "") + lower;
+            if (lower == "libacio_old.dll" && c02_driver_) from = bin_dir() + "/pc/libacio.dll";   // IIDX 20 China imports it by that name
             if (lower == "ezusb_video.dll" && c33_) from = bin_dir() + "/pc/c33/" + lower;   // the C33 cabinet's video board
             if (!copy_in(from, to_dir + "/" + f)) return false;
         }
@@ -2162,9 +2176,20 @@ private:
         printf("e-AMUSEMENT: HIRAKU's server, data in %s\n", dir.c_str());
         // the ee'MALL station without a shop (tools/eemall_catalogue.py makes it from pop'n music 12 or
         // 13): what that closes, said once, so it isn't taken for a fault (docs/PLAY.md)
-        if (c33_ && !hk::sys::exists(server_->eemall_shop + "/sum/file.xml"))
+        if (c33_ && exe_ == "eemall.exe" && !hk::sys::exists(server_->eemall_shop + "/sum/file.xml"))   // (1st Avenue's: 2nd avenue's shop is a later step)
             printf("ee'MALL: no shop in %s/eemall-shop (it is made from pop'n music 12 or 13, when added): RECORDS and POLICE BOX "
                    "stay closed, and test mode's SHOP SERVER CHECK says FAILED\n", dir.c_str());
+        // 2nd avenue's catalogue (D33/downdata.xml) was Konami's shop server's and is lost: without one
+        // the station starts only through the cabinet DLL's guards (runtime/pc/ezusb_c33.c), with
+        // nothing for sale; the avatar's item pictures (items\malls_a, malls_b, icon) came with the
+        // catalogue too, and the cabinet DLL writes empty ones where there are none (a card's avatar
+        // set-up loads them after its password); the avatar's parts are the catalogue's rows, so a
+        // new resident's avatar has none to choose (the DLL ends the parts menu's empty list)
+        if (c33_ && exe_ == "eemall2.exe" && !hk::sys::exists(server_->eemall_shop + "/D33/downdata.xml"))
+            printf("ee'MALL 2nd avenue: no catalogue in %s/eemall-shop/D33 (Konami's is lost): the station starts with nothing for sale, "
+                   "its avatars with no parts to choose and their item pictures empty stand-ins (pc.log says when they are written); "
+                   "if pc.log says the catalogue's first character or the avatar's frame list wasn't found, it can't start "
+                   "or can't register a new resident\n", dir.c_str());
         std::thread([this] { serve(); }).detach();
         return true;
     }

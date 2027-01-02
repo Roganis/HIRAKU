@@ -27,12 +27,12 @@ dumps: the repository never holds ROMs, programs, assets or code generated from 
 | DJ Main | beatmania, pop'n music 1, pop'n stage | all 25 sets on hand cycle-exact with MAME | §17 |
 | System 573 | DDR, GuitarFreaks, DrumMania, Dance Maniax, Mambo a GoGo | 90 sets in lockstep with MAME, MIPS recompiler, e-AMUSEMENT, session play | §19, §24 |
 | Twinkle | beatmania IIDX 1st–8th style | all 18 sets in lockstep, with the background videos MAME lacks | §21 |
-| Konami Python 1/2 | pop'n music 9–14, DrumMania V/V2 | play with e-AMUSEMENT and NET TAISEN; GuitarFreaks V2 open | §23 |
+| Konami Python 1/2 | pop'n music 9–14, DrumMania V–V3, GuitarFreaks V2/V3 | play with e-AMUSEMENT and NET TAISEN; GuitarFreaks V2 and the V3 games play offline, their e-AMUSEMENT players and the session open | §23 |
 | PC, 32-bit | pop'n music 15–18, `popn22.dll`; beatmania IIDX 9th style to EMPRESS | play under Wine with e-AMUSEMENT, several also on real Windows; pop'n 19–21 not started | §30, §33, §35, §36 |
 | PC, 64-bit | the 64-bit PC platform | plays under Wine, on one 4:3 screen too; songs back from the music data | §32, §34 |
 | Everything | mods, high frame rates, shaders, Windows, releases, cabinet hardware, fast start-up, overlay, game menu, tests, code made at run time | | §20, §25–§29, §31, §37–§45 |
 
-The biggest open pieces: pop'n music 19–21 (§30); GuitarFreaks V2 and its session (§23); a song
+The biggest open pieces: pop'n music 19–21 (§30); the Python 2 guitar and drum games' session and their later e-AMUSEMENT (§23); a song
 added to pop'n 14 (M17, §5); the BI2X board's ACIO2 (§25); the e-AMUSEMENT calls still answered
 empty (rankings, rivals, KONAMI ID: §19, §33–§36); frame times on an N100-class PC (§14, §40, §41);
 and the owner's checks on real hardware and real Windows.
@@ -133,7 +133,7 @@ Each milestone's exit test is in the archive. M0–M5, the first plan, were esti
 | M13 | DJ Main core | done: all 25 sets on hand cycle-exact with MAME (2026-10-16) | §17 |
 | M14 | System 573 core | done for the media on hand: 90 manifests, analog and digital boards in lockstep with MAME, MIPS recompiler, e-AMUSEMENT, sessions | §19, §24 |
 | M15 | Twinkle core (IIDX 1st–8th) | done, all 18 sets: lockstep with MAME, the background videos MAME lacks | §21 |
-| M16 | Konami Python 1/2 | pop'n 9–14 play with e-AMUSEMENT and NET TAISEN; DrumMania V/V2 run | §23 |
+| M16 | Konami Python 1/2 | pop'n 9–14 play with e-AMUSEMENT and NET TAISEN; DrumMania V–V3 and GuitarFreaks V2/V3 run | §23 |
 | M17 | A new song added to pop'n 14 by a mod | not started | §20 |
 | M18 | Shaders: Lola Retro, the CRT beam | done 2026-10-20, owner-checked at 240 Hz | §29 |
 | M19 | PC pop'n 15–18 (`hiraku-pc`) | done under Wine 2026-10-23 | §30 |
@@ -282,7 +282,7 @@ The System 573 core (`runtime/sys573/`, `core = "sys573"`) is MAME's PS1 and 573
 framework shim (CPU, GTE, GPU, SPU, MDEC, flash, M48T58, ADC0834, CR-589 ATAPI, cassettes, PC Card
 slots, the analog and digital I/O boards with FPGA and MAS3507D), the R3000 interpreted and matched
 with MAME cycle for cycle; `third_party/mame/README.md` lists every change to MAME's files. There
-are 90 manifests: the analog-board games, the DDR digital line to EXTREME with Solo, GuitarFreaks
+are 94 manifests: the analog-board games, the DDR digital line to EXTREME with Solo (§60), GuitarFreaks
 3rd–11th and DrumMania 2nd–10th with their sessions, Dance Maniax and Mambo a GoGo. Almost all run
 in lockstep with MAME at the pin from the first-boot install to a song (§24). How to play them:
 `docs/PLAY.md`.
@@ -536,7 +536,8 @@ HIRAKU runs the Konami Python games by hosting PCSX2 Reliquary's emulator (a GPL
 its shell: `runtime/python/`, `core = "python"`, the binary `hiraku-python`, built inside Reliquary's
 tree by `oracle/pcsx2/build-reliquary.sh` with `oracle/pcsx2/reliquary-oracle.patch` (taps and hooks,
 no emulation logic). Reliquary is pinned at 1.9.4 (update procedure: `oracle/pcsx2/README.md`). Python 1
-runs pop'n music 9–14, Python 2 DrumMania V and V2 (`drmnvj`, `drmnv2j`). MAME's Python drivers are
+runs pop'n music 9–14 and Dancing Stage Fusion (`dstagef`), Python 2 DrumMania V to V3 and GuitarFreaks V2 and V3
+(`drmnvj`, `drmnv2j`, `drmnv3ja`, `gtrfrkv2ja`, `gtrfrkv3ja`). MAME's Python drivers are
 skeletons, so Reliquary (`pcsx2-qt`, CPU mode pinned) is the reference: every game's EE and IOP RAM
 hashes match it at 50 checkpoints over 3,000 frames (`HK_FRAMEHASH`; `--bare-board` leaves out HIRAKU's
 card unit and network, which pop'n 13 probes). Hardware, media, disk format: docs/PYTHON.md; playing:
@@ -557,6 +558,7 @@ GPL-3.0-or-later.
 | PY-4 | latency: each vsync's own picture by default (`--picture-overlap`: the old way) | done (59a6322, e1891ec) |
 | PY-5 | pop'n 10–14 | done (0b0ef83) |
 | PY-6 | Python 2: DrumMania V and V2, steps 1–3 | done (eb772d9, 6e2c841, af67f55) |
+| PY-8 | Dancing Stage Fusion: family `pyddr`, controls, lamps, ingest, regress | built 2026-12-23, not yet played by hand |
 | PY-7 | optional: EE static recompile, IOP on the 573's recompiler, the board's TX39 run for real | not started, on purpose |
 
 **Facts that guide the work:**
@@ -663,6 +665,38 @@ lobby, lockstep LAN cable (`--lan-host`/`--lan-join`), 3–4 cabinets, online re
 `tools/eamuse/check.py` and `corpus.json` for server owners. A bemaniutils patch for pop'n 9 stays out of
 tree (`tools/eamuse/bemaniutils/`): bemaniutils takes no AI-written contributions.
 
+### Dancing Stage Fusion (PY-8, 2026-12-23)
+
+The board's dance game (`dstagef`, GKE33, Europe 2005; `games/dstagef/game.toml`, family `pyddr`,
+`io_mode = "EXTIO"`). It was parked as edited media: the two edits are in the interface board's own
+programs (its boot ROM, 32 bytes short, and the first sector of its TMPR3927 program on the disk),
+which Reliquary's stand-in for that board never runs, so the game plays with the files as they
+are; nothing is repaired. Its own ROM CHECK reports `HDD: OK`. What the edit would break is the
+board run for real (PY-7's TX39, or a cabinet).
+
+- **Controls** (`runtime/shell/cabinet.cpp` `make_pyddr`, `core.cpp` `DDR_INPUTS`): the game's INPUT
+  CHECK names, each seen ON with its control: four panels, SELECT L / R and START per player, TEST,
+  SERVICE. The coin slots are counters to the board, so COIN MECH SWITCH 1/2 never show ON; both
+  slots add credits. No card unit, no network (the launcher passes it no e-AMUSEMENT options).
+- **Lamps** (`make_pyddr_lamps`, the 573 DDR cabinet's names): the fifteen of the game's LAMP
+  CHECK. The panels' and the speaker's go to the stage's light board, four-byte packets on the
+  board's serial port (`Hiraku::uart_write`; Reliquary acknowledges them); Start's and the body's
+  four are the fifth word of the board's output command. Formats: docs/PYTHON.md, section 3.
+- **Ingest:** by its EE program's SHA-1, from the folder or the `.py1`. `needs` in game.toml lists
+  the files a game can't start without beside its disk; ingest now refuses a Python 1 set without
+  its memory-card dongle (pop'n too) or a needed dongle, naming them, instead of adding a game that
+  stops at a BIOS or security error.
+- **Checked** in scripted runs, no window: three coins, Start, style, song, a stage stepped on all
+  four panels to CLEARED and its result (`dstagef-play`; the same digest in three runs); a whole
+  credit of three stages to the total score, the game over and the attract; the INPUT CHECK and
+  LAMP CHECK (`dstagef-test`, the same in three runs); the second slot's coins and player 2's Start; GAME OPTIONS changed, saved and
+  read back after a restart; the clock set, BOOKKEEPING on, a credit's three coins counted after a
+  restart; the Vulkan GS's pictures by eye. Sound present from the title on; a stage at -7.5 LUFS
+  with full-scale moments, so the game has its own `[sound] level_db = -10.5`. 3.2 ms a frame
+  (software GS, desktop).
+- One software rasterizer thread in its regress cases, as DrumMania's: with the extra threads one
+  frame's picture in 11,700 differed in one run of three.
+
 ### Konami Python 2 (PY-6)
 
 DrumMania V (E02) and V2 (F02) from Reliquary's `.py2` (`tools/ingest.py SET.py2`, `board=python2`). A
@@ -672,18 +706,45 @@ AVS services) on 10.50.0.0/24, as a 192.168.x.x cabinet thinks it has no router.
 0 (`gfdmcard.cpp`). e-AMUSEMENT: a card's life with each song's best kept (`runtime/eamuse/server_gfdmv.cpp`;
 docs/EAMUSE3.md). Regress: `drmnvj-attract`, `drmnv2j-attract`, `drmnvj-eamuse(-on)`, `drmnvj-card-new/-again`.
 
+**GuitarFreaks V2 and V3, DrumMania V3 (2026-12-23).** `gtrfrkv2ja` (F03 2005-11-28), `drmnv3ja` (F32
+2006-07-26), `gtrfrkv3ja` (F33 2006-07-26), each named as MAME names its disk's revision and told by the
+disk's last game partition (the two V3 disks are two disks: same layout, 574 MiB of 38,147 differ). The
+guitar games are family `gtrf` on the P2IO's profile 1: the 573 cabinet's controls (`PY2_GTRF_INPUTS`,
+the knob three places: `effect_knob()`) and its four lamps (bank 2 bits 0-3, lit by a 0), each read
+off the game's own INPUT CHECK and LAMP CHECK; DrumMania V3 takes DrumMania V's tables as they are.
+Sound: `level_db = 6` for the guitar games (a stage with one guitar -26 to -29 LUFS, each guitar on its
+own speaker; the music leaves by the console's S/PDIF output, mixed in by the emulator's
+`MixSpdifAnalogHack`, on for Python 2 since 2026-12-29). Card units: two magnetic units on the guitar cabinet (`gfdmcard.cpp`, nodes 1 and 2); V3's
+e-AMUSEMENT PASS readers (`acioicca.cpp`, `card_unit = "icca"`). e-AMUSEMENT: the start-up only (facility's
+typed fields, shopinfo regist's two forms, V3's `cardmng inquire`); the players' calls are other shapes
+than DrumMania V's (docs/EAMUSE3.md, "GuitarFreaks V2's later revisions and V3"). Regress:
+`drmnv3ja-play/-test`, `gtrfrkv2ja-play/-test`, `gtrfrkv3ja-play/-test` (a credit to the result; the
+test menu's INPUT CHECK and LAMP CHECK).
+
+**The session, as seen in passing (not built).** Each game stops at a session check at start-up
+("セッション通信チェック中です") and GuitarFreaks' entry screen says a session can't be played now.
+On the wire: GuitarFreaks V2 broadcasts 16 bytes to UDP port 21030 about every second
+(`00 00 00 00 00 10 4d f6 0a 10 00 ...`); the V3 games broadcast 24 bytes to UDP port 5702: the model's three
+letters, `01 18 00`, two bytes that change with each, `01 00`, a count from 1, `00 80 00`, the cabinet's
+MAC, then four bytes (DrumMania `00 00 00 nn`, GuitarFreaks `01 00 00 nn`). GuitarFreaks V2's NETWORK
+OPTIONS has a SESSION CHECK; V3's e-AMUSEMENT has a `lobby` module (`lobby request`: `address/ip`,
+`requirement/kind`, `shop/cabid`, `soft/version`). `ethnet.cpp` drops the broadcasts.
+
 Full history: docs/PLAN-HISTORY.md §23.
 
 **Open**
 - (owner) PY-2: cost and frame-time spikes on an N100-class PC or old laptop; it decides how far PY-3 goes.
 - (build) PY-3's rest, after PY-2: GS texture hashing levels, bit-identical SPU2 speed-ups, a budget like M11's.
 - (owner) Hands-on play with real controls and sound, feel and latency (a first try on 2026-10-15 led to cafdfe9).
-- (build) GuitarFreaks V2 and its session with DrumMania; waits on the owner's copy of the game.
+- (build) The session between a guitar and a drum cabinet on Python 2 (V2 and V3 pairs): what they send is above.
+- (build) GuitarFreaks V2's (F03 2005-11-28) and V3's players on the server: the list in docs/EAMUSE3.md; V3's 10-key first.
+- (owner) GuitarFreaks V2 and V3 and DrumMania V3 by hand: every check so far is a scripted run.
 - (build) DrumMania V's gametop `musicdata` (answered without it so far).
 - (build) DrumMania V ingested from MAME's set (only Reliquary's `.py2` now).
 - (build) docs/EAMUSE3.md, "Not known yet": no INTERNET RANKING place with a KONAMI ID; a few statuses.
 - (build) Watch: under heavy disk I/O (2026-10-15) five Python cases differed; where was not captured.
-- (parked) Dancing Stage Fusion: edited media; needs a clean dump or a documented repair.
+- (owner) Dancing Stage Fusion by hand: a pad, the feel, the lamps; Double, Versus and Nonstop past their menus.
+- (build) Dancing Stage Fusion: the INPUT CHECK's COIN MECH SWITCH 1/2 (the board's coin switches are counters only in Reliquary's profile); the sixth output word (0x100 in the test menu); a new best in RANKING MODE not seen (a credit of single stages adds none).
 - (parked) DDR SuperNOVA 1/2, GuitarFreaks/DrumMania V3: no media.
 - (parked) PY-7: only if PY-2/PY-3 say the CPUs matter.
 - (parked) Sound per SPU2 chunk (≤2 ms to gain); the GS's texture straight in the window (clashes with picture modes).
@@ -1302,3 +1363,75 @@ Checked: `tests/tools/test_update_channels.py` (ctest `update_channels`: the ord
 - Nothing asked of GitHub: the releases' list, its `prerelease` and `draft` fields and its order are as GitHub documents them, tried only with made-up `file:` JSON. A list longer than 30 releases is cut there (the newest are first).
 - The workflow's `--prerelease` path never run (no beta tag pushed yet); nor a beta package built (its `VERSION`, the Windows version resource from a beta tag: the CMake lines were tried on their own).
 - The games' notice with the beta channel never run in a game.
+
+## 60. Dance Dance Revolution Solo 2000, 4thMIX Solo and Kids (Konami GS)
+
+Asked 2026-12-21: the Solo games still missing, and DDR Kids.
+
+**Solo 2000 (`ddrs2k`, `ddrs2kj`) and 4thMIX Solo (`ddr4ms`, `ddr4msj`).** Nothing new in the
+core: Solo 2000 is `k573d` with the Solo lamp callback and `cassyyi` (Solo Bass Mix's board, 3rdMIX's
+cassette pair), 4thMIX Solo is 4thMIX PLUS Solo's machine (`cassxzi`, the 32 MiB PC Card, the memory
+card reader). The manifests are `tools/gen573.py`'s. What kept them out in October was media: the
+cassette files MAME reads changed after 0.243, and with the older ones MAME and HIRAKU stop at the
+same error. Each set: the first boot with the install cassette and a game from what it left, in
+lockstep with MAME at the pin (main RAM and snapshots), and the two as regress cases
+(`<set>-install`, `<set>-play`). 4thMIX Solo's install asks Test at NOTE 604; its next boot's
+NOTE 600 passes by itself. 0.5 to 0.7 ms a frame without recorded code.
+
+`oracle/lockstep.sh` now passes `--mame-sound` for the 573 and Twinkle, as `tools/regress.py`
+does: with the default 1 ms sound updates a voice's end shows in the SPU's envelope register a
+frame before MAME's 50 Hz updates show it, and every DDR play run differed from MAME in RAM alone
+(pictures never). That is a departure of the default worth knowing: a game that reads the
+register sees it a frame early.
+
+**DDR Kids (`ddrkids`): a new core, `konamigs`** (`runtime/konamigs/`, binary `hiraku-konamigs`).
+Konami's GSAN1 board: SH-3 HD6417709 at 64 MHz, the Q2SD graphics chip, YMZ280B, a CompactFlash
+card on a memory-mapped ATA port, an RTC-4553, 400x300 at 60 Hz, 24 kHz.
+- **MAME's devices on the shim**, as the 573 and Twinkle: `cpu/sh` (the SH7709), `sound/ymz280b`,
+  `machine/s3520cf` (the RTC), the 573's ATA bus and the shim's hard disk for the card; the board
+  is a port of `konamigs.cpp`'s `gsan_state` for the `gsan` machine, its Q2SD renderer included.
+  The medal games on the same board (hopper, their maps) are not ported.
+- **The SH-3 is MAME's interpreter.** MAME's SH cores carry a UML recompiler; the shim has no UML,
+  so `hiraku-edits.py` cuts it out (the cache, the front-ends, the generators, `drc_start`). The
+  oracle is MAME with `-nodrc`. MAME's recompiler and interpreter do not agree on this game (main
+  RAM differs from frame 6), so "matches MAME" here means its interpreter.
+- **A shim departure found by the first difference** (frame 158): a handler narrower than the bus
+  got its unit's whole mask on a narrower access, where MAME passes the lanes touched; the GS's
+  video RAM is a 16-bit handler written a byte at a time through `COMBINE_DATA`.
+  `address_space::m_unit_access_mask`, set by this board alone; the other cores keep the whole
+  mask they were matched with.
+- **Waiting loops taken whole.** The game waits on the Q2SD's status with the SH-3's cache off,
+  about 132,000 turns a frame. A jump back to the same place in the same timeslice with every
+  register the same, no write and no read outside the board's quiet range (the Q2SD's registers,
+  which only writes and the vertical blank change) takes the slice's remaining whole turns at
+  once, with their cycles. 13.8 to 2.0 ms a frame; pictures, sound and per-frame RAM unchanged
+  (`HK_GS_IDLE=0`: every turn run). The worst frames, about 25 ms, are a song's load: plain
+  interpretation.
+- **Sound:** the YMZ280B's 88.2 kHz stream, two samples averaged to one for the 44.1 kHz mix.
+- **The player's side:** family `ddrkids` (four panels, Start, Select L/R, the hidden S1/S2
+  unbound; lamps: the three buttons', L1–L3, R1–R3, the coin counter, all active low), the board's
+  sixteen DIP switches through `games/ddrkids/dips.txt` and `--dip` (`tools/mamedips.py` splits a
+  port wider than a byte into byte banks), ingest (`ingest_konamigs`: the set and the card's CHD,
+  kept, copied or extracted), the launcher's tables, the base volume (0 dB: a song measures
+  -17.9 LUFS), fast start-up at 4 s, the menu's picture at 19 s, the release's lists.
+- **Saves:** none. No sector of the card is written in a boot, the test menu or a credit, and the
+  clock's 15 bytes stay the set's; the card's writes stay in memory for the run.
+
+Checked: lockstep with MAME `-nodrc` (`oracle/scripts/ddrkids-boot.his`, 3,600 frames;
+`ddrkids-play.his`, 8,100 frames, a stage to its result): main RAM on every compared frame and
+every snapshot; 5,400 frames of attract with RAM hashed on every frame; the sound's length and a
+0.999 correlation with MAME's after resampling. Regress `ddrkids-boot`, `ddrkids-play`. The
+window in a nested compositor with no sound device (the picture, the overlays, a screenshot, a
+recording, the menu's picture). The Windows build's `ddrkids-boot` digest under Wine equals
+Linux's.
+
+**Not checked**
+- Nothing played by hand or heard: no real pad, keys, speakers, light controller or cabinet, for
+  Solo or Kids. The launcher was built and its tests run, never started.
+- Real Windows; under Wine only a headless boot of Kids. The Solo sets were not run on Windows.
+- Kids' music against its steps: MAME's driver says they drift, and nothing was measured. Its
+  DIP switches other than the defaults. What S1/S2 and the six cabinet lamps are on a cabinet.
+- Kids' slow frames (a song's load) on a small PC; an SH-3 code generator (§45) would be the next
+  step if they show.
+- 4thMIX Solo's run played the four-panel style: no six-panel chart judged on those two sets.
+- The medal games of the GS board.

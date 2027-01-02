@@ -1,0 +1,15 @@
+# DrumMania V3 (F32:J:A:A:2006072600, GEF32JAA), Konami 2006: Konami Python 2
+id = "drmnv3ja"
+title = "DrumMania V3"
+family = "drmn"         # DrumMania cabinet: five pads, the bass pedal, select buttons
+mame = "drmnv3ja"       # MAME set name (the 2006-07-26 revision; its parent drmnv3j is 2006-10-18)
+core = "python"         # PCSX2 Reliquary hosted by HIRAKU (runtime/python/, PLAN.md section 23)
+boot_seconds = 73       # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 123     # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+first_boot = "the boot program asks the network for updates and checks the session link before attract, about three minutes the first time"
+
+[python]
+board = "python2"       # a PS2 (SCPH-50000 class) with the P2IO board on USB and the hard disk on DEV9
+partition = "F32-JA"    # the disk's installed game (its disk keeps V's and V2's too; the last one is installed)
+input_type = 0          # Reliquary's P2IO profile: DrumMania
+card_unit = "icca"      # e-AMUSEMENT PASS readers (IC cards) where V and V2 have the magnetic card units

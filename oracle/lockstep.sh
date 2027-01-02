@@ -19,9 +19,15 @@
 #                        frame by a second MAME run hashing every frame around it.
 #   LOCKSTEP_RERUN=1     run MAME again even when this script, start NVRAM, MAME build and options
 #                        match a run already made (out/oracle/GAME/RUN/lockstep.key)
+#   MAME_GS              the Konami GS core's MAME (default mame-pin/kgs beside the HIRAKU folder: the
+#                        pin built with SUBTARGET=kgs SOURCES=src/mame/konami/konamigs.cpp). It runs with
+#                        -nodrc (MAME's SH-3 interpreter, as HIRAKU's) and a fixed clock, LOCKSTEP_RTC
+#                        (YYYYMMDDhhmmss, local time; default 20010401120000), which HIRAKU gets too
 #
 # Twinkle games get --mame-cd (MAME's CD drive timing) and --video off, as regress runs them;
-# System 573 and Twinkle games --mame-mdec (MAME's MDEC output time).
+# System 573 and Twinkle games --mame-mdec (MAME's MDEC output time) and --mame-sound (MAME's 50 Hz
+# sound updates: the cores' default of every millisecond updates the SPU's stream more often than
+# MAME does, and a voice's end then shows in its envelope register a frame earlier).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -34,9 +40,13 @@ if [[ $# -gt 0 && "$1" != "--" ]]; then run="$1"; shift; fi
 [[ "${1:-}" == "--" ]] && shift
 toml="games/$game/game.toml"
 core="$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb')).get('core',''))" "$toml")"
+gs_rtc=""
 case "$core" in
-    sys573) bin="${MAME_573:-$root/../mame-pin/k573}"; extra=(--mame-mdec) ;;
-    twinkle) bin="${MAME_TWINKLE:-$root/../mame-pin/twinkle}"; extra=(--mame-cd --mame-mdec --video off) ;;
+    sys573) bin="${MAME_573:-$root/../mame-pin/k573}"; extra=(--mame-mdec --mame-sound) ;;
+    twinkle) bin="${MAME_TWINKLE:-$root/../mame-pin/twinkle}"; extra=(--mame-cd --mame-mdec --mame-sound --video off) ;;
+    konamigs) bin="${MAME_GS:-$root/../mame-pin/kgs}"; extra=(--game "$game")   # (the core's binary, copied)
+        gs_rtc="${LOCKSTEP_RTC:-20010401120000}"
+        export MAME_ARGS="-nodrc -rtc $gs_rtc${MAME_ARGS:+ $MAME_ARGS}" ;;
     *) bin=""; extra=() ;;
 esac
 export HIRAKU_ROMS="${HIRAKU_ROMS:-out/oracle-roms}"
@@ -88,6 +98,8 @@ else
 fi
 if [[ -z "$exe" ]]; then echo "=== $game $run: MAME's half only (no build/cmake/hiraku-$game yet)"; exit 0; fi
 rtc="$(grep -o 'power-on time [0-9]*' "$m/log.txt" 2>/dev/null | head -1 | awk '{print $NF}' || true)"
+# Konami GS: MAME's -rtc (local time, as MAME's mktime reads it) in seconds since 1970
+[[ -z "$rtc" && -n "$gs_rtc" ]] && rtc="$(date -d "${gs_rtc:0:4}-${gs_rtc:4:2}-${gs_rtc:6:2} ${gs_rtc:8:2}:${gs_rtc:10:2}:${gs_rtc:12:2}" +%s)"
 args=(--frames $((quit + 1)) --out "$h" --script "$script" --nvram "$nv" "${extra[@]}")
 [[ -n "$rtc" ]] && args+=(--rtc "$rtc")
 systemd-run --user --scope -q -p MemoryMax=3G nice "$root/$exe" "${args[@]}" "$@" > "$h.log" 2>&1 || true

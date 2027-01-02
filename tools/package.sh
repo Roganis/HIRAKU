@@ -234,8 +234,8 @@ Settings > e-AMUSEMENT. They are bin/hiraku-server local, on this PC only (docs/
 
 Command line (the launcher shows each game's under its right-click menu):
     bin/hiraku-sys573 --game ddr3mj --window      (DJ Main games: bin/hiraku-djmain, Twinkle:
-                                                  bin/hiraku-twinkle; a build with one binary per
-                                                  game has bin/hiraku-<game>)
+                                                  bin/hiraku-twinkle, Konami GS: bin/hiraku-konamigs;
+                                                  a build with one binary per game has bin/hiraku-<game>)
     bin/hiraku-sys573 --game ddr3mj --window 3 --fullscreen --picture light   (F10: the CRT look)
     bin/hiraku-sys573 --help                      (all options)
 Each run prints its frame times when it ends. Smooth frames (display sync, on by default): every
@@ -246,7 +246,8 @@ Game data from a PC that has it already: tools/pack-data.py there (docs/PLAY.md)
 EOF
 if [ -d "$d/bin/resources" ]; then cat >> "$d/README.txt" <<'EOF'
 
-Konami Python games (pop'n music 9-14; bin/hiraku-python --game popn9 on the command line):
+Konami Python games (pop'n music 9-14, Dancing Stage Fusion, DrumMania V to V3, GuitarFreaks V2 and
+V3; bin/hiraku-python --game popn9 on the command line):
 add a game's folder (with or without its .py1) together with the folders bios (the arcade BIOS,
 COH-H31000) and keys (the MagicGate key files), which HIRAKU can't ship; later games find them.
 The default software renderer draws on the CPU; --renderer vk (or gl) on the GPU, with the

@@ -1540,6 +1540,16 @@ msgid ""
 "%3"
 msgstr ""
 
+#. %1 is the game's title, %2 the MAME set's name, %3 the paragraph on dropping the files
+#: launcher/games.cpp
+#, qt-format
+msgctxt "Game"
+msgid ""
+"HIRAKU has no data for %1 yet. You need your own dumps: the MAME ROM set \"%2\" (.zip, .7z or a folder) and its CompactFlash card (a CHD).\n"
+"\n"
+"%3"
+msgstr ""
+
 #. what the game's folder holds, in "...as the cabinet's drive holds it: %2" (C02, JAA, JAB, prog, data: folder names)
 #: launcher/games.cpp
 msgctxt "Game"
@@ -1961,6 +1971,12 @@ msgstr ""
 #: launcher/lightsdialog.cpp
 msgctxt "LightsDialog"
 msgid "MAME does not decode beatmania III's cabinet lamps yet, so only the board's diagnostic LEDs are known."
+msgstr ""
+
+#. Dance Dance Revolution's cabinet; Start and Panel Button 1-3 are lamp names, left in English
+#: launcher/lightsdialog.cpp
+msgctxt "LightsDialog"
+msgid "The game has one lamp a player for Start and the panel buttons beside it: a player's Start and Panel Button lamps light together."
 msgstr ""
 
 #: launcher/lightsdialog.cpp
@@ -5274,7 +5290,7 @@ msgstr ""
 
 #: launcher/settingsdialog.cpp
 msgctxt "SettingsDialog"
-msgid "Konami Python games (pop'n music 9-14, DrumMania V and V2)"
+msgid "Konami Python games (pop'n music 9-14, DrumMania V to V3, GuitarFreaks V2 and V3)"
 msgstr ""
 
 #: launcher/settingsdialog.cpp

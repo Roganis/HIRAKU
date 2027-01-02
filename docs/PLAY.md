@@ -143,6 +143,7 @@ The keys, with beatmania III as the example (each game's own are in its section)
 | Insert | the floppy disk: take it out, put it in |
 | Tab (hold) | fast-forward |
 | F11, Alt+Enter | fullscreen |
+| the mouse | its pointer goes 2.5 seconds after it last moved over the window; in full screen there is none |
 | F10 | picture: off, CRT light, CRT full, CRT analog |
 | F9 | the game's lights over the picture ([LIGHTS.md](LIGHTS.md)) |
 | F8 | the CRT shader's settings, changed while you play |
@@ -322,6 +323,8 @@ key of your own (**Settings > General > Game menu**).
 | pop'n stage | Select left / right | the outer buttons | Select OK |
 | DDR | the Up / Down panels | the Left / Right panels | Start |
 | DDR Solo | Select L / R, or Up / Down | the Left / Right panels | Start |
+| DDR Kids | Select L / R, or Up / Down | the Left / Right panels | Start |
+| Dancing Stage Fusion | Select L / R, or Up / Down | the Left / Right panels | Start |
 | Dance Maniax | Select L / R | the upper sensors | Start |
 | DrumMania | Select L / R, or hi-hat / cymbal | the toms | Start, or the snare |
 | GuitarFreaks | the neck's R / B | the neck's G | Start, or the pick |
@@ -375,7 +378,7 @@ about as loud as the others** (Settings > Audio, on by default; `--even-volume o
 | the others (the 64-bit pop'n music, ee'MALL) | 0 |
 
 A game that stands apart from its family can have its own in its `game.toml`: `[sound]` with
-`level_db = -2.5` (dB, replacing the family's). The log says which applies (`audio: level evened out: ...`).
+`level_db = -2.5` (dB, replacing the family's; Dancing Stage Fusion's is -10.5). The log says which applies (`audio: level evened out: ...`).
 
 ## Latency
 
@@ -643,6 +646,37 @@ it > **Boot once with the install cassette**, and Play.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-dance-revolution-3rdmix)
 
+## System 573: Dance Dance Revolution Solo
+
+The one-player cabinet with six panels: Solo Bass Mix (`ddrsbm`, CD `894jaa02`), Solo 2000
+(`ddrs2k` Asia with `905aaa02`, `ddrs2kj` Japan with `905jaa02`), 4thMIX Solo (`ddr4ms` Asia with
+`a33aba02`, `ddr4msj` Japan with `a33jba02`) and 4thMIX PLUS Solo (`ddr4mps`, CD `a34jba02`).
+The sets must be a current MAME's: an older collection's cassette files for Solo 2000 and 4thMIX
+Solo stop the game at an error, in MAME too.
+
+| Key | Dance Dance Revolution Solo |
+|---|---|
+| Arrows | the Left, Down, Up and Right panels |
+| Q / E | the Up-Left / Up-Right panels |
+| Z / C | Select left / right |
+| 1 | Start |
+| 5 | coin |
+| F2 / 9 | test / service |
+
+**First boot.**
+- Solo Bass Mix: at "INITIALIZE FLASH-ROM?" press Test (F2), as on 2ndMIX.
+- Solo 2000: **Play**; the launcher puts the install cassette in and the game installs itself with
+  nothing asked (about 2½ minutes; hold **Tab**). At **INFO 506**, stop it, then **Play** again.
+- 4thMIX Solo and 4thMIX PLUS Solo: the same, but the CD first offers to update the CD-ROM drive
+  (**NOTE 604**): press Test. The install takes about 6½ minutes to **INFO 506**. The next boot says
+  the clock's memory was cleared: 4thMIX Solo goes on by itself, 4thMIX PLUS Solo waits for Test.
+
+On Solo 2000 and 4thMIX Solo a credit is two coins on the Japanese sets and three on the Asian
+ones, until the test menu says otherwise. A dance pad is bound in Controls, Dance Dance Revolution Solo page. Not yet: a hands-on
+test with a six-panel pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-dance-revolution-solo)
+
 ## System 573: DrumMania 10th Mix
 
 Add the `drmn10m` set, the CD `d40jaa02` and the multi-session unit's CD `d40jba02` (and
@@ -730,6 +764,30 @@ Mambo a GoGo's Select is Left and Right, Start 1 or Return. The rental version (
 a rental service that isn't emulated: play `mamboagg`.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#system-573-dance-maniax-and-mambo-a-gogo)
+
+## Konami GS: Dance Dance Revolution Kids
+
+Add the MAME set `ddrkids` and its CompactFlash card, the CHD `gqan4_b-005`. There is no first
+boot to do: the game starts at its warning and title at once.
+
+| Key | Dance Dance Revolution Kids |
+|---|---|
+| Arrows | the Left, Down, Up and Right panels |
+| Z / C | Select left / right |
+| 1 | Start |
+| 5 | coin |
+| F2 / 9 | test / service |
+
+The board has no settings menu: difficulty, coins a credit, free play, the demo's sound and the
+number of stages are its sixteen DIP switches, in **Game > DIP switches…**. The game keeps
+nothing between runs, neither scores nor credits. Two hidden switches in the stage's corners
+(S1, S2) are in Controls, unbound: only the test menu's IO CHECK shows them.
+
+The machine is MAME's, as its interpreter runs it: MAME itself notes that on this board the music
+drifts from the steps and the picture is not exact, and HIRAKU has the same for now. Not yet: a
+hands-on play test, or a pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-gs-dance-dance-revolution-kids)
 
 ## Twinkle: beatmania IIDX
 
@@ -859,9 +917,65 @@ data folder holds `1`.
 
 Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-popn-music-914)
 
-## Konami Python 2: DrumMania V and V2
+## Konami Python 1: Dancing Stage Fusion
 
-DrumMania V and V2 run on the same core as pop'n music 9–14.
+Dancing Stage Fusion (Europe, 2005) runs on the same core as pop'n music 9–14, with a dance
+cabinet around it: four panels, Start and two menu buttons for each player.
+
+**Adding it:** drop the set's folder (with or without its `.py1`) on the launcher's window, with
+the `bios` and `keys` folders if no Python game was added before. Besides its disk the game needs
+its memory-card dongle (`kn00002.ps2`) and its security plug, the black dongle
+(`ds2430_black_*.u3`): without one of them HIRAKU says which is missing and adds nothing.
+
+| Key | Dancing Stage Fusion |
+|---|---|
+| Arrows | player 1's Left, Down, Up and Right panels |
+| Z / C | player 1's menu buttons, left and right (SELECT L / R) |
+| 1 | player 1's Start |
+| Keypad 4 2 8 6 | player 2's panels |
+| Keypad 7 / 9 | player 2's menu buttons |
+| 2 | player 2's Start |
+| 5 / 6 | coin, the first and the second slot (three coins make a credit) |
+| F2 / 9 | test / service |
+
+**Playing:** boot takes about 18 s. The menu buttons choose (style, song, difficulty), Start
+confirms. In the test menu player 1's menu buttons move, player 1's Start chooses, and player 2's
+menu buttons change a value.
+
+**What it keeps:** its settings, in its backup memory (the save folder). Its coin counts
+(BOOKKEEPING) only once its clock is set: test menu > CLOCK > SAVE AND EXIT, then BOOKKEEPING on.
+
+**Sound:** the game is much louder than pop'n music on the same machine (a stage measures about
+-7.5 LUFS), so it has a level of its own, -10.5 dB ([Sound levels](#sound-levels)).
+
+It has no e-AMUSEMENT and no card. Not yet: a hands-on play test, or a pad.
+
+Details: [PLAY-NOTES.md](PLAY-NOTES.md#konami-python-1-dancing-stage-fusion)
+
+## Konami Python 2: GuitarFreaks and DrumMania V to V3
+
+DrumMania V, V2 and V3 and GuitarFreaks V2 and V3 run on the same core as pop'n music 9–14.
+
+| Game | Its id | The disk's revision |
+|---|---|---|
+| DrumMania V | `drmnvj` | E02 2005-05-02 |
+| DrumMania V2 | `drmnv2j` | F02 2005-11-28 |
+| DrumMania V3 | `drmnv3ja` | F32 2006-07-26 |
+| GuitarFreaks V2 | `gtrfrkv2ja` | F03 2005-11-28 |
+| GuitarFreaks V3 | `gtrfrkv3ja` | F33 2006-07-26 |
+
+**GuitarFreaks** has the System 573 GuitarFreaks' controls ([the table](#system-573-guitarfreaks-11th-mix-and-session-play)):
+each guitar's three neck buttons, pick, wailing, effect knob and Start. The knob has three places
+here (the fourth is the third). Each guitar plays on its own speaker, guitar 1 on the left and
+guitar 2 on the right, and the music on both. If the music is too quiet against the guitars, raise
+SOUND VOLUME (BGM) in the test menu's SOUND OPTIONS. In test mode **P1 R/B** move, **P1 Start** chooses, **P2 R/B** change a
+value; INPUT CHECK is left with both Starts. Two coins make a credit. **DrumMania V3** has
+DrumMania V's controls and test mode.
+
+**e-AMUSEMENT:** DrumMania V and V2 have it (cards, players, scores). GuitarFreaks V2 and the two
+V3 games start online and read a card, but their players aren't kept yet: leave e-AMUSEMENT OFF
+in their test mode (the factory setting) to play
+([what works](PLAY-NOTES.md#konami-python-2-guitarfreaks-v2-and-v3-drummania-v3)).
 
 **Adding them:** drop MAME's set (`drmnvj.zip`, `drmnv2j.zip`, or its folder) and its hard disk
 CHD on the launcher's window together: HIRAKU finds the disk, the disk's ID, the NVRAM and the two
@@ -872,9 +986,12 @@ once, as for Python 1: no MAME set has the keys. When a file is missing HIRAKU s
 it is and its usual name. **Making a `.py2` by hand** (Notepad, "All files", an example with every
 key, the mistakes seen): [PYTHON.md](PYTHON.md#making-the-py2-file-by-hand). From a terminal:
 `tools/ingest.py drmnvj.zip e02_jaa_2005050201.chd`, `tools/ingest.py /path/to/drmnvj.py2`, or
-`tools/ingest.py --write-py2 FOLDER` (writes the `.py2` for the files there).
+`tools/ingest.py --write-py2 FOLDER` (writes the `.py2` for the files there). The game is told by
+the disk itself, whatever its files are called: a DrumMania V3 and a GuitarFreaks V3 disk hold
+the same older games and differ only in the last one installed. A set of another revision of the
+same game (`drmnv3j.zip` with the 2006-07-26 disk) adds the game too.
 
-## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS
+## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS and 18 and 20 China
 
 HIRAKU runs Konami's own Windows program, under Wine on Linux, with its own window, sound,
 controls and cards around it.
@@ -952,6 +1069,8 @@ start and run.
 | 14 GOLD | `GLD` | IC |
 | 15 DJ TROOPERS | `HDD` | IC |
 | 16 EMPRESS | `I00` | IC |
+| 18 Resort Anthem (China) | `contents` | none |
+| 20 tricoro (China) | `contents` | none |
 
 - A new cabinet starts set up, and test mode's changes are kept. They play offline with movies,
   both players' keys, turntables, Effect, VEFX and the effector sliders.
@@ -971,6 +1090,11 @@ start and run.
   default (HIRAKU's server gave RED none before, which RED took as its first phase: by its program,
   no 9th or 10th dan); a change counts from the game's next start.
 - Not yet: KONAMI ID, rivals, most rankings; lamps and ticker unchecked. Under Wine only so far.
+- **18 and 20 China:** an unpacked copy of the program is needed (its strings in the clear; 18's
+  packed copy is not taken and does not start), in `contents/modules` beside `contents/data`.
+  There is no e-AMUSEMENT for them. The games name their whole `D:\JDZ-001` drive, so HIRAKU maps
+  it to the dump's folder, after the data, the program's copy and the backup drives: anything a
+  game writes under that drive outside its data goes into the dump's folder.
 
 **ee'MALL 1st Avenue** (Konami's e-AMUSEMENT shop station, the C33 cabinet): drop the station's
 drive D (the folder holding `C33`, or `C33` itself). An extracted C: drive isn't needed. Its backup

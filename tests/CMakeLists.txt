@@ -73,6 +73,14 @@ if(TARGET hiraku_hidout)
   add_test(NAME hid_devices COMMAND test_hidout)
 endif()
 
+# GuitarFreaks and DrumMania's card units on Konami Python 2 (runtime/python/acioicca.h, gfdmcard.h):
+# the games' own packets, one reader and two on a bus
+add_executable(test_python_card_units python/test_card_units.cpp ${CMAKE_SOURCE_DIR}/runtime/python/acioicca.cpp
+               ${CMAKE_SOURCE_DIR}/runtime/python/gfdmcard.cpp)
+target_include_directories(test_python_card_units PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_link_libraries(test_python_card_units PRIVATE hiraku_sys)
+add_test(NAME python_card_units COMMAND test_python_card_units)
+
 # Konami ACIO devices on the PC (runtime/host/acio.h). Real card readers: the serial reader's dialogue against a pretend reader on a pseudo-terminal
 # (Linux only: Windows has no pseudo-terminals to pretend with)
 if(NOT WIN32)
@@ -689,6 +697,11 @@ add_test(NAME pc_game_paths COMMAND test_gamepath)
 add_executable(test_gonepaths pc/test_gonepaths.cpp)
 target_include_directories(test_gonepaths PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 add_test(NAME pc_gone_paths COMMAND test_gonepaths)
+# A whole PC drive's folder (runtime/pc/drivepath.h): a dump without the folders data_as names
+# must not put the drive above the dump
+add_executable(test_drivepath pc/test_drivepath.cpp)
+target_include_directories(test_drivepath PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+add_test(NAME pc_drive_paths COMMAND test_drivepath)
 
 # The PC game's process (runtime/pc/process.h): ended with hiraku-pc however hiraku-pc ends, stopped alone
 add_executable(test_game_process pc/test_game_process.cpp ${CMAKE_SOURCE_DIR}/runtime/pc/process.cpp)
@@ -978,6 +991,8 @@ if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)
   add_test(NAME ingest_pc64 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_pc64.py)
   # ... and the ee'MALL station's drive (C33/JAx, its data the C33 folder), as its backup holds it
   add_test(NAME ingest_eemall COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_eemall.py)
+  # ... and the IIDX China games: a title another region holds needs its second string too
+  add_test(NAME ingest_china COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ingest_china.py)
 endif()
 # tools/ingest.py --place: a game's folder moved into dumps/ or read where it is
 if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)

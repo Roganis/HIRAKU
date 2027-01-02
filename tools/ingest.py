@@ -16,7 +16,7 @@ extracted with MAME's chdman (memory-capped) into dumps/<game>/.
 The game is found by
 - its program, for Firebeat: the CD holding HIKARU.EXE / FIREBEAT.EXE, unpacked
   and matched by SHA-1 against games/*/game.toml;
-- the MAME set's name otherwise (DJ Main, System 573, Twinkle), or a CHD's name;
+- the MAME set's name otherwise (DJ Main, System 573, Twinkle, Konami GS), or a CHD's name;
 - for Konami Python, the EE program on the disk (boot record C, tools/pythonfs.py).
 Each image gets its role from what it is: a hard disk is beatmania III's sound
 board disk or DJ Main's IDE disk, a DVD pop'n music's, a second CD ParaPara's
@@ -225,7 +225,7 @@ def lacking_roms(set_name: str | None, missing: list[str]) -> str:
 def disk_names(game: dict) -> list[str]:
     """The game's disks, by MAME's names (its game.toml's)."""
     cd, hdd = game.get("cd", {}), game.get("hdd", {})
-    names = [n for n in (hdd.get("chd"), cd.get("chd"), cd.get("msu_chd"), cd.get("hdd_chd"), cd.get("video_chd"),
+    names = [n for n in (hdd.get("chd"), game.get("cf", {}).get("chd"), cd.get("chd"), cd.get("msu_chd"), cd.get("hdd_chd"), cd.get("video_chd"),
                          cd.get("install_chd"), cd.get("install2_chd")) if n]
     if game.get("core") == "python":   # Konami Python: its disk's name in game.toml, and in MAME's set
         names += [n for n in [game.get("python", {}).get("hdd")] if n]
@@ -238,11 +238,13 @@ def disk_names(game: dict) -> list[str]:
 
 
 def python2_clones(mame: str) -> list[str]:
-    """MAME's clones of a Konami Python 2 set (its other revisions: each a disk of the same game)"""
+    """MAME's other revisions of a Konami Python 2 set (each a disk of the same game): its clones,
+    or, for a clone (drmnv3ja), its parent and the parent's other clones"""
     sets = mameset.load()
     if sets.get(mame, {}).get("board") != "python2":
         return []
-    return [s for s, m in sets.items() if s != mame and m.get("board") == "python2" and mame in mameset.chain(s)]
+    parent = [s for s in mameset.chain(mame) if sets[s].get("board") == "python2" and sets[s].get("disks")][-1]
+    return [s for s, m in sets.items() if s != mame and m.get("board") == "python2" and parent in mameset.chain(s)]
 
 
 def has_set(out: str, gid: str) -> bool:
@@ -510,6 +512,57 @@ def ingest_twinkle(args, hint: dict | None = None) -> int:
             print(f"ERROR    no {what}")
             return 1
     order = ["core", "family", *keys, "dongle_type", "dvd_port", "cd", "video_cd", "video_dvd", "hdd", "hdd_chs"]
+    with open(machine_path, "w", newline="\n") as fh:   # \n on Windows too: dumps move between PCs
+        for k in order:
+            if k in machine:
+                fh.write(f"{k}={machine[k]}\n")
+    print(f"wrote    {os.path.relpath(machine_path, ROOT)}")
+    return 0
+
+
+def ingest_konamigs(args, hint: dict | None = None) -> int:
+    """A Konami GS game (Dance Dance Revolution Kids): the MAME set (the SH-3's boot ROM, the
+    RTC's backup memory) and the CompactFlash card, a hard disk CHD (or its raw image) with the
+    game's program and data, read where it is kept."""
+    set_name = set_name_of(args.romset) if args.romset else None
+    game = forced_game(args, "konamigs") or given_game(hint, "konamigs") or next((g for g in all_games() if g.get("core") == "konamigs" and g.get("mame") == set_name), None)
+    if game is None:
+        print(f"game     unknown - no Konami GS games/*/game.toml has mame = \"{set_name}\"")
+        return 1
+    gid = game["id"]
+    print(f"game     {gid}: {game['title']} (Konami GS)")
+    outdir = os.path.join(args.out, gid)
+    names = set_roms(args, outdir, game.get("mame") or set_name)
+    roms = game["roms"]
+    keys = ("program", "rtc")
+    missing = [roms[k] for k in keys if roms.get(k) and roms[k] not in names]
+    if missing:
+        print(f"ERROR    {lacking_roms(game.get('mame') or set_name, missing)}")
+        return 1
+    machine_path = os.path.join(outdir, "machine.txt")
+    machine: dict[str, str] = {}
+    if os.path.exists(machine_path):
+        with open(machine_path) as fh:
+            machine = dict(l.rstrip("\n").split("=", 1) for l in fh if "=" in l)
+    machine.update(core="konamigs", family=game["family"])
+    for k in keys:
+        if roms.get(k):
+            machine[k] = roms[k]
+    if game.get("board", {}).get("dsw") is not None:   # the DIP switches' defaults (the launcher's --dip changes them)
+        machine["dsw"] = f"0x{game['board']['dsw']:04x}"
+    if getattr(args, "cf", None):
+        machine["cf"] = media_path(args.cf, outdir)
+    # the card's geometry, as MAME's drive gets it from the CHD's GDDD metadata (a raw image
+    # extracted from it: the CHD's, taken before; else 16 heads and 32 sectors, as the card has)
+    if getattr(args, "cf_chs", None):
+        machine["cf_chs"] = ",".join(map(str, args.cf_chs))
+    elif machine.get("cf") and not machine.get("cf_chs"):
+        img = os.path.join(outdir, machine["cf"]) if not os.path.isabs(machine["cf"]) else machine["cf"]
+        machine["cf_chs"] = f"{os.path.getsize(img) // (16 * 32 * 512)},16,32"
+    if not machine.get("cf"):
+        print(f"ERROR    no CompactFlash card: add {game['cf']['chd']}.chd")
+        return 1
+    order = ["core", "family", *keys, "dsw", "cf", "cf_chs"]
     with open(machine_path, "w", newline="\n") as fh:   # \n on Windows too: dumps move between PCs
         for k in order:
             if k in machine:
@@ -1066,6 +1119,8 @@ def ingest_python2_keys(args, g: dict, base: str) -> int:
     machine = {"core": "python", "board": "python2", "family": game["family"], "name": g.get("Name", game["title"]),
                "game_id": g.get("GameId", ""),
                "input_type": g.get("InputType", str(game.get("python", {}).get("input_type", 0)))}
+    if game.get("python", {}).get("card_unit"):   # V3's IC card readers (runtime/python/acioicca.h)
+        machine["card_unit"] = game["python"]["card_unit"]
     for name, src in files.items():
         if name == "hdd":
             machine[name], how = place_disk(args, src, os.path.join(outdir, os.path.basename(src)), "link")
@@ -1075,7 +1130,7 @@ def ingest_python2_keys(args, g: dict, base: str) -> int:
             machine[name] = "rom/" + os.path.basename(src)
     if "nvram" not in machine:
         print("note     no NvRamPath: the BIOS will stop at its first-time language setup (docs/PYTHON.md)")
-    order = ["core", "board", "family", "name", "game_id", "input_type", "hdd", "hdd_id", "ilink_id", "nvram",
+    order = ["core", "board", "family", "name", "game_id", "input_type", "card_unit", "hdd", "hdd_id", "ilink_id", "nvram",
              "dongle_black", "dongle_white", "bios", "keys"]
     return finish_python(args, base, outdir, machine, order, 2)
 
@@ -1160,6 +1215,24 @@ def python_keys(args, base: str, board: int) -> tuple[str | None, list[str]]:
     return best
 
 
+# What a Python 1 game cannot start without, besides its disk: the memory-card dongle (the arcade
+# BIOS boots the game from it, and stops at "Boot Program Error / Dongle Card Does Not Exist"
+# without it), and what its game.toml lists ([python] needs: a game that stops at "Security Error
+# ... Unable to locate security plug" without its black dongle). Tried with Dancing Stage Fusion,
+# one file left out a run (2026-12-23): it starts without the board's boot ROM and config ROM, the
+# card's ID and the backup RAM (the emulator makes them up; the game says its backup memory was
+# initialised).
+PY1_NEEDED = {"memcard": "the memory-card dongle (kn00002.ps2; a .py1's MemoryCardDonglePath)",
+              "external_dongle": "its security plug, the black dongle (ds2430_black_<code>.u3; ExternalDonglePath)",
+              "internal_dongle": "the white dongle (ds2430.u3; InternalDonglePath)"}
+
+
+def python1_lacking(game: dict, files: dict) -> list[str]:
+    """What a Python 1 game needs and these files (machine.txt key -> path) lack, each said plainly"""
+    need = ["memcard"] + [k for k in game.get("python", {}).get("needs", []) if k != "memcard"]
+    return [PY1_NEEDED.get(k, k) for k in need if k not in files]
+
+
 def ingest_python1(args, g: dict, base: str) -> int:
     """A Konami Python 1 game from its .py1's keys (paths relative to base)."""
     import pythonfs
@@ -1189,6 +1262,10 @@ def ingest_python1(args, g: dict, base: str) -> int:
         return 1
     gid = game["id"]
     print(f"game     {gid}: {game['title']} (Konami Python, EE program {ee_sha1[:12]})")
+    if lacking := python1_lacking(game, files):
+        print(f"ERROR    {game['title']} ({gid}) cannot start without {' and '.join(lacking)}: put "
+              f"{'it' if len(lacking) == 1 else 'them'} in the set's folder and add the game again")
+        return 1
     PY_ADDED.add(gid)
     outdir = os.path.join(args.out, gid)
     for sub in ("rom", "bios", "keys"):
@@ -1701,6 +1778,10 @@ def shared_disk(out: str, game: dict, name: str, games: list[dict]) -> str | Non
     return None
 
 
+# the cores whose games are MAME sets with disks read in place (--keep-chd, --copy-chd, --place)
+MAME_SET_CORES = ("djmain", "sys573", "twinkle", "konamigs")
+
+
 def ingest_auto(args, inputs: list[str]) -> int:
     games = all_games()
     files = gather(inputs, {g["mame"] for g in games if g.get("mame")})
@@ -1750,11 +1831,11 @@ def ingest_auto(args, inputs: list[str]) -> int:
     dest = os.path.join(args.out, hint["id"] if hint else INCOMING)
     media = []   # (path, kind)
     disk_of = {}  # extracted image -> MAME's disk name (a renamed CHD's too)
-    # --keep-chd: DJ Main, System 573 and Twinkle read their CHDs in place (runtime/dev/image.h),
+    # --keep-chd: DJ Main, System 573, Twinkle and Konami GS read their CHDs in place (runtime/dev/image.h),
     # so nothing is extracted; Firebeat's program CD still is (its program is unpacked from it).
     # --copy-chd (the launcher's): the same, from the CHD's copy in dumps/<game>/ (a hard link
     # where it can be: no copying on the same disk), so the files given can go afterwards
-    keep = (args.keep_chd or args.copy_chd or args.place) and hint is not None and hint.get("core") in ("djmain", "sys573", "twinkle")
+    keep = (args.keep_chd or args.copy_chd or args.place) and hint is not None and hint.get("core") in MAME_SET_CORES
     unpacked = []   # the images this run extracted
     if not keep:    # CDs first: a Firebeat program CD that is no game's stops the run before a DVD is unpacked
         kinds = {}
@@ -1818,9 +1899,10 @@ def ingest_auto(args, inputs: list[str]) -> int:
         if getattr(args, flag):
             media.append((getattr(args, flag), kind))
 
-    # DJ Main, System 573, Twinkle: the disks need the game's MAME set (its BIOS, cassette, dongle...),
-    # given with them or added before. Without it they wait in dumps/<game>/ for the set on its own.
-    if hint and hint.get("core") in ("djmain", "sys573", "twinkle"):
+    # DJ Main, System 573, Twinkle, Konami GS: the disks need the game's MAME set (its BIOS, cassette,
+    # dongle, boot ROM...), given with them or added before. Without it they wait in dumps/<game>/ for
+    # the set on its own.
+    if hint and hint.get("core") in MAME_SET_CORES:
         outdir = os.path.join(args.out, hint["id"])
         if not romsets and not has_set(args.out, hint["id"]):
             try:
@@ -1957,6 +2039,18 @@ def ingest_auto(args, inputs: list[str]) -> int:
         rc = ingest_twinkle(args, hint)
         move_set(args, hint["id"]) if rc == 0 else undo_moves()
         return rc
+    if core == "konamigs":
+        # the CompactFlash card: a hard disk CHD, by its name, else the one hard disk given
+        stem = lambda p: disk_of.get(p) or os.path.splitext(os.path.basename(p))[0]
+        cf_name = hint.get("cf", {}).get("chd")
+        args.cf = next((p for p, k in media if k == "hd" and stem(p) == cf_name), None) or \
+            next((p for p, k in media if k == "hd"), None)
+        cf_chd = next((c for c in chds if stem(c) == cf_name), None) or \
+            next((c for c in chds if chd.info(c).kind == "hd"), None)
+        args.cf_chs = chd.geometry(cf_chd) if cf_chd else None
+        rc = ingest_konamigs(args, hint)
+        move_set(args, hint["id"]) if rc == 0 else undo_moves()
+        return rc
     if core == "pc":
         print(f"ERROR    {hint['title']} ({hint['id']}) is a PC game: it is added from its own folder, as the "
               "cabinet's drive holds it, not from a MAME set or disk images")
@@ -2004,9 +2098,9 @@ def main() -> int:
                     "whose name is the parent's")
     ap.add_argument("--keep-unknown", action="store_true", help="Firebeat: a program no games/*/game.toml has is kept "
                     "as dumps/unknown-<sha1>/ (bringing a new game up) instead of being refused")
-    ap.add_argument("--keep-chd", action="store_true", help="DJ Main, System 573, Twinkle: read the CHDs where they are "
+    ap.add_argument("--keep-chd", action="store_true", help="DJ Main, System 573, Twinkle, Konami GS: read the CHDs where they are "
                     "instead of extracting them (the game then needs them there)")
-    ap.add_argument("--copy-chd", action="store_true", help="DJ Main, System 573, Twinkle: link or copy the CHDs into "
+    ap.add_argument("--copy-chd", action="store_true", help="DJ Main, System 573, Twinkle, Konami GS: link or copy the CHDs into "
                     "dumps/<game>/ and read them there, instead of extracting them (what the launcher does)")
     ap.add_argument("--place", choices=("move", "stay"), help="the files a game reads as they are (CHDs, disks, a PC "
                     "game's folder) moved into dumps/<game>/ with its ROM set, or left where they are (read there); "
@@ -2155,14 +2249,15 @@ def pc_folder(folder: str) -> tuple[dict, str, str] | None:
 
 def revision_game(path: str) -> dict | None:
     """The game a revision's program is (IIDX 9th style, 10th style and RED are all bm2dx.exe): the
-    one whose game.toml's mark (a string in its program: its model's module names) is in it. A
+    one whose game.toml's mark (a string in its program: its model's module names) is in it, and
+    its mark_also too where it has one (a title another region's program also holds). A
     program packed or changed by someone since (RED's JAB: rebuilt in 2006, PECompact) has none of
     its strings in the clear and isn't taken."""
     with open(path, "rb") as fh:
         program = fh.read()
     for g in all_games():
         pc = g.get("pc", {})
-        if pc.get("layout") == "revisions" and pc.get("exe", "").lower() == os.path.basename(path).lower() and pc.get("mark", "").encode() in program:
+        if pc.get("layout") == "revisions" and pc.get("exe", "").lower() == os.path.basename(path).lower() and pc.get("mark", "").encode() in program and pc.get("mark_also", "").encode() in program:
             return g
     return None
 
@@ -2193,8 +2288,9 @@ def revisions_folder(folder: str) -> tuple[dict, str, str] | None:
             print(f"note     {d}: not a revision's folder by its name, left aside")
     _, program, game = max(named or programs, key=lambda p: p[0])
     if not named:
-        print(f"note     {program}: not a revision's folder by its name (three letters, as JAD); "
-              "a program changed since the cabinet may not start")
+        print(f"note     {program}: not a revision's folder by its name (three letters, as JAD); " +
+              ("an unpacked copy of the program is the one that runs" if game["pc"].get("unpacked")
+               else "a program changed since the cabinet may not start"))
     if game["pc"].get("data_folder") == "..":   # (ee'MALL: the drive's C33 folder holds JAx and its data)
         return game, os.path.abspath(program), os.path.abspath(os.path.dirname(program))
     if not datas:
@@ -2473,9 +2569,14 @@ def ingest_pc(args, game: dict, program: str, data: str) -> int:
     lines = ["core=pc", f"family={game.get('family', 'pcpopn')}", f"exe={pc['exe']}", f"program={program}",
              f"data={data}", f"drive={pc.get('drive', 'D:' + chr(92) + gid)}", f"save_drive={pc.get('save_drive', 'E:' + chr(92))}"]
     lines += [f"{k}={pc[k]}" for k in ("save_drive2", "data_as", "board", "io", "security") if k in pc]
+    if pc.get("map_drive"):   # the game names its whole drive, not only its data (runtime/pc/core.cpp)
+        lines.append("map_drive=1")
     if "sidcode" in pc:   # the cabinet's software id: the model's, the revision's letter added (JAD: D),
-        rev = os.path.basename(program)   # or from GOLD on the revision's folder, a date (2007072301)
-        lines.append(f"sidcode={pc['sidcode']}:{rev if rev.isdigit() else rev[-1:].upper()}")
+        sid = pc["sidcode"]   # or from GOLD on the revision's folder, a date (2007072301). A code already
+        if not sid.rsplit(":", 1)[-1].isdigit():   # ending in its date is complete (the China games: modules is no revision)
+            rev = os.path.basename(program)
+            sid += f":{rev if rev.isdigit() else rev[-1:].upper()}"
+        lines.append(f"sidcode={sid}")
     with open(os.path.join(outdir, "machine.txt"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
     print(f"game     {gid}: {game.get('title', gid)} (a PC game)")

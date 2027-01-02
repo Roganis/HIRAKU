@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""tools/ingest.py and the ee'MALL station's drive (games/eemall: the C33 cabinet): its program in
+"""tools/ingest.py and the ee'MALL station's drive (games/eemall: the C33 cabinet; games/eemall2, 2nd avenue, at the end): its program in
 C33/JAx/ by revision, its data the C33 folder itself (no data/ of its own). Given as the station's
 backup (an extracted C: beside D/C33), as D, or as C33: machine.txt names the newest revision's
 program, C33 as the data, the drives and the board. Moved into dumps/: the C33 folder goes. A folder
@@ -94,6 +94,30 @@ try:
     rc, log = ingest(out, alone)
     check(rc == 0 and machine(out).get("program") == os.path.join(c33a, "JAEC") and "may not start" in log,
           "(f) JAEC alone: taken, with a note", log)
+
+    # (g) 2nd avenue (games/eemall2: D33/JAx/eemall2.exe, the same cabinet), given as the backup (D
+    # beside E), as D and as D33: its own game, D33 the data; moved, the D33 folder goes
+    def station2(top):
+        for d in ("D/D33/resource/graph", "D/D33/boot", "D/D33/JAA", "E/D33"):
+            os.makedirs(os.path.join(top, d), exist_ok=True)
+        open(os.path.join(top, "E", "D33", "made-up.bin"), "w").close()
+        with open(os.path.join(top, "D", "D33", "JAA", "eemall2.exe"), "wb") as f:
+            f.write(b"MZ" + b"\0" * 62 + b"GQC33 D33:J:A:A made up\0")   # (it names 1st Avenue's plug too)
+        return os.path.join(top, "D", "D33")
+    top2 = os.path.join(T, "second")
+    d33 = station2(top2)
+    want2 = dict(want, exe="eemall2.exe", program=os.path.join(d33, "JAA"), data=d33, drive="D:\\D33", data_as="D:\\D33")
+    for name, given in (("g1", top2), ("g2", os.path.join(top2, "D")), ("g3", d33)):
+        shutil.rmtree(out, ignore_errors=True)
+        rc, log = ingest(out, given)
+        check(rc == 0 and machine(out, "eemall2") == want2 and not machine(out),
+              f"({name}) {os.path.relpath(given, T)}: 2nd avenue, D33 the data", f"{machine(out, 'eemall2')}\n{log}")
+    shutil.rmtree(out, ignore_errors=True)
+    rc, log = ingest(out, "--place", "move", top2)
+    m = machine(out, "eemall2")
+    moved = os.path.join(out, "eemall2", "D33")
+    check(rc == 0 and m.get("data") == moved and os.path.isfile(os.path.join(moved, "JAA", "eemall2.exe")) and not os.path.exists(d33),
+          f"(g4) moved: D33 into dumps/eemall2/ ({m.get('data')})", log)
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

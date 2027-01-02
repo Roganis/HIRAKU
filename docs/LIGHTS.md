@@ -35,12 +35,14 @@ The names are the ones lights files and the socket use (table: `runtime/shell/ca
 | pop'n stage (DJ Main) | Button Lamp 1–10, Left/Middle/Right Selection Lamp, Left/Right Red-Green Light, Left/Right Yellow-Blue Light (the four lights the IO TEST names after buttons 1–4); Light B13–B15 not seen lit in a test |
 | pop'n music 9–14 (Konami Python) | Button Lamp 1–9, Top Lamp 1–5, Side Lamp 1–4: the same names again. Read off the game's LAMP CHECK (test mode, I/O CHECK): SW-LAMP 1–9, HI-LAMP 1–5, LEFT-LAMP 1–2 then RIGHT-LAMP 1–2. Which top lamp is topmost isn't known |
 | beatmania IIDX (Twinkle and PC) | P1 Key Lamp 1–7, P2 Key Lamp 1–7, P1/P2 Start Lamp, VEFX Lamp, Effect Lamp, Credit Lamp, Spotlight 1–8, Neon, Board LED 1–9 |
-| Dance Dance Revolution (System 573) | P1/P2 Foot Up, Left, Right and Down, P1/P2 Start Lamp, Body Left/Right Low/High, Speaker Neon (as MAME names them). A side's Left and Right buttons have no lamp of their own: see "One lamp, several LEDs" below |
+| Dance Dance Revolution (System 573) | P1/P2 Foot Up, Left, Right and Down, P1/P2 Start Lamp, Body Left/Right Low/High, Speaker Neon (as MAME names them), and P1/P2 Panel Button 1–3 Lamp: the buttons beside Start. The game drives one lamp a side for all of them (2ndMIX's lamp check lists START 1P and START 2P only), so they light with that side's Start Lamp |
+| Dancing Stage Fusion (Konami Python) | P1/P2 Foot Up, Left, Right and Down, P1/P2 Start Lamp, Body Left/Right Low/High, Speaker Neon: the System 573 cabinet's names. Read off the game's LAMP CHECK (test mode, I/O CHECK), which lists FOOT 1P UP to FOOT 2P RIGHT, START 1P, START 2P, BODY RIGHT LOW, BODY RIGHT HIGH, BODY LEFT LOW, BODY LEFT HIGH and SPEAKER, and lights them one at a time. P1/P2 Select L Lamp and Select R Lamp, the menu buttons beside Start, have no output of their own: they light with that side's Start Lamp |
 | Dance Dance Revolution Solo | Extra Ball 1–4, Speaker, Start Lamp, Body Center/Left/Right |
+| Dance Dance Revolution Kids | Select Left Lamp, Start Lamp, Select Right Lamp, Lamp L1–L3, Lamp R1–R3, Coin Counter. Read off the game's LAMP CHECK (test mode), which lists BUTTON LEFT, START, RIGHT and LAMP L1–R3: the lamp it selects is lit. Which cabinet lights L1–R3 are isn't known; the coin counter pulses once a coin |
 | Dance Maniax | Blue IO Lamp 0–11, Red IO Lamp 0–11 (the sensors), Spot Light Yellow/Blue/Pink, P1/P2 Start Lamp, and the Left and Right buttons' lamps: Left 0, Right 0, Left 1, Right 1, numbered as MAME's outputs. By their bits Left 1 and Right 1 sit beside P1 Start Lamp, Left 0 and Right 0 beside P2 Start Lamp; which side each is on isn't checked: F9 in the game shows it |
 | Mambo a GoGo | Conga Left/Centre/Right, Fire Lamp Left/Right, Fire Fan Left/Right, Start Lamp, Select Left Lamp, Select Right Lamp |
 | DrumMania (System 573) | Hi-Hat, High Tom, Low Tom, Snare, Cymbal, Start Lamp, Select Lamp (one lamp for both select buttons), Spot Left/Right, Neon Top, Neon Woofer |
-| GuitarFreaks (System 573) | Spot Left, Spot Right, Start Lamp P1, Start Lamp P2 |
+| GuitarFreaks (System 573, and V2 and V3 on Konami Python 2) | Spot Left, Spot Right, Start Lamp P1, Start Lamp P2 |
 
 Every cabinet also has **Status LED 1–8**: the board's diagnostic LEDs, which blink while the game runs, except the Konami Python ones (the interface board's LEDs aren't emulated).
 
@@ -76,10 +78,10 @@ Which one is the first: by serial number if the controllers have serial numbers 
 
 A lamp can light any number of LEDs: several outputs on its line, on one controller or on several. In the launcher, assign the lamp again to add an LED (**×** clears them all).
 
-This is also how to light a button the game has no lamp for. Dance Dance Revolution, for example, drives one lamp for each side's panel (its own lamp check lists them as START 1P and START 2P), and none for the Left and Right buttons beside Start. To light all three of a side's buttons, give `P1 Start Lamp` the three LEDs:
+This is also how to light a button the game has no lamp for: give its LED to a lamp that is lit when you want it. For example, to light two LEDs with player 1's Start:
 
 ```
-P1 Start Lamp = hid:1ccf:8048:0/8, hid:1ccf:8048:0/9, hid:1ccf:8048:0/10
+P1 Start Lamp = hid:1ccf:8048:0/8, hid:1ccf:8048:0/9
 ```
 
 If a controller's LED isn't in the Assign dialog's list at all, tick **Show every output** there (below).

@@ -135,9 +135,9 @@ install: the folder runs as itself wherever it is moved, a USB stick included), 
 %LOCALAPPDATA%\hiraku. Updating: the launcher says when a new release is out (Help > Check for updates), and
 puts it in this folder itself; your games (dumps\), saves and settings stay as they are.
 
-Konami Python games (pop'n music 9-14, DrumMania V/V2): add the game's folder together with the
-folders bios (the arcade BIOS) and keys (the MagicGate key files), which HIRAKU can't ship. They
-need a graphics driver with Vulkan (any current one).
+Konami Python games (pop'n music 9-14, Dancing Stage Fusion, DrumMania V to V3, GuitarFreaks V2 and
+V3): add the game's folder together with the folders bios (the arcade BIOS) and keys (the MagicGate
+key files), which HIRAKU can't ship. They need a graphics driver with Vulkan (any current one).
 
 The e-AMUSEMENT pages (the server inside HIRAKU's settings, the cards and their PINs, the players
 and their scores) open in your browser from the launcher: File > Open the e-AMUSEMENT pages, or
@@ -146,8 +146,8 @@ Settings > e-AMUSEMENT. They are bin\hiraku-server local, on this PC only (docs\
 Command line, from a command prompt in this folder (the launcher shows each game's under its
 right-click menu):
     bin\hiraku-sys573 --game ddr3mj --window      (DJ Main games: bin\hiraku-djmain, Twinkle:
-                                                  bin\hiraku-twinkle; a build with one binary per
-                                                  game has bin\hiraku-<game>)
+                                                  bin\hiraku-twinkle, Konami GS: bin\hiraku-konamigs;
+                                                  a build with one binary per game has bin\hiraku-<game>)
     bin\hiraku-sys573 --help                      (all options)
 EOF
 check_build_paths "$root" "$d/bin"

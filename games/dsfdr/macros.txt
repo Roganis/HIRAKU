@@ -1,0 +1,14 @@
+# Dancing Stage featuring Disney's RAVE: the test menu's hidden switch. The game's own rule (its menu
+# routine at 0x80044F24): 2P's left and right select buttons held, then TEST. 1P's two move the menu's
+# cursor, so holding those only makes it run. In the game window: Ctrl+1 (runtime/host/macro.h).
+
+macro "MANIAC MODE"
+  text "Test menu (press Test first): MANIAC MODE on, and off again the next time. The words show at the top left."
+  hold "P2 Button 2"
+  hold "P2 Button 3"
+  wait 10
+  press "Service Mode"
+  wait 10
+  release "P2 Button 2"
+  release "P2 Button 3"
+end

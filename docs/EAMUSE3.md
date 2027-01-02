@@ -1386,6 +1386,61 @@ library, from the RAM of a running game (no symbols; the addresses are where it 
   player's totals and each song and seqmode's best score, combo and percentage, and its plays
   (`gfdmv-GDID`); the players in `gfdmv-cards`.
 
+## GuitarFreaks V2's later revisions and V3
+
+GuitarFreaks V2 (`F03:J:A:A:2005112800`), DrumMania V3 (`F32:J:A:A:2006072600`) and GuitarFreaks V3
+(`F33:J:A:A:2006072600`), seen in HIRAKU's core with e-AMUSEMENT ON. They share DrumMania V's
+transport (above: the keepalive, `ntp`, the cabinet's address) but not its calls. **Answered so
+far: the start-up, and V3's first card call. The players are not** (the list at the end).
+
+- **facility get** (all three): the library imports nine fields, each of its type (the table at
+  `0x1ae1e0` in DrumMania V3: `location/id`, `location/country`, `location/region`, `line/id`,
+  `public/name` text; `portfw/globalip` ip4; `portfw/globalport`, `portfw/privateport` u16;
+  `public/flag` u8, as `__type`); pop'n music 14's untyped form stops the start-up at 5-2009.
+- **shopinfo regist.** GuitarFreaks V2 sends `<shop eashopcode hardwareid name oprtime playtime pref
+  softwareid systemid/>` and reads a `<code cabid eashopcode facilitycode/>` back (`0xb0f3dc`;
+  without it "データを取得できませんでした" four times, then attract). V3 sends the same as typed
+  elements under `<shop>` and reads `<data><cabid __type="u32"/><locationid __type="str"/></data>`
+  (`0x18d9cc0`).
+- **demodata get.** GuitarFreaks V2: `<shop cabid eashopcode/>`; an answer with nothing in it
+  does. V3: `<shop><locationid/></shop><hitchart_nr/><shopranking_nr/>` (40 each); an answer
+  with nothing in it is refused once ("データを取得できませんでした") and the game goes on to
+  attract with the e-AMUSEMENT logo. What its reader takes (`0x18da534`): `mode`, `hitchart`
+  (`nr@`, `start`, `end`, `data`: `musicid`, `last1`), `shopranking`, `gitadoking` (`round`,
+  `state`, `preli_start`, `preli_end`, `final_start`, `final_end`), `kakushi/music`, `free_music`,
+  `bossdata/division`, `bossdata/border`, `charabattle` (`division`, `state`, `start`, `end`),
+  `info/message`.
+- **gameinfo get** (V3, twice as a credit starts): `<shop><locationid/><cabid/></shop>`; reads
+  `mode`, `free_music`, `bossdata`, `battle_music_level`, `gitadoking`, `charabattle`,
+  `shopranking`, `kakushi`. Answered with nothing in it; a credit without a card plays.
+- **The card units.** GuitarFreaks V2: DrumMania V's magnetic units, two on the bus (nodes 1 and
+  2, each asked its 10-key). V3: e-AMUSEMENT PASS readers, the reader of pop'n music 14 behind
+  the bus's start-up (`runtime/python/acioicca.h`): the game checks them at start-up ("IC
+  カードユニットのチェックが完了しました"; without them "IC カードユニットが見つかりません"), asks each
+  its state, and takes a card with 01 31.
+- **A card, GuitarFreaks V2:** a blank card gets `cardmng getnewid` (`cardtype="0" newflag="0"`),
+  then **cardutil check** `<card refid/>`: the player by its ref id, not DrumMania V's card id and
+  gdid. HIRAKU's answer (DrumMania V's) isn't what it reads: "このエントリーカードは使用できません".
+  Its other calls: cardutil regist, gametop get (`musicdata` with a version), gameend regist
+  (`playerdata card refid styles ...`), chanko get and regist (the battle event).
+- **A card, V3:** `cardmng inquire` (`cardtype="1"`), answered as pop'n music's: a new card is
+  confirmed and the game asks for its PIN on the reader's 10-key. The game never asks the 10-key
+  with pop'n music 14's command (01 10): it reads the keys from the state, at a place not found
+  yet, so the PIN can't be typed. After it: cardmng authpass, getrefid, bindmodel (the server has
+  them), then the game's own calls as typed elements: cardutil check and regist (`refid`, `name`,
+  `chara`, `uid`, `kind`, `skill`, `syogo`), information get, gametop get (the player: `bossdata`,
+  `syogo_list`, `battledata`, `kingdata`, `charabattle`, `musicdata`, `coursedata`), gameend
+  regist (`hitchart`, `modedata`, `playerinfo/...`, `playdata`, the battle's blocks), syogo regist,
+  and lobby request (the session's and the battle's matching: `address/ip`, `requirement/kind`,
+  `shop/cabid`, `soft/version`).
+
+**What is left**, in the order a credit needs it: the 10-key's place in V3's reader state; each
+game's cardutil check and regist answers; gametop get (the largest: the player's record, whose
+blocks the game sizes itself); gameend regist's reader and what the server keeps of it;
+GuitarFreaks V2's chanko calls and V3's syogo; then the lobby, which belongs to the session
+between cabinets (PLAN.md §23). Each reader is in the game's `eamservice` module in RAM, with the
+field names beside it, as DrumMania V's was read.
+
 ## beatmania IIDX 9th style (a PC game)
 
 IIDX 9th style (`C02:J:A:H`, PLAN.md §33) talks e-AMUSE3 through its own network DLLs (sonet,
@@ -1967,6 +2022,57 @@ eemall.exe of revision JAE):
   only (100), 2 the contest only (101), 0 neither (102).
 - `tools/eemall_catalogue.py --items GAME IMAGE` prints what each item number opens in a pop'n
   game's disk (popn9-popn14; the tables are for the revisions games/*/game.toml's `ee_sha1` names).
+
+**2nd avenue** (`D33:J:A:A`, game id `eemall2`, the same cabinet; `answer_eemall2`, `eemall2_visit`).
+Its own library (eenet.dll over eam3lib.dll): `services`, `pcbtracker`, `posevent` and `userid`
+encrypted; `shopinf`, `package` and its game's module `D33` in clear, the answer element named `D33`,
+text in EUC-JP. The card is read as 1st Avenue reads it (`D33.login` sends the same `card_header` and
+`card_data`), so **one player a card for both stations**: points and tickets are 1st Avenue's
+`player-C33-CARD` (`point`, `ticket`, `date`: the same 60 days), the KONAMI ID the `users` table's;
+2nd avenue's own things are kept apart: `player-D33-CARD` (the avatar: `name`, `eyes_type`,
+`hair_type`, `mouth_type`, `area_code`, `sex`, `birth_month`, `birth_day`, `comments`, `dressed`;
+`items`, `number/wear` pairs) and `player-D33-CARD-abook` (the address book). Card text in its
+answers (`card_id`) is written as eenet.dll writes it: a byte's halves as `'0'` + nibble, so hex
+`A`-`F` are `:;<=>?` (its `userid` calls' `card` too, which the server reads back into hex).
+- `D33.login`: 112 with `card_id card_model softidcode` = a card with no KONAMI ID (the station's
+  KONAMI ID page: `D33.checkid`, then `userid.adduser` or `addcard`); status 0 with `userid_seq
+  konami_id passwd card_id card_model played` = a KONAMI ID new to 2nd avenue (`played` 1: new to
+  ee'MALL; 2: a 1st Avenue player, the station says its data moved over), which the station takes
+  to the avatar's set-up and `D33.first`; status 0 with `konami_id passwd card_id card_model eid
+  point ticket mail` and `<malls .../>` (and `<i n wear/>` items) = a player of 2nd avenue. `eid`,
+  which the later calls name the player by, is the card's number. `passwd`: the MD5 of the 4
+  characters, lower-case hex: the station compares it with what is typed.
+- `D33.first`: the avatar, kept. `D33.write` (sent several times in a visit): `inc_point` and
+  `inc_ticket` are changes, added to the shared totals (never below 0); `<malls>` the avatar
+  (`update="true"`: all of it, else the face's three parts); `<item num type wear>` the items.
+  `D33.logout`: status only.
+- The places' calls, with what this server keeps: `infomsg` an empty `message`; `restaurant`
+  `event_code` by 1st Avenue's rule and settings (the free dish once a day a card over both
+  stations); `getibook` the card's items; `getabook`/`setabook` the address book;
+  `recvbox`/`sendbox` none and `write`'s `<sendmail>`/`<readmail>` not kept (no mail between
+  players); `getpb` none, `setpb` accepted; `checkid` 113 for a KONAMI ID taken, else 0.
+  `geturl` (the addresses of its web pages) is answered without a `url`.
+- Its catalogue (`/D33/list.xml`: `<info date ver_major ver_minor>` of `<list path size sum size0
+  sum0/>`, MD5 sums, the files fetched as `/` + path; `D33/downdata.xml` in 1st Avenue's cipher)
+  was Konami's and is lost: the server lists none. Without one the program fails before its title
+  (the player record takes the catalogue's first pop'n music character as its default without
+  looking): hiraku-pc's cabinet DLL makes that one reader give "none" when the list is empty
+  (`runtime/pc/ezusb_c33.c`), so the station starts with nothing for sale. The avatars' item
+  pictures (`items\malls_a`, `malls_b`, `icon`, each a `system.idx` archive) came with the
+  catalogue's files too, and the program stops at SYSTEM ERROR (FILE) without them (a card's
+  avatar set-up loads them after its password): the same DLL writes an empty archive (no
+  members, no frames) in each of those folders that has none, never over one that is there. The
+  avatar's parts (hair, eyes, mouth, clothes) are the catalogue's rows too: the list of them the
+  parts menu draws is ended only when a row is added, and the same DLL ends it at its start, so
+  with no catalogue the menu has nothing to choose but still goes on. With those, a station on
+  the rig (made-up card, this server) has been seen to: register a new resident (`D33.first`
+  with no face parts, `-1`), show its points, sell tickets for coins (`D33.write` with
+  `inc_ticket`, then `geturl service="C00"`), open the map and INFORMATION, RECORDS (an empty
+  list), RESTAURANT (`restaurant`, its menu), POLICE BOX (`getpb`), POST OFFICE (`getabook`,
+  `recvbox`, `sendbox`), MALLS SHOP (an empty dress room) and AMUSEMENT's mini-games, leave by EXIT
+  (`write` naming the place, `logout`, the card given back), and take the same card back to its
+  map after the password (`write`'s tickets kept). Nothing for sale and no goods to show: the
+  catalogue's part, not this server's.
 
 ## The players' files
 

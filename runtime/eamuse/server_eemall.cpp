@@ -45,6 +45,12 @@ std::string Server::answer_eemall(const Game &g, const Call &c, const Request &r
         }
         return services(host, {"pcbtracker", "posevent", "numbering", "package", "userdata", "local", "shopinf", "userid"});
     }
+    return eemall_boot(r, host);
+}
+
+// The start-up's calls both programs make alike: pcbtracker.alive, package.list, shopinf.getsservip
+std::string Server::eemall_boot(const Request &r, const std::string &host) {
+    const std::string &m = r.module, &f = r.method;
     if (m == "pcbtracker" && f == "alive") return "<pcbtracker status=\"0\" expire=\"600\"/>";
     if (m == "package" && f == "list") return "<package status=\"0\"/>";
     if (m == "shopinf" && f == "getsservip") {
@@ -54,6 +60,26 @@ std::string Server::answer_eemall(const Game &g, const Call &c, const Request &r
         return "<shopinf status=\"0\"><sservip ipaddr=\"" + (dotted ? ip : std::string("127.0.0.1")) + "\"/></shopinf>";
     }
     return "";
+}
+
+// ee'MALL 2nd avenue (D33:J:A:A, runtime/pc/ezusb_c33.c too): its own e-AMUSE3 library (eam3lib.dll,
+// eenet.dll), the same start-up as 1st Avenue's but for the services it looks up: its game's calls
+// are one module, D33, in clear (eemall2_visit below). Not a station for the shop's "locked until
+// bought" (station mode is 1st Avenue's, which sells the songs)
+std::string Server::answer_eemall2(const Game &g, const Call &c, const Request &r, const std::string &host) {
+    if (r.module == "services" && r.method == "get")
+        return services(host, {"pcbtracker", "posevent", "package", "userid", "local", "shopinf", "D33"});
+    if (r.module == "userid") {
+        // the station's KONAMI ID page (userid.adduser / addcard, encrypted, eam3mod.dll): its card is
+        // written as eenet.dll writes card text, a byte's halves as '0' + nibble (eenet.dll 0x10001060:
+        // "0"-"9" then ":;<=>?"); the users' table holds hex digits, as pop'n 9 and 1st Avenue write them
+        Request n = r;
+        for (char &ch : n.attrs["card"])
+            if (ch >= ':' && ch <= '?') ch = (char)('A' + (ch - ':'));
+        return answer_shared(g, c, n, host);
+    }
+    if (r.module == "D33") return eemall2_visit(r);
+    return eemall_boot(r, host);
 }
 
 // The shop server's files (the station's GET has no Host header and LF line ends; it needs a
@@ -70,6 +96,14 @@ bool Server::eemall_shop_file(const std::string &path, std::string &body) {
         const char ch = path[i];
         fit = std::isalnum((unsigned char)ch) || ch == '_' || ch == '-' || (ch == '.' && path[i - 1] != '/') || (ch == '/' && i + 1 < path.size() && path[i + 1] != '/');
     }
+    // 2nd avenue's files (D33/: list.xml, an <info> of <list path size sum size0 sum0/>, no url, and
+    // the files it names): the shop folder's when it has them, else a list of none (its shop is a
+    // later step; the station can't start without its catalogue, D33/downdata.xml, though)
+    if (fit && !eemall_shop.empty() && path.compare(0, 5, "/D33/") == 0 && sys::exists(eemall_shop + path)) {
+        std::ifstream in(eemall_shop + path, std::ios::binary);
+        if (in) return body.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), true;
+    }
+    if (path == "/D33/list.xml") return body = "<info date=\"2003-12-01\" ver_major=\"1\" ver_minor=\"0\"></info>", true;
     if (fit && sys::exists(eemall_shop + "/sum/file.xml") && eemall_station()) {   // the catalogue's files
         std::ifstream in(eemall_shop + path, std::ios::binary);
         if (in) return body.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), true;
@@ -423,6 +457,191 @@ std::string Server::eemall_visit(const Game &, const Call &, const Request &r) {
         const long specials = s.empty() ? 3 : std::strtol(s.c_str(), nullptr, 10);
         static const char *const menu[] = {"102", "100", "101", "9999"};
         return std::string("<restrant status=\"0\" sub_code=\"") + menu[specials & 3] + "\"/>";
+    }
+    return "";
+}
+
+// ---- 2nd avenue's visit (eenet.dll is its network library; its D33 module goes in clear, EUC-JP)
+//
+// The card is read as 1st Avenue reads it (pop'n music 9's layout, the same 5 + 58 bytes in
+// D33.login), so its player is the same: points and tickets are 1st Avenue's record of the card
+// (player-C33-CARD), the KONAMI ID the `users` table's. 2nd avenue's own things, its avatar ("malls":
+// name, face, area, birthday, comments), its items and its address book, are kept apart
+// (player-D33-CARD); its eid, which its later calls name the player by, is the card's number.
+namespace {
+// Card text as eenet.dll writes it (0x10001060) and eemall2.exe reads it back (0x40abd0): a byte's
+// halves as '0' + nibble, "0"-"9" then ":;<=>?" where hex has A-F
+std::string eemall2_card_text(const std::string &hex) {
+    std::string t;
+    for (char ch : hex) t += (char)('0' + (std::isdigit((unsigned char)ch) ? ch - '0' : std::toupper((unsigned char)ch) - 'A' + 10));
+    return t;
+}
+std::string eemall2_card_hex(const std::string &text) {
+    std::string h;
+    for (char ch : text) h += ch >= '0' && ch <= '?' ? "0123456789ABCDEF"[ch - '0'] : ch;
+    return h;
+}
+}  // namespace
+
+std::string Server::eemall2_visit(const Request &r) {
+    const std::string &f = r.method;
+    const time_t now_t = now ? (time_t)now() : time(nullptr);
+    const std::tm jst = sys::utc(now_t);
+    char today[16];
+    std::snprintf(today, sizeof today, "%04d-%02d-%02d", jst.tm_year + 1900, jst.tm_mon + 1, jst.tm_mday);
+    auto record = [&](const char *game, const std::string &card) {
+        std::vector<Record> v = from_lines(store_->get(tables::player, {game, card}));
+        return v.empty() ? Record{} : v[0];
+    };
+    auto keep = [&](const char *game, const std::string &card, const Record &p) { store_->put(tables::player, {game, card}, to_line(p)); };
+    auto user_of = [&](const std::string &card, size_t *seq) -> Record {   // the card's KONAMI ID, its place in the table
+        size_t i = 0;
+        for (const Record &u : from_lines(store_->get(tables::users, {}))) {
+            i++;
+            if (("," + attr(u, "cards") + ",").find("," + card + ",") != std::string::npos) return *seq = i, u;
+        }
+        return {};
+    };
+    // the player named by a later call's eid (the card's number, as login gave it)
+    const std::string eid = attr(r.attrs, "eid");
+    const bool eid_ok = !eid.empty() && safe_name(eid) && eid.size() <= 19;
+    auto n = [](const Record &p, const char *k) { const std::string v = attr(p, k); return v.empty() ? std::string("0") : v; };
+    if (f == "login") {
+        // (eenet.dll's parser 0x100040b0; eemall2.exe's entrance 0x41c5a0, 0x41e7f0..): status 112 = a card
+        // with no KONAMI ID (card_id, card_model, softidcode read; the station offers its KONAMI ID page:
+        // userid.adduser / addcard); status 0 with userid_seq = a KONAMI ID new to 2nd avenue (played 1:
+        // new to ee'MALL, 2: 1st Avenue's player, "data moved"; both lead to the avatar's set-up and
+        // D33.first); status 0 with eid = a player of 2nd avenue. passwd: the station compares it with
+        // the MD5 of the 4 characters typed, lower-case hex (0x40aa30). Any other status: an error screen
+        const std::string card = eemall_card_number(attr(r.attrs, "card_data"));
+        if (card.empty() || !safe_name(card)) return "<D33 status=\"110\"/>";
+        const std::string model = eemall_card_model(attr(r.attrs, "card_header"));
+        const std::string text = eemall2_card_text(card), code = model.substr(0, 3);
+        eemall_visitor_[src_] = card;   // (D33.restaurant names no card)
+        size_t seq = 0;
+        const Record u = user_of(card, &seq);
+        if (u.empty())
+            return "<D33 status=\"112\" card_id=\"" + text + "\" card_model=\"" + esc(code) + "\" softidcode=\"" + esc(model.substr(0, 19)) + "\"/>";
+        Record c33 = record("C33", card);
+        const bool avenue1 = !attr(c33, "seq").empty();
+        // a visit more than 60 days after the last: its tickets and points are gone (1st Avenue's rule)
+        const long last = eemall_day(attr(c33, "date")), day = eemall_day(today);
+        if (last >= 0 && day - last > EEMALL_KEEP_DAYS && (n(c33, "point") != "0" || n(c33, "ticket") != "0")) {
+            if (log) log("ee'MALL: card " + card + ": last visit " + attr(c33, "date") + ", over " + std::to_string(EEMALL_KEEP_DAYS) + " days: its points and tickets are gone");
+            c33["point"] = "0", c33["ticket"] = "0";
+            keep("C33", card, c33);
+        }
+        const std::string who = "konami_id=\"" + esc(attr(u, "user")) + "\" passwd=\"" + hex_md5(attr(u, "pass")) + "\" card_id=\"" + text + "\" card_model=\"" + esc(code) + "\"";
+        const Record d = record("D33", card);
+        if (d.empty())
+            return "<D33 status=\"0\" userid_seq=\"" + std::to_string(seq) + "\" " + who + " played=\"" + (avenue1 ? "2" : "1") + "\"/>";
+        std::string items;
+        for (const auto &it : eemall_items(attr(d, "items")))   // "number/wear"
+            items += "<i n=\"" + esc(it.first) + "\" wear=\"" + (it.second == "1" ? "true" : "false") + "\"/>";
+        return "<D33 status=\"0\" " + who + " eid=\"" + card + "\" point=\"" + n(c33, "point") + "\" ticket=\"" + n(c33, "ticket") + "\" mail=\"0\"><malls name=\"" +
+               esc(attr(d, "name")) + "\" eyes_type=\"" + n(d, "eyes_type") + "\" hair_type=\"" + n(d, "hair_type") + "\" mouth_type=\"" + n(d, "mouth_type") +
+               "\" area_code=\"" + n(d, "area_code") + "\" sex=\"" + n(d, "sex") + "\" birth_month=\"" + n(d, "birth_month") + "\" birth_day=\"" +
+               n(d, "birth_day") + "\" comments=\"" + esc(attr(d, "comments")) + "\"/>" + items + "</D33>";
+    }
+    static const char *const MALLS[] = {"name", "eyes_type", "hair_type", "mouth_type", "area_code", "sex", "birth_month", "birth_day", "comments"};
+    if (f == "first") {
+        // the avatar made at a first visit (eemall2.exe 0x40a64a): the card (card_id in the station's
+        // card text), its avatar. Its eid from now on is the card's number
+        const std::string card = eemall2_card_hex(attr(r.attrs, "card_id"));
+        if (card.empty() || !safe_name(card)) return "<D33 status=\"110\"/>";
+        Record d = record("D33", card);
+        for (const char *k : MALLS) d[k] = attr(r.attrs, k);
+        d["since"] = today;
+        keep("D33", card, d);
+        if (log) log("ee'MALL 2nd avenue: card " + card + ": its first visit, an avatar made");
+        return "<D33 status=\"0\"/>";
+    }
+    if (f == "write") {
+        // the visit's saves (eemall2.exe 0x40a25a, 0x40a85f, 0x40a9bd): inc_point and inc_ticket are
+        // what changed since the last (added to the card's record shared with 1st Avenue); <malls>
+        // the avatar (update="true": all of it, else only the face's three parts); <item num type
+        // wear> the player's items; <sendmail>/<readmail> the POST OFFICE's (no mail between players
+        // here: not kept); shop_no and minigame_no where it was
+        if (!eid_ok) return "<D33 status=\"110\"/>";
+        Record c33 = record("C33", eid), d = record("D33", eid);
+        const long point = std::clamp(num(c33, "point") + num(r.attrs, "inc_point"), 0L, 9999999L);
+        const long ticket = std::clamp(num(c33, "ticket") + num(r.attrs, "inc_ticket"), 0L, 99999L);
+        c33["point"] = std::to_string(point), c33["ticket"] = std::to_string(ticket), c33["date"] = today;
+        keep("C33", eid, c33);
+        std::string items;
+        bool listed = false;
+        for (const Element &e : elements(r.inner)) {
+            if (e.name == "malls") {
+                const bool all = attr(e.attrs, "update").compare(0, 4, "true") == 0;
+                for (const char *k : MALLS)
+                    if (all || !std::strcmp(k, "eyes_type") || !std::strcmp(k, "hair_type") || !std::strcmp(k, "mouth_type")) d[k] = attr(e.attrs, k);
+                if (all || !attr(e.attrs, "dressed").empty()) d["dressed"] = attr(e.attrs, "dressed");
+            } else if (e.name == "item") {
+                const std::string no = attr(e.attrs, "num");
+                listed = true;
+                if (!no.empty() && no.size() <= 8 && no.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos)
+                    items += (items.empty() ? "" : ",") + no + "/" + (attr(e.attrs, "wear").compare(0, 4, "true") == 0 ? "1" : "0");
+            }
+        }
+        if (listed) d["items"] = items;
+        if (!d.empty()) keep("D33", eid, d);
+        if (log)
+            log("ee'MALL 2nd avenue: card " + eid + ": " + attr(r.attrs, "inc_point") + " points, " + attr(r.attrs, "inc_ticket") + " tickets (now " +
+                std::to_string(point) + ", " + std::to_string(ticket) + "; place " + attr(r.attrs, "shop_no") + ", game " + attr(r.attrs, "minigame_no") + ")");
+        return "<D33 status=\"0\"/>";
+    }
+    if (f == "logout") return "<D33 status=\"0\"/>";
+    if (f == "infomsg") return "<D33 status=\"0\" message=\"\"/>";   // INFORMATION's message: none
+    if (f == "getibook") {   // the item book: the items the player has
+        std::string items;
+        if (eid_ok)
+            for (const auto &it : eemall_items(attr(record("D33", eid), "items"))) items += "<i n=\"" + esc(it.first) + "\"/>";
+        return "<D33 status=\"0\">" + items + "</D33>";
+    }
+    if (f == "getabook" || f == "setabook") {
+        // the address book (POST OFFICE's friends: up to 10 <address malls konami_id/>, setabook always
+        // sends ten), kept with the avatar
+        if (!eid_ok) return "<D33 status=\"110\"/>";
+        Record d = record("D33", eid);
+        if (f == "setabook") {
+            std::string book;
+            for (const Element &e : elements(r.inner))
+                if (!attr(e.attrs, "konami_id").empty() && book.size() < 2000)
+                    book += to_line({{"malls", attr(e.attrs, "malls")}, {"konami_id", attr(e.attrs, "konami_id")}});
+            store_->put(tables::player, {"D33", eid + "-abook"}, book);
+            return "<D33 status=\"0\"/>";
+        }
+        std::string out;
+        for (const Record &a : from_lines(store_->get(tables::player, {"D33", eid + "-abook"})))
+            out += "<address malls=\"" + esc(attr(a, "malls")) + "\" konami_id=\"" + esc(attr(a, "konami_id")) + "\"/>";
+        return "<D33 status=\"0\">" + out + "</D33>";
+    }
+    if (f == "recvbox" || f == "sendbox") return "<D33 status=\"0\"/>";   // POST OFFICE: no mail between players
+    if (f == "getpb") return "<D33 status=\"0\"/>";                        // POLICE BOX: nothing handed in
+    if (f == "setpb") return "<D33 status=\"0\"/>";
+    if (f == "checkid") {
+        // the KONAMI ID page's check of a new ID: the status is the answer (113: taken, 0: free)
+        for (const Record &u : from_lines(store_->get(tables::users, {})))
+            if (attr(u, "user") == attr(r.attrs, "konami_id")) return "<D33 status=\"113\"/>";
+        return "<D33 status=\"0\"/>";
+    }
+    if (f == "restaurant") {
+        // RESTAURANT's event (event_code; the station takes a failed call as 102, eemall2.exe 0x40b1e3,
+        // as 1st Avenue does): 1st Avenue's rule and settings (restrant.get above), the free dish once
+        // a day per card over both stations
+        const Game *g = game_by_id("eemall");
+        const std::string v = g ? setting(*store_, *g, "restaurant_gift") : "";
+        const long rule = v.empty() ? 1 : std::strtol(v.c_str(), nullptr, 10);
+        const auto who = eemall_visitor_.find(src_);
+        bool gift = rule == 2;
+        if (rule == 1 && who != eemall_visitor_.end()) {
+            Record p = record("C33", who->second);
+            if (attr(p, "gift") != today) gift = true, p["gift"] = today, keep("C33", who->second, p);
+        }
+        if (gift) return "<D33 status=\"0\" event_code=\"0\"/>";
+        const std::string s = g ? setting(*store_, *g, "restaurant_specials") : "";
+        static const char *const menu[] = {"102", "100", "101", "9999"};
+        return std::string("<D33 status=\"0\" event_code=\"") + menu[(s.empty() ? 3 : std::strtol(s.c_str(), nullptr, 10)) & 3] + "\"/>";
     }
     return "";
 }

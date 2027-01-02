@@ -99,6 +99,28 @@ CASES = {
     "ddrextrm-install": ("ddrextrm", 22800, ["--rtc", "1792187739", "--script", "oracle/scripts/ddrextrm-install.his"]),
     "ddrextrm-play": ("ddrextrm", 18000, ["--rtc", "1792188053", "--script", "oracle/scripts/ddrextrm-play.his"],
                       "ddrextrm-install"),
+    # DDR Solo (six panels, two sensors each, Select L/R, the Solo lamps). Solo 2000 (X76F100 install and
+    # game cassettes): the install cassette's first boot copies the CD to flash (INFO 506); then from
+    # what it left, attract, coins, the mode and music selects (both Select buttons), the first song
+    # stepped through to its result. 4thMIX Solo (X76F041 install cassette, ZS01 game cassette, 32 MiB
+    # PC Card): NOTE 604 (Test), the install to flash and the PC Card (INFO 506); then NOTE 600, style,
+    # genre, music and step selects, the first song CLEARED and its result
+    "ddrs2k-install": ("ddrs2k", 9000, ["--cassette", "install", "--rtc", "1797887532",
+                                        "--script", "oracle/scripts/ddrs2k-install.his"]),
+    "ddrs2k-play": ("ddrs2k", 16200, ["--rtc", "1797887636", "--script", "oracle/scripts/ddrs2k-play.his"],
+                    "ddrs2k-install"),
+    "ddrs2kj-install": ("ddrs2kj", 9000, ["--cassette", "install", "--rtc", "1797889306",
+                                          "--script", "oracle/scripts/ddrs2kj-install.his"]),
+    "ddrs2kj-play": ("ddrs2kj", 15600, ["--rtc", "1797889385", "--script", "oracle/scripts/ddrs2kj-play.his"],
+                     "ddrs2kj-install"),
+    "ddr4ms-install": ("ddr4ms", 24000, ["--cassette", "install", "--rtc", "1797889428",
+                                         "--script", "oracle/scripts/ddr4ms-install.his"]),
+    "ddr4ms-play": ("ddr4ms", 15600, ["--rtc", "1797889647", "--script", "oracle/scripts/ddr4ms-play.his"],
+                    "ddr4ms-install"),
+    "ddr4msj-install": ("ddr4msj", 24000, ["--cassette", "install", "--rtc", "1797889570",
+                                           "--script", "oracle/scripts/ddr4msj-install.his"]),
+    "ddr4msj-play": ("ddr4msj", 15600, ["--rtc", "1797889788", "--script", "oracle/scripts/ddr4msj-play.his"],
+                     "ddr4msj-install"),
     # DrumMania 10th Mix (digital board): the first boot installs the CD to flash (INFO 508); then from
     # what it left, NOTE 605 (Test), the boot checks, and "Please call attendant": the multi-session
     # unit, a stub in MAME, is as far as MAME goes
@@ -247,6 +269,10 @@ CASES = {
     "bmiidxc2-boot": ("bmiidxc2", 10000, ["--rtc", "1792265698", "--video", "off", "--script", "oracle/scripts/bmiidxc2-boot.his"]),
     "bmiidxc2-play": ("bmiidxc2", 11300, ["--rtc", "1792265990", "--video", "off", "--script", "oracle/scripts/bmiidxc2-play.his"],
                       "bmiidxc2-boot"),
+    # Konami GS (DDR Kids): power-on to the attract's demo song; a coin, a stage stepped on the four
+    # panels to its result. The lockstep's scripts and clock (MAME -nodrc, oracle/lockstep.sh)
+    "ddrkids-boot": ("ddrkids", 3600, ["--rtc", "986119200", "--script", "oracle/scripts/ddrkids-boot.his"]),
+    "ddrkids-play": ("ddrkids", 8100, ["--rtc", "986119200", "--script", "oracle/scripts/ddrkids-play.his"]),
     # Konami Python 1 (PLAN.md section 23): Reliquary hosted; BIOS, card boot, disk boot,
     # attract, coins, NORMAL mode, a song played through to CLEARED. Software GS. --interlaced: the
     # games' own field drawing, as recorded (the default draws every line; only pictures differ)
@@ -280,6 +306,12 @@ CASES = {
                                              "--lan-host", "out/regress/work/popn14-lan.sock"], "popn14-eamuse-on", "popn14-nettaisen-b"),
     "popn14-nettaisen-b": ("popn14", 29300, ["--script", "oracle/scripts/popn14-nettaisen-b.his", "-card0", "E004010000001402",
                                              "--lan-join", "out/regress/work/popn14-lan.sock"], "popn14-eamuse-on", "popn14-nettaisen-a"),
+    # Dancing Stage Fusion (Konami Python 1, family pyddr): three coins, a stage stepped on the four
+    # panels to its result; the test menu's INPUT CHECK (every control) and LAMP CHECK (the stage's
+    # light board and the interface board's lamps). One software rasterizer thread, as the Python 2
+    # cases below: with the extra threads one frame's picture in thousands differs run to run
+    "dstagef-play": ("dstagef", 11700, ["--script", "oracle/scripts/dstagef-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "dstagef-test": ("dstagef", 5400, ["--script", "oracle/scripts/dstagef-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
     # Konami Python 2 (PY-6): the boot program, the core's network and the attract. One software
     # rasterizer thread: with PCSX2's extra threads, a few anti-aliased text pixels (attract's COIN(S)
     # 0/2) come out a little different run to run (the sound and the machine identical)
@@ -292,6 +324,15 @@ CASES = {
     # a card's life: registered and played, then again with its password (GF/DM V's cardutil, gameend)
     "drmnvj-card-new": ("drmnvj", 27100, ["--script", "oracle/scripts/drmnvj-card-new.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"], "drmnvj-eamuse-on"),
     "drmnvj-card-again": ("drmnvj", 25600, ["--script", "oracle/scripts/drmnvj-card-again.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"], "drmnvj-card-new"),
+    # DrumMania V3, GuitarFreaks V2 and V3: power-on, a credit and a stage to its result (the pads
+    # and the pedal; a guitar's neck and pick, in BEGINNER); the test menu's INPUT CHECK (every
+    # control, both guitars and their effect knobs) and LAMP CHECK (each lamp in turn)
+    "drmnv3ja-play": ("drmnv3ja", 15000, ["--script", "oracle/scripts/drmnv3ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "drmnv3ja-test": ("drmnv3ja", 9300, ["--script", "oracle/scripts/drmnv3ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv2ja-play": ("gtrfrkv2ja", 18900, ["--script", "oracle/scripts/gtrfrkv2ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv2ja-test": ("gtrfrkv2ja", 12000, ["--script", "oracle/scripts/gtrfrkv2ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv3ja-play": ("gtrfrkv3ja", 17760, ["--script", "oracle/scripts/gtrfrkv3ja-play.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
+    "gtrfrkv3ja-test": ("gtrfrkv3ja", 9300, ["--script", "oracle/scripts/gtrfrkv3ja-test.his", "--pcsx2-set", "EmuCore/GS/extrathreads=0"]),
 }
 
 # Twinkle: the cases above run MAME's program CD drive (--mame-cd), so they stay in lockstep
@@ -377,7 +418,7 @@ def game_core(game):
 
 def game_binary(game):
     """(binary, its first arguments): the game's own hiraku-<id>, else its core's (a release's build,
-    HK_GAME_BINARIES off: hiraku-djmain, hiraku-sys573, hiraku-twinkle, hiraku-firebeat, told the
+    HK_GAME_BINARIES off: hiraku-djmain, hiraku-sys573, hiraku-twinkle, hiraku-konamigs, hiraku-firebeat, told the
     game with --game)"""
     own = os.path.join(BIN, "hiraku-" + game)
     if os.path.exists(own) or os.path.exists(own + ".exe"):
@@ -387,7 +428,7 @@ def game_binary(game):
             core = next((ln.split('"')[1] for ln in f if ln.startswith("core")), "")
     except OSError:
         core = ""
-    if core in ("djmain", "sys573", "twinkle", "python"):
+    if core in ("djmain", "sys573", "twinkle", "konamigs", "python"):
         return os.path.join(BIN, "hiraku-" + core), ["--game", game]
     if core in ("", "firebeat"):   # hiraku-firebeat: the executor (runtime/core/exec.h)
         return os.path.join(BIN, "hiraku-firebeat"), ["--game", game]

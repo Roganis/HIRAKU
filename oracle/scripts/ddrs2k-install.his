@@ -1,0 +1,10 @@
+# Dance Dance Revolution Solo 2000 (GC905 VER. AAA), Konami 1999: the first boot, with the install
+# cassette in the slot (MAME: -cassette install; HIRAKU: --cassette install). The CD is copied to
+# the onboard flash with no input asked: INFO 506, installation completed, by frame ~8,000.
+# Hashes the main RAM every frame and snapshots every 60 frames, to compare with MAME.
+game ddrs2k
+
+hash ram  0x80000000 0x80400000   # 4 MiB main RAM (KSEG0)
+
+from 0 every 60 snap
+at 9000 quit

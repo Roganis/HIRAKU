@@ -11,7 +11,9 @@ MAME: $MAME_BIN, else the flatpak's (org.mamedev.MAME). Each game's MAME set is 
     DSW1 0x0f 0x0f SW1:8,7,6,5 Coinage        port, mask, default value, where on the board, name
       0x01 1P 5C / Continue 5C                 a setting's value (within the mask) and name
 
-The port's other bits (no switch) read as 1, as MAME's active-low ports do."""
+The port's other bits (no switch) read as 1, as MAME's active-low ports do. A port wider than a
+byte (Konami GS's one 16-bit DSW) is written as a bank per byte, DSW1 the low one, DSW2 the next:
+the launcher keeps bytes, and the core's --dip puts them back in place."""
 import os
 import re
 import shlex
@@ -45,12 +47,18 @@ def dips_of(mame_set):
     if machine is None:
         raise SystemExit(f"MAME has no set {mame_set}")
     out = []
+    wide = [(d.get("tag"), int(d.get("mask"))) for d in machine.findall("dipswitch")]
     for d in machine.findall("dipswitch"):
         where = ",".join(l.get("number") for l in d.findall("diplocation"))
         bank = d.find("diplocation").get("name") if d.find("diplocation") is not None else ""
         values = [(int(v.get("value")), v.get("name"), v.get("default") == "yes") for v in d.findall("dipvalue")]
         default = next((v for v, _, dflt in values if dflt), values[0][0] if values else 0)
-        out.append((d.get("tag"), int(d.get("mask")), default, f"{bank}:{where}" if bank else "-", d.get("name"), values))
+        tag, mask = d.get("tag"), int(d.get("mask"))
+        if mask > 0xff or any(t == tag and m > 0xff for t, m in wide):   # a byte of a wider port
+            shift = 8 * (((mask & -mask).bit_length() - 1) // 8)   # (its lowest switch's byte)
+            tag, mask, default = f"{tag}{shift // 8 + 1}", mask >> shift, default >> shift
+            values = [(v >> shift, n, dflt) for v, n, dflt in values]
+        out.append((tag, mask, default, f"{bank}:{where}" if bank else "-", d.get("name"), values))
     return out
 
 

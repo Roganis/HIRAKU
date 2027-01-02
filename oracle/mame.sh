@@ -22,7 +22,7 @@
 #                 updates PC per instruction, so trace PCs are exact (slower)
 #   MAME_BIN      a MAME binary to run instead of the flatpak (System 573: the
 #                 build at HIRAKU's MAME pin, <MAME checkout>/k573;
-#                 Twinkle: .../mame-pin/twinkle, from buildtw.sh)
+#                 Twinkle: .../mame-pin/twinkle, from buildtw.sh; Konami GS: .../mame-pin/kgs)
 #   MAME_MEM      memory cap for the run (default 4G): MAME runs in a systemd scope
 #   MAME_ARGS     more MAME options, e.g. a slot option: MAME_ARGS="-cassette install" (ddr3mj's
 #                 install cassette, which HIRAKU's --cassette install matches)
@@ -66,6 +66,8 @@ if [[ -z "${MAME_BIN:-}" ]] && ! flatpak info org.mamedev.MAME >/dev/null 2>&1; 
 fi
 
 video=(-video none -sound none -nothrottle)
+# no display at all (a headless run): SDL's dummy video driver, which -video none still initialises
+[[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && "${WINDOW:-0}" != 1 ]] && export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
 [[ "${WINDOW:-0}" == 1 ]] && video=(-window -nomaximize)
 debug=()
 [[ "${WAV:-0}" == 1 ]] && debug+=(-wavwrite "$out/audio.wav")
@@ -83,7 +85,7 @@ args=(-rompath "$roms" -homepath "$out"
 # Twinkle's layout draws the 16-segment display around the screen: snapshot the screen alone
 core=""
 [[ -f "$toml" ]] && core="$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb')).get('core',''))" "$toml")"
-[[ "$core" == twinkle ]] && args+=(-snapview native)
+[[ "$core" == twinkle || "$core" == konamigs ]] && args+=(-snapview native)
 # shellcheck disable=SC2206
 [[ -n "${MAME_ARGS:-}" ]] && args+=(${MAME_ARGS})
 

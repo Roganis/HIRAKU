@@ -1,0 +1,17 @@
+# ee'MALL 2nd avenue (D33 J:A:x), Konami 2003: the e-AMUSEMENT shop station's second program, on 1st
+# Avenue's cabinet (the same boards and touch panel; it still asks the cabinet's plug for GQC33)
+id = "eemall2"
+title = "ee'MALL 2nd avenue"
+family = "eemall"       # the station: buttons A and B, a dial, Test, Service, the coin mech, the card slot
+core = "pc"             # Konami's own program in HIRAKU's cabinet (runtime/pc/, runtime/pc/ezusb_c33.c)
+
+[pc]
+exe = "eemall2.exe"     # in D33/JAx/, a folder by revision (JAA); started directly, as boot_d33.exe would
+mark = "D33:J:A:"       # the station's program (its model, as it names itself to e-AMUSEMENT)
+layout = "revisions"
+board = "c33"           # 1st Avenue's cabinet: its I/O board, video board and touch panel (ezusb_c33.c serves both programs)
+drive = 'D:\D33'        # where the station is: its program in JAx, Resource beside it
+data_as = 'D:\D33'      # the program names its files by whole paths (D:\D33\Resource\...)
+data_folder = ".."      # (tools/ingest.py) its data is the program folder's parent, the drive's D33 (no data/ of its own)
+save_drive = 'E:\'      # its two backup drives (backupram-data.bin and book.bin on each, the downloads on E:)
+save_drive2 = 'F:\'

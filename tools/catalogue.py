@@ -46,7 +46,7 @@ def hiraku_games() -> dict[str, dict]:
 
 
 # the boards HIRAKU has a core for (Python 1: PCSX2 Reliquary hosted)
-CORES = {"djmain", "firebeat", "twinkle", "sys573", "python"}
+CORES = {"djmain", "firebeat", "twinkle", "sys573", "konamigs", "python"}
 
 
 def scan(romdirs: list[str]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:

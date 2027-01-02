@@ -1,0 +1,22 @@
+# GuitarFreaks V3 (F33:J:A:A:2006072600, GEF33JAA), Konami 2006: Konami Python 2
+id = "gtrfrkv3ja"
+title = "GuitarFreaks V3"
+family = "gtrf"         # GuitarFreaks cabinet: two guitars (neck R/G/B, pick, wailing, effect knob)
+mame = "gtrfrkv3ja"     # MAME set name (the 2006-07-26 revision; its parent gtrfrkv3j is 2006-10-18)
+core = "python"         # PCSX2 Reliquary hosted by HIRAKU (runtime/python/, PLAN.md section 23)
+boot_seconds = 73       # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 123     # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+first_boot = "the boot program asks the network for updates and checks the session link before attract, about three minutes the first time"
+
+[python]
+board = "python2"       # a PS2 (SCPH-50000 class) with the P2IO board on USB and the hard disk on DEV9
+partition = "F33-JA"    # the disk's installed game (its disk keeps V's and V2's too; the last one is installed)
+input_type = 1          # Reliquary's P2IO profile: GuitarFreaks
+card_unit = "icca"      # e-AMUSEMENT PASS readers (IC cards) where V and V2 have the magnetic card units
+
+[sound]
+level_db = 6            # dB. A stage with one guitar measured -28.7 LUFS from the core's own samples (2026-12-23),
+                        # the attract's demo play -25.4: the game plays each guitar's side on its own speaker
+                        # (player 1 the left one only), and mixes far below pop'n music's -17 to -21 on the
+                        # same machine (the family's +1 dB is theirs). The loudest moment, the console's
+                        # start-up sound, stays under full scale (-6.1 dBFS before)

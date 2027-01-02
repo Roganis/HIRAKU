@@ -263,6 +263,24 @@ static std::set<std::string> families(const std::string &games_dir) {
     return out;
 }
 
+// DDR's panel buttons have no output of their own: each has a lamp on its side's Start output
+static void test_ddr_panel_lamps() {
+    int start[2] = {-1, -1}, buttons = 0;
+    std::set<std::string> names;
+    for (const cab::Lamp &l : cab::lamps("ddr")) CHECK(names.insert(l.name).second);   // (a lights file finds a lamp by its name)
+    for (const cab::Lamp &l : cab::lamps("ddr"))
+        for (int p = 0; p < 2; p++)
+            if (l.name == "P" + std::to_string(p + 1) + " Start Lamp") start[p] = l.bit;
+    CHECK(start[0] == 17 && start[1] == 18);
+    for (const cab::Lamp &l : cab::lamps("ddr"))
+        for (int p = 0; p < 2; p++)
+            if (l.name.rfind("P" + std::to_string(p + 1) + " Panel Button ", 0) == 0) {
+                buttons++;
+                CHECK(l.reg == 0 && l.bit == start[p] && !l.active_low);
+            }
+    CHECK(buttons == 6);
+}
+
 static void test_cabinets(const std::string &games_dir) {
     const std::set<std::string> all = families(games_dir);
     CHECK(all.size() >= 15);   // (the games folder was read)
@@ -737,6 +755,7 @@ int main(int argc, char **argv) {
     test_hold_reader();
     test_list();
     test_state();
+    test_ddr_panel_lamps();
     test_cabinets(argv[1]);
     test_draw();
     test_legend_language();

@@ -1,0 +1,53 @@
+# Dance Dance Revolution Kids's DIP switches, from MAME's konamigs.cpp INPUT_PORTS(ddrkids): port, mask, default, where, name;
+# then each setting's value and name. MAME's one 16-bit DSW port is two banks here, as the launcher keeps bytes:
+# DSW1 = SW1 (the port's low byte), DSW2 = SW2 (its high byte); a bit set = the switch on (the game's IO CHECK shows them)
+DSW1 0x07 0x03 SW1:1,2,3 Difficulty
+  0x00 Easiest
+  0x01 Very Easy
+  0x02 Easy
+  0x03 Medium
+  0x04 Medium Hard
+  0x05 Hard
+  0x06 Very Hard
+  0x07 Hardest
+DSW1 0x78 0x00 SW1:4,5,6,7 Coinage
+  0x00 1 Coin/1 Credit
+  0x08 1 Coin/2 Credits
+  0x10 1 Coin/3 Credits
+  0x18 1 Coin/4 Credits
+  0x20 1 Coin/5 Credits
+  0x28 1 Coin/6 Credits
+  0x30 1 Coin/7 Credits
+  0x38 2 Coins/1 Credit
+  0x40 2 Coins/3 Credits
+  0x48 2 Coins/5 Credits
+  0x50 3 Coins/1 Credit
+  0x58 3 Coins/2 Credits
+  0x60 3 Coins/4 Credits
+  0x68 4 Coins/1 Credit
+  0x70 4 Coins/3 Credits
+  0x78 4 Coins/5 Credits
+DSW1 0x80 0x00 SW1:8 Free Play
+  0x00 Off
+  0x80 On
+DSW2 0x01 0x01 SW2:1 Demo Sounds
+  0x00 Off
+  0x01 On
+DSW2 0x02 0x02 SW2:2 Demo Volume
+  0x00 Low
+  0x02 High
+DSW2 0x1c 0x08 SW2:3,4,5 Max Stage
+  0x00 1
+  0x04 2
+  0x08 3
+  0x0c 4
+  0x10 5
+DSW2 0x20 0x00 SW2:6 Unknown
+  0x00 Off
+  0x20 On
+DSW2 0x40 0x00 SW2:7 Unknown
+  0x00 Off
+  0x40 On
+DSW2 0x80 0x00 SW2:8 Unknown
+  0x00 Off
+  0x80 On

@@ -1,0 +1,35 @@
+# Dance Dance Revolution Solo 2000 (GC905 VER. JAA): a game, from what ddrs2kj-install.his left
+# (the flash installed; the game cassette in). No prompt at power-on: the checks, the data loading,
+# the warning and the title at frame ~8,100. Two coins (a credit, as the Japanese set asks), Start,
+# the caution; the mode select (Select R, Select L, Start: the default), the music select (Select
+# R moves to the next song, Select L back to the first song in the list, Start). The song played
+# by stepping on all six panels (both sensors of each, MAME's port names) every 8 frames: passed,
+# the result (the panels still pressed), the next stage's music select. Hashes the main RAM every
+# frame, snapshots every 60 frames, to compare with MAME.
+game ddrs2kj
+
+hash ram  0x80000000 0x80400000   # 4 MiB main RAM (KSEG0)
+
+at 8200 press "Coin 1" 8
+at 8240 press "Coin 1" 8
+at 8400 press "1 Player Start" 8
+at 8800 press "P1 Select R" 8
+at 8900 press "P1 Select L" 8
+at 9000 press "1 Player Start" 8
+at 9300 press "P1 Select R" 8
+at 9400 press "P1 Select L" 8
+at 9500 press "1 Player Start" 8
+from 9880 every 8 press "P1 Left 1" 4
+from 9880 every 8 press "P1 Left 2" 4
+from 9880 every 8 press "P1 Up-Left 1" 4
+from 9880 every 8 press "P1 Up-Left 2" 4
+from 9880 every 8 press "P1 Down 1" 4
+from 9880 every 8 press "P1 Down 2" 4
+from 9880 every 8 press "P1 Up 1" 4
+from 9880 every 8 press "P1 Up 2" 4
+from 9880 every 8 press "P1 Up-Right 1" 4
+from 9880 every 8 press "P1 Up-Right 2" 4
+from 9880 every 8 press "P1 Right 1" 4
+from 9880 every 8 press "P1 Right 2" 4
+from 0 every 60 snap
+at 15600 quit

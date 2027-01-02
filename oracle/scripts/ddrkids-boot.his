@@ -1,0 +1,11 @@
+# Dance Dance Revolution Kids (Konami GS, ddrkids): power-on to attract, from the set's own RTC
+# memory (MAME's nvram_default: nvram.u9). No "Test + Service held at boot" is needed: the set's RTC
+# memory passes the game's check, and it goes on to the warning, the logos, the title, the how-to-play
+# demo and a demo song. Hashes the main RAM every frame and snapshots every 60 frames, for lockstep
+# with MAME (-nodrc, a fixed clock: oracle/lockstep.sh).
+game ddrkids
+
+hash ram  0x0c000000 0x0c400000   # 4 MiB main RAM
+
+from 0 every 60 snap
+at 3600 quit

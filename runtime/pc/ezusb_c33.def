@@ -1,5 +1,6 @@
 ; HIRAKU's ezusb.dll for the C33 cabinet (ezusb_c33.c): Konami's C33 I/O board's exports, by their plain C names,
-; then its video board's (Konami's ezusb_video.dll), which HIRAKU's ezusb_video.dll forwards here (ezusb_video_c33.def)
+; then its video board's (Konami's ezusb_video.dll), which HIRAKU's ezusb_video.dll forwards here (ezusb_video_c33.def),
+; then the calls only 2nd avenue's ezusb.dll (D33: both boards in one) has
 LIBRARY ezusb.dll
 EXPORTS
     usbBootSecurity
@@ -128,3 +129,16 @@ EXPORTS
     usbVramSetDone
     usbVramSetRect
     usbVramSetRectDone
+    usbWdtResetDone
+    usbVWdtResetDone
+    usbConfirm
+    usbVConfirm
+    usbFpgaSioStart
+    usbGetSecurity
+    usbSetupSecurity
+    usbSetupEeprom
+    usbModuleLoad
+    usbModuleLoadDone
+    usbModuleStart
+    usbSramCheckGetAddr
+    usbSramCheckGetType

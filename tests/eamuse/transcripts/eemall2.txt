@@ -1,0 +1,18 @@
+# ee'MALL 2nd avenue (D33): the station's start-up, as the program sends it (services, pcbtracker and
+# posevent encrypted; shopinf, package and its own D33 module in the clear). geturl is answered
+# without a url (no web pages); a visit's calls: eemall2-visit.txt
+model D33:J:A:A
+>e <services method="get"/>
+< 200 info=1-484b0001-0001 <response><services expire="600" status="0"><item name="pcbtracker" url="http://cabinet.test:8080/"/><item name="posevent" url="http://cabinet.test:8080/"/><item name="package" url="http://cabinet.test:8080/"/><item name="userid" url="http://cabinet.test:8080/"/><item name="local" url="http://cabinet.test:8080/"/><item name="shopinf" url="http://cabinet.test:8080/"/><item name="D33" url="http://cabinet.test:8080/"/></services></response>
+>e <pcbtracker method="alive"/>
+< 200 info=1-484b0002-0002 <response><pcbtracker status="0" expire="600"></pcbtracker></response>
+> <shopinf method="getsservip" srcip="192.168.0.2"/>
+< 200 <response><shopinf status="0"><sservip ipaddr="127.0.0.1"/></shopinf></response>
+> <package method="list" pkgtype="auto" model="D33:J:A:A"/>
+< 200 <response><package status="0"></package></response>
+> <D33 method="geturl" service="hosts"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="geturl" service="blank"/>
+< 200 <response><D33 status="0"></D33></response>
+> <D33 method="infomsg"/>
+< 200 <response><D33 status="0" message=""></D33></response>

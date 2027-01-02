@@ -91,6 +91,24 @@ int main(int argc, char **argv) {
         same(text("..\\data\\a.txt"), "game a", "no mods: the game's file");
         same(listed("..\\data\\sub\\*.*", NULL, NULL), "b.txt c.txt", "no mods: the game's listing");
         check(GetFileAttributesA("..\\data\\newdir") == INVALID_FILE_ATTRIBUTES, "no mods: a mod's folder isn't the game's");
+        // a mapped name turned into UTF-16, as a game hands DirectShow its movies: Windows
+        // opens that name itself, so it must be the dump's already, mods or none
+        WCHAR w[MAX_PATH];
+        char back[MAX_PATH] = "";
+        if (MultiByteToWideChar(CP_ACP, 0, "..\\data\\a.txt", -1, w, MAX_PATH) > 0)
+            WideCharToMultiByte(CP_ACP, 0, w, -1, back, sizeof back, NULL, NULL);
+        check(strstr(back, "game") && !strstr(back, ".."), "no mods: a mapped name turned to UTF-16 is the dump's");
+        same(wtext(w), "game a", "no mods: ... and opened by that name, as DirectShow would");
+        check(MultiByteToWideChar(CP_ACP, 0, "..\\data\\a.txt", -1, NULL, 0) == (int)strlen(back) + 1,
+              "no mods: ... its length asked for first is the mapped name's");
+        back[0] = 0;
+        if (MultiByteToWideChar(CP_ACP, 0, "not/a/path", -1, w, MAX_PATH) > 0)
+            WideCharToMultiByte(CP_ACP, 0, w, -1, back, sizeof back, NULL, NULL);
+        same(back, "not/a/path", "no mods: a name no map takes is as it was");
+        back[0] = 0;
+        const int part = MultiByteToWideChar(CP_ACP, 0, "..\\data\\a.txt", 4, w, MAX_PATH);
+        if (part > 0 && part < MAX_PATH) w[part] = 0, WideCharToMultiByte(CP_ACP, 0, w, -1, back, sizeof back, NULL, NULL);
+        same(back, "..\\d", "no mods: a counted piece of a name is never mapped");
         printf("%s\n", failed ? "FAILED" : "all ok");
         return failed != 0;
     }

@@ -39,11 +39,16 @@
 // - Two patches of the program while HIRAKU's shop is on the server: GOODS stays closed and the DJ
 //   mini-game out of AMUSEMENT's list, as without a shop (the owner's decision, 2026-11-24; at the end).
 //
+// The same cabinet runs ee'MALL 2nd avenue (D33, eemall2.exe, 2003), whose ezusb.dll is both boards'
+// in one (no ezusb_video.dll), and whose touch panel code is in the program itself. What differs
+// between the two programs is in one table (c33_program below), chosen by the program running.
+//
 // Each call is logged the first times it's made (all of them with HK_PC_USB_LOG). Test switches,
 // for scripted runs only and off unless set: HK_PC_C33_STEPS (presses keyed on the program's scene)
 // and HK_PC_C33_SCENE_LOG (test_steps below); HK_PC_C33_VIDEO_DUMP=FOLDER (the small display's
 // pages, for the translation: video_dump); HK_PC_C33_GOODS=1 and HK_PC_C33_DJ=1 (the program's own
-// GOODS and AMUSEMENT list with a shop: close_goods, leave_out_dj at the end).
+// GOODS and AMUSEMENT list with a shop: close_goods, leave_out_dj at the end); HK_PC_C33_TRACE=1
+// (the program's own trace into the log: c33_trace).
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
@@ -61,6 +66,57 @@
 
 #define CALL __cdecl
 #define BUSY_NONE (-33)
+
+// What differs between the station's two programs, the board's side the same. Addresses are the
+// program's own (their offsets in its image); 0 where the program has no such thing
+struct c33_program {
+    const char *exe;            // the program's file name
+    const char *model;
+    uint32_t scene_at;          // the current scene's number: at this offset, or (scene_ptr) in the
+    int scene_ptr, scene_off;   // object it points to, at scene_off
+    const char *video_img;      // the small display's pictures, which the program writes into the flash
+    int flash_blocks;           // of 16 KiB, as many as the program checks
+    const char *keys_module;    // the touch keyboard's table: in this module (NULL: the program), at
+    uint32_t keys_at;           // this offset
+    // the program's own code reading its touch keyboard (while it runs, the PC keyboard types): where
+    // and its first five bytes (moved into a stand-in that notes the call). 1st Avenue's is in
+    // TouchPanel.dll, whose exports are hooked instead (c33_hook)
+    struct { uint32_t at; uint8_t first[5]; } reads[2];
+    int shop_patches;           // GOODS closed and the DJ game left out with HIRAKU's shop (the end)
+    // a new cabinet's backup (none on either drive): the program's own routine that makes it, called
+    // before its start-up looks (backup_made), as the operator's TEST press at the first start does
+    const char *backup_module, *backup_init, *backup_files[2];
+    // folders the program writes into without making them (made at the board's start when missing)
+    const char *folders[2];
+    // picture archives the program can't go on without but which only its shop delivered: an empty
+    // one written in each folder that has none (stand_in_archives)
+    const char *archives[3];
+};
+static const struct c33_program c33_programs[] = {
+    {"eemall.exe", "C33 (1st Avenue)", 0xe2940, 1, 0xc, "D:\\C33\\Resource\\video\\video.img", 36, "TouchPanel.dll", 0x30a8, {{0}}, 1,
+     NULL, NULL, {NULL, NULL}, {NULL, NULL}, {NULL, NULL, NULL}},
+    // 2nd avenue, revision JAA: its scene number is a plain word; its keyboard read by 0x46da30 (the
+    // text entry) and 0x46d940 (test mode's TOUCH PANEL CHECK); its flash holds 37 blocks (video.img
+    // is 596,928 bytes, and the program adds 37 blocks up). Its shop's catalogue is decoded into
+    // E:\D33\D\D33 (0x40b870), a folder nothing in the program makes: without it no catalogue is
+    // read, and the program fails on its first use of one (0x40fc40). After a card's password the
+    // avatar's set-up (0x417cd0) loads three item archives the shop delivered with the catalogue;
+    // with one missing the program stops at SYSTEM ERROR (FILE) (error 25, 0x457a70)
+    {"eemall2.exe", "D33 (2nd avenue)", 0x184a6c, 0, 0, "D:\\D33\\Resource\\video\\video.img", 37, NULL, 0xc19a8,
+     {{0x6da30, {0x8b, 0x44, 0x24, 0x0c, 0x53}}, {0x6d940, {0x56, 0x8b, 0x74, 0x24, 0x08}}}, 0,
+     "setting.dll", "?BackupInit@@YAHXZ", {"E:\\D33\\backupram-data.bin", "F:\\D33\\backupram-data.bin"},
+     {"E:\\D33\\D", "E:\\D33\\D\\D33"},
+     {"E:\\D33\\D\\D33\\items\\malls_b", "E:\\D33\\D\\D33\\items\\malls_a", "E:\\D33\\D\\D33\\items\\icon"}},
+};
+static const struct c33_program *g_prog = &c33_programs[0];
+// The program running, by its file name (1st Avenue's when it isn't one of these)
+static void c33_choose_program(void) {
+    char p[MAX_PATH];
+    if (!GetModuleFileNameA(NULL, p, sizeof p)) return;
+    const char *base = strrchr(p, '\\') ? strrchr(p, '\\') + 1 : p;
+    for (size_t i = 0; i < sizeof c33_programs / sizeof *c33_programs; i++)
+        if (!_stricmp(base, c33_programs[i].exe)) g_prog = &c33_programs[i];
+}
 
 static int usb_log(void) {
     static int on = -1;
@@ -83,8 +139,86 @@ static int said(const char *name, int *calls, int a, int b, int c, int d, int r)
 
 // ================================================================ the I/O board
 
+// A new cabinet's first start. 2nd avenue's start-up finds no backup, makes its defaults on both
+// drives (setting.dll's BackupInit), then stops at "PUSH TEST BUTTON = BACKUP DATA INITIALIZED,
+// START GAME." for the operator. HIRAKU's cabinet is a new one at every player's first start: the
+// same routine is called just before (the board's start comes first in the program's start-up),
+// so the program finds its defaults there and starts, as after that press
+static void backup_made(void) {
+    char b[MAX_PATH];
+    if (!g_prog->backup_init) return;
+    for (int i = 0; i < 2; i++)
+        if (GetFileAttributesA(hk_map_path(g_prog->backup_files[i], b)) != INVALID_FILE_ATTRIBUTES) return;
+    HMODULE m = GetModuleHandleA(g_prog->backup_module);
+    int(__cdecl *init)(void) = m ? (int(__cdecl *)(void))(void *)GetProcAddress(m, g_prog->backup_init) : NULL;
+    if (!init) return (void)hk_log("hiraku-pc: C33: no %s in %s: the program asks for TEST at its first start", g_prog->backup_init, g_prog->backup_module);
+    const int r = init();
+    hk_log("hiraku-pc: C33: a new cabinet: its backup made by the program's own %s (%d)", g_prog->backup_init, r);
+}
+
+// An empty picture archive, as the program's loader reads one (0x48e660 and 0x48e570 in 2nd
+// avenue): `system.idx`, two chunks, each a 32-bit length and that many bytes.
+// - The header chunk: a 16-bit archive number (0: the loader gives it one), the member count, then
+//   four offsets from the chunk's start: the frames' rectangles (8 bytes each: x, y, w, h; a w of 0
+//   ends them), two tables of 28 bytes and 8 bytes, and the layers' data (0: none); twelve member
+//   names of 32 bytes each from offset 0x14 (`/folder/N.gcz`, an empty name ends them), the member
+//   count again at 0x194, and the rectangles from 0x1b8.
+// - The names chunk: three lists (frames, a second kind, layers), each of name + NUL + 16-bit
+//   number, ended by an empty name.
+// No members, no frames, no layers: the loader takes it, and nothing is drawn from it
+static int empty_archive(uint8_t *b) {
+    enum { RECTS = 0x1b8, T2 = RECTS + 8, T3 = T2 + 28, HEAD = T3 + 8 };
+    memset(b, 0, 4 + HEAD + 8);
+    b[0] = HEAD & 0xff, b[1] = HEAD >> 8;                       // the header chunk's length
+    uint8_t *h = b + 4;
+    h[4] = RECTS & 0xff, h[5] = RECTS >> 8;                     // where each table is
+    h[8] = T2 & 0xff, h[9] = T2 >> 8;
+    h[12] = T3 & 0xff, h[13] = T3 >> 8;
+    b[4 + HEAD] = 4;                                            // the names chunk: three empty lists
+    return 4 + HEAD + 8;
+}
+
+// 2nd avenue's item archives, which only Konami's shop delivered (with the catalogue, now lost): an
+// empty one written in each folder that has none, so a card goes on past its password (the avatar's
+// set-up loads them) with nothing in them. An archive already there (a shop's) is never written over
+static void stand_in_archives(void) {
+    char p[MAX_PATH], made[512] = "";
+    uint8_t b[512];
+    const int n = empty_archive(b);
+    for (int i = 0; i < 3 && g_prog->archives[i]; i++) {
+        char want[MAX_PATH];
+        snprintf(want, sizeof want, "%s\\system.idx", g_prog->archives[i]);
+        if (GetFileAttributesA(hk_map_path(want, p)) != INVALID_FILE_ATTRIBUTES) continue;
+        // the folders on the way (items, then the archive's own)
+        char dir[MAX_PATH];
+        snprintf(dir, sizeof dir, "%s", g_prog->archives[i]);
+        char *last = strrchr(dir, '\\');
+        if (last) *last = 0, CreateDirectoryA(hk_map_path(dir, p), NULL);
+        CreateDirectoryA(hk_map_path(g_prog->archives[i], p), NULL);
+        HANDLE f = CreateFileA(hk_map_path(want, p), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        DWORD put = 0;
+        const BOOL ok = f != INVALID_HANDLE_VALUE && WriteFile(f, b, (DWORD)n, &put, NULL) && put == (DWORD)n;
+        const DWORD err = ok ? 0 : GetLastError();
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+        if (!ok) {
+            hk_log("hiraku-pc: D33: %s couldn't be written (%lu): a card stops after its password", want, err);
+            continue;
+        }
+        snprintf(made + strlen(made), sizeof made - strlen(made), "%s%s", *made ? ", " : "", want);
+    }
+    if (*made) hk_log("hiraku-pc: D33: no item pictures from a shop: empty archives written (%d bytes each, nothing in them): %s", n, made);
+}
+
 // --- starting, ending, the watchdog: the board is there and fine
-STUB(usbStart, 0)
+CALL4(usbStart) {
+    static int n_;
+    char p[MAX_PATH];
+    for (int i = 0; i < 2; i++)
+        if (g_prog->folders[i]) CreateDirectoryA(hk_map_path(g_prog->folders[i], p), NULL);
+    stand_in_archives();
+    backup_made();
+    return SAID(0);
+}
 STUB(usbStartWithFile, 0)
 STUB(usbEnd, 0)
 STUB(usbFirmResult, 0)   // 0x60 while the firmware loads; -33, -113, 0x80, 0xfe errors
@@ -96,6 +230,20 @@ STUB(usbWdtStartDone, 0)
 STUB(usbWdtStop, 0)
 QUIET(usbWdtReset, 0)
 QUIET(usbWdtResetOld, 0)
+QUIET(usbWdtResetDone, 0)   // (2nd avenue: polled after each usbWdtReset while 0x60)
+// --- 2nd avenue's DLL's other calls (its program uses none of them): finding the boards, loading
+// the video board, the plug's and the EEPROM's set-up
+STUB(usbConfirm, 0)
+STUB(usbVConfirm, 0)
+STUB(usbFpgaSioStart, 0)
+STUB(usbGetSecurity, 0)
+STUB(usbSetupSecurity, 0)
+STUB(usbSetupEeprom, 0)
+STUB(usbModuleLoad, 0)
+STUB(usbModuleLoadDone, 0)
+STUB(usbModuleStart, 0)
+STUB(usbSramCheckGetAddr, 0)
+STUB(usbSramCheckGetType, 0)
 
 // --- the security plug, the EEPROM, the PCB's id. The program's own check (SSRIo.dll
 // IoUsbBootSecurity / IoUsbCheckSecurity) takes 0 from usbBootSecurity and usbCheckSecurity: the
@@ -184,14 +332,16 @@ static void typing_update(void);
 //   8 units a read)
 // each step runs once, MS milliseconds after the program's K-th entry (default 1st) into scene S.
 // HK_PC_C33_SCENE_LOG=1 logs each scene change. The scene number is read from the program's scene
-// manager (eemall.exe: its pointer at 0x4e2940, the current scene at +0xc), guarded.
-#define C33_SCENE_MGR 0x4e2940u
+// manager (eemall.exe: its pointer at 0x4e2940, the current scene at +0xc; eemall2.exe: a word at
+// 0x584a6c; c33_program), guarded.
 static uint32_t g_step_pad, g_step_pad_until;
 static int g_step_dial, g_step_dial_to;   // the steps' dial turn so far, and where it goes (8 units a read)
 static int scene_now(void) {
-    const uint32_t *mgr = (const uint32_t *)(uintptr_t)C33_SCENE_MGR;
-    if (IsBadReadPtr(mgr, 4) || !*mgr || IsBadReadPtr((const void *)(uintptr_t)(*mgr + 0xc), 4)) return -1;
-    return *(const int *)(uintptr_t)(*mgr + 0xc);
+    const uint32_t *at = (const uint32_t *)((const char *)GetModuleHandleA(NULL) + g_prog->scene_at);
+    if (IsBadReadPtr(at, 4)) return -1;
+    if (!g_prog->scene_ptr) return *(const int *)at;
+    if (!*at || IsBadReadPtr((const void *)(uintptr_t)(*at + g_prog->scene_off), 4)) return -1;
+    return *(const int *)(uintptr_t)(*at + g_prog->scene_off);
 }
 static void test_steps(void) {
     static int on = -1, logged, last = -1, entries[64];
@@ -417,10 +567,12 @@ SLOT_CALL(usbCardWriteDone) const int r = g_card_cmd == 4 ? BUSY_NONE : 0; g_car
 
 // Its memory, as the program writes it (Konami's DLL: block, page and rect limits, sizes)
 #define FLASH_BLOCK 0x4000
-#define FLASH_BLOCKS 36
+#define FLASH_MAX_BLOCKS 37
+#define FLASH_BLOCKS (g_prog->flash_blocks)   // (1st Avenue's 36, 2nd avenue's 37)
+#define FLASH_SIZE ((size_t)FLASH_BLOCK * FLASH_BLOCKS)
 #define VRAM_PAGE 0x1800   // 64 x 32 cells, 3 bytes each
 #define VRAM_PAGES 11
-static uint8_t g_flash[FLASH_BLOCK * FLASH_BLOCKS];
+static uint8_t g_flash[FLASH_BLOCK * FLASH_MAX_BLOCKS];
 static uint8_t g_vram[VRAM_PAGE * VRAM_PAGES];
 static uint8_t g_palette[0x400];
 static uint8_t g_attr[32], g_scale[20], g_scroll[20], g_display[24], g_head[10];
@@ -436,11 +588,11 @@ static void video_dump(const char *why);
 static void flash_load(void) {
     if (g_flash_loaded) return;
     g_flash_loaded = 1;
-    memset(g_flash, 0xff, sizeof g_flash);
+    memset(g_flash, 0xff, FLASH_SIZE);
     const char *f = getenv("HK_PC_VIDEO_FLASH");
     FILE *fh = f && *f ? fopen(f, "rb") : NULL;
     if (fh) {
-        if (fread(g_flash, 1, sizeof g_flash, fh) != sizeof g_flash) memset(g_flash, 0xff, sizeof g_flash);
+        if (fread(g_flash, 1, FLASH_SIZE, fh) != FLASH_SIZE) memset(g_flash, 0xff, FLASH_SIZE);
         fclose(fh);
     }
     // The program writes video.img into the flash only when it finds the flash blank, and the flash
@@ -448,25 +600,25 @@ static void flash_load(void) {
     // (mapped as the program will read it: the mod's file first): a kept flash that doesn't start
     // with the image the program reads now is started blank, so the program writes it again; added
     // or taken away, a mod shows at the first start
-    static uint8_t img[sizeof g_flash];
+    static uint8_t img[FLASH_BLOCK * FLASH_MAX_BLOCKS];
     char b[MAX_PATH];
-    const char *at = hk_map_path("D:\\C33\\Resource\\video\\video.img", b);
+    const char *at = hk_map_path(g_prog->video_img, b);
     FILE *ih = fh ? fopen(at, "rb") : NULL;
     if (ih) {
-        const size_t n = fread(img, 1, sizeof img, ih);
+        const size_t n = fread(img, 1, FLASH_SIZE, ih);
         const int more = fgetc(ih) != EOF;
         fclose(ih);
         size_t used = 0;   // (a blank flash: the program writes it anyway)
         while (used < n && g_flash[used] == 0xff) used++;
         if (n && !more && used < n && memcmp(g_flash, img, n)) {
-            memset(g_flash, 0xff, sizeof g_flash);
+            memset(g_flash, 0xff, FLASH_SIZE);
             hk_log("hiraku-pc: C33: the kept flash isn't %s: the small display's pictures written again", at);
         }
     }
 }
 static void flash_save(void) {
     const char *f = getenv("HK_PC_VIDEO_FLASH");
-    if (f && *f) hk_write_file(f, g_flash, sizeof g_flash);
+    if (f && *f) hk_write_file(f, g_flash, FLASH_SIZE);
 }
 
 // --- starting, the firmware, the watchdog
@@ -493,6 +645,7 @@ CALL4(usbVWdtStop) {
     return SAID(0);
 }
 QUIET(usbVWdtReset, 0)
+QUIET(usbVWdtResetDone, 0)
 STUB(usbDevelop, 0)
 CALL4(usbVPadRead) {
     static int n_;
@@ -568,7 +721,7 @@ CALL4(usbFlashErase) {   // (block)
 CALL4(usbFlashEraseAll) {
     static int n_;
     flash_load();
-    memset(g_flash, 0xff, sizeof g_flash);
+    memset(g_flash, 0xff, FLASH_SIZE);
     return SAID(0);
 }
 STUB(usbFlashEraseAllDone, 0)
@@ -787,10 +940,10 @@ struct c33_key {
 static const struct c33_key *key_table(int *n) {
     static const struct c33_key *t;
     static int count, tried;
-    HMODULE m = tried ? NULL : GetModuleHandleA("TouchPanel.dll");
+    HMODULE m = tried ? NULL : GetModuleHandleA(g_prog->keys_module);   // (c33_program: where it is)
     if (m) {   // (once the program has it loaded)
         tried = 1;
-        const struct c33_key *k = m ? (const struct c33_key *)((const char *)m + 0x30a8) : NULL;
+        const struct c33_key *k = m ? (const struct c33_key *)((const char *)m + g_prog->keys_at) : NULL;
         int i = 0, digits = 0;
         for (; k && i < 64 && k[i].c != 0xff; i++) {
             if (k[i].x < 0 || k[i].y < 0 || k[i].x + k[i].w > CTR_W + 64 || k[i].y + k[i].h > CTR_H) break;
@@ -924,7 +1077,40 @@ static char __cdecl c33_charlevel(int mode) {
     g_hangar_at = GetTickCount() | 1;
     return g_charlevel(mode);
 }
+// 2nd avenue reads its touch keyboard in its own code (c33_program's reads): each such routine's
+// first five bytes (checked) are moved into a stand-in of HIRAKU's that counts the call and goes on
+// there, and the routine starts with a jump to it
+static volatile LONG g_reads;
+static void c33_write(uint8_t *at, const void *bytes, size_t n);
+static void reads_hook(void) {
+    for (int i = 0; i < 2; i++) {
+        if (!g_prog->reads[i].at) continue;
+        uint8_t *at = (uint8_t *)GetModuleHandleA(NULL) + g_prog->reads[i].at;
+        uint8_t *th = NULL;
+        if (!IsBadReadPtr(at, 5) && !memcmp(at, g_prog->reads[i].first, 5))
+            th = VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (!th) {
+            hk_log("touch: the program's keyboard read at %p isn't as expected: no typing there", (void *)at);
+            continue;
+        }
+        // lock inc dword [g_reads]; (the routine's five bytes); jmp back after them
+        th[0] = 0xf0, th[1] = 0xff, th[2] = 0x05;
+        const uint32_t counter = (uint32_t)(uintptr_t)&g_reads;
+        memcpy(th + 3, &counter, 4);
+        memcpy(th + 7, at, 5);
+        th[12] = 0xe9;
+        const int32_t back = (int32_t)((uintptr_t)(at + 5) - ((uintptr_t)th + 17));
+        memcpy(th + 13, &back, 4);
+        FlushInstructionCache(GetCurrentProcess(), th, 17);
+        uint8_t jmp[5] = {0xe9};
+        const int32_t to = (int32_t)((uintptr_t)th - ((uintptr_t)at + 5));
+        memcpy(jmp + 1, &to, 4);
+        c33_write(at, jmp, 5);
+    }
+}
 static void typing_update(void) {
+    static LONG reads;
+    if (g_reads != reads) reads = g_reads, g_hangar_at = GetTickCount() | 1;
     const DWORD at = g_hangar_at;
     const uint32_t on = at && GetTickCount() - at < 400;
     if (hk_link()->typing != on) hk_link()->typing = on;
@@ -1095,10 +1281,34 @@ static HANDLE WINAPI c33_CreateFileW(LPCWSTR p, DWORD acc, DWORD share, LPSECURI
     }
     return CreateFileW(p, acc, share, sa, cd, fl, t);
 }
+// (2nd avenue: WC.dll sets its files' attributes, and avs.dll keeps its own file through MSVCP60's
+// basic_filebuf::open, a thiscall: this, the name, the mode)
+static BOOL WINAPI c33_SetFileAttributesA(LPCSTR p, DWORD attr) {
+    char b[MAX_PATH];
+    return SetFileAttributesA(hk_map_path(p, b), attr);
+}
+typedef void *(__thiscall *filebuf_open_t)(void *, const char *, int);
+static filebuf_open_t g_filebuf_open;
+static void *__thiscall c33_filebuf_open(void *self, const char *p, int mode) {
+    char b[MAX_PATH];
+    return g_filebuf_open(self, hk_map_path(p, b), mode);
+}
+static char g_sound_name[MAX_PATH];   // the last sound asked for, and how it went: c33_InitDXSound
+static DWORD g_sound_why;
 static HMMIO WINAPI c33_mmioOpenA(LPSTR p, LPMMIOINFO info, DWORD flags) {
     char b[MAX_PATH];
     // (a memory file's "name" is no path: only names given as one are mapped)
-    return g_mmioOpenA(p && !(info && info->pchBuffer) ? (LPSTR)hk_map_path(p, b) : p, info, flags);
+    if (!p || (info && info->pchBuffer)) return g_mmioOpenA(p, info, flags);
+    const char *to = hk_map_path(p, b);
+    HMMIO m = g_mmioOpenA((LPSTR)to, info, flags);
+    lstrcpynA(g_sound_name, to, sizeof g_sound_name);
+    g_sound_why = 0;
+    if (!m) {   // (mmioOpenA gives no reason without a MMIOINFO: Windows' own for the file)
+        HANDLE h = CreateFileA(to, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        g_sound_why = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    }
+    return m;
 }
 
 // A whole path turned into UTF-16 for Windows' own DLLs: DXShow.dll's movies (the walks between
@@ -1197,8 +1407,61 @@ static void *crt_hook(const char *dll, const char *fn) {
         TAKE("??0ofstream@@QAE@PBDHH@Z", *(void **)&g_ofstream, c33_ofstream)
     }
     if (!_stricmp(dll, "winmm.dll")) TAKE("mmioOpenA", *(void **)&g_mmioOpenA, c33_mmioOpenA)
+    if (!_stricmp(dll, "msvcp60.dll")) TAKE("?open@?$basic_filebuf@DU?$char_traits@D@std@@@std@@QAEPAV12@PBDH@Z", *(void **)&g_filebuf_open, c33_filebuf_open)
 #undef TAKE
     return NULL;
+}
+
+// The program's own trace (WC.dll's DummyPrintf, an empty routine on the cabinet), but for its bare
+// numbers ("%d", many each frame). Its words while its sound starts are kept, for c33_InitDXSound.
+// TEST SWITCH (off unless set): HK_PC_C33_TRACE=1, its first 4,000 lines into the log
+static int g_sound_starting, g_words;
+static char g_word[4][128];   // the last of them, one after the other round
+static void __cdecl c33_trace(const char *f, ...) {
+    static LONG n;
+    static int on = -1;
+    if (on < 0) on = getenv("HK_PC_C33_TRACE") != NULL;
+    if ((!on && !g_sound_starting) || !f || !strcmp(f, "%d")) return;
+    char b[512];
+    va_list a;
+    va_start(a, f);
+    vsnprintf(b, sizeof b, f, a);
+    va_end(a);
+    size_t k = strlen(b);
+    while (k && (b[k - 1] == '\n' || b[k - 1] == '\r')) b[--k] = 0;
+    if (g_sound_starting && k) {
+        char *w = g_word[g_words++ & 3];
+        lstrcpynA(w, b, sizeof g_word[0]);
+        for (; *w; w++)
+            if ((unsigned char)*w >= 0x80) *w = '?';   // (its Japanese: the log is UTF-8)
+    }
+    if (on && InterlockedIncrement(&n) <= 4000) hk_log("trace: %s", b);
+}
+
+// 2nd avenue's start-up check AUDIO is DXAudio.dll's InitDXSound: 0, or one of four numbers, which its
+// screen shows as SYSTEM ERROR whichever it is. The log says which, with what a player can act on:
+// the file, the memory left (a 32-bit program's 2 GB; its sounds take 222 MB of them)
+typedef int(__thiscall *InitDXSound_t)(void *, HWND, int, int, int);
+static InitDXSound_t g_InitDXSound;
+static int __thiscall c33_InitDXSound(void *self, HWND w, int rate, int bits, int c) {
+    g_sound_starting = 1, g_words = 0, g_sound_name[0] = 0, g_sound_why = 0;
+    const int r = g_InitDXSound(self, w, rate, bits, c);
+    g_sound_starting = 0;
+    if (!r) return r;
+    static const char *const what[] = {"a sound file isn't there", "no memory", "DirectSound didn't start", "a sound couldn't be loaded"};
+    size_t all = 0, most = 0;
+    MEMORY_BASIC_INFORMATION m;
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    for (uintptr_t p = (uintptr_t)si.lpMinimumApplicationAddress; p < (uintptr_t)si.lpMaximumApplicationAddress; p = (uintptr_t)m.BaseAddress + m.RegionSize) {
+        if (!VirtualQuery((void *)p, &m, sizeof m) || !m.RegionSize) break;
+        if (m.State == MEM_FREE) all += m.RegionSize, most = m.RegionSize > most ? m.RegionSize : most;
+    }
+    hk_log("hiraku-pc: C33: the program's sound start-up failed (its AUDIO: SYSTEM ERROR): %d, %s", r, r >= 1 && r <= 4 ? what[r - 1] : "not a number known");
+    if (g_sound_name[0]) hk_log("hiraku-pc: C33: the last sound it opened: %s (Windows' error %lu)", g_sound_name, g_sound_why);
+    hk_log("hiraku-pc: C33: the program's memory: %u MB free, %u MB of them in one piece", (unsigned)(all >> 20), (unsigned)(most >> 20));
+    for (int k = g_words > 4 ? g_words - 4 : 0; k < g_words; k++) hk_log("hiraku-pc: C33: its own words: %s", g_word[k & 3]);
+    return r;
 }
 
 // The cabinet's import hooks, for the game's modules (cabinet.c): the serial port's calls, each
@@ -1214,11 +1477,18 @@ static void *c33_hook(const char *dll, const char *fn, void *next) {
         if (!g_charlevel && m) g_charlevel = (charlevel_t)(void *)GetProcAddress(m, fn);
         return g_charlevel ? (void *)c33_charlevel : NULL;
     }
+    if (!_stricmp(dll, "WC.dll") && !strcmp(fn, "DummyPrintf")) return (void *)c33_trace;
+    if (!_stricmp(dll, "DXAudio.dll") && !strcmp(fn, "?InitDXSound@CDXAudio@@QAEHPAUHWND__@@HHH@Z")) {
+        HMODULE m = GetModuleHandleA("DXAudio.dll");
+        if (!g_InitDXSound && m) g_InitDXSound = (InitDXSound_t)(void *)GetProcAddress(m, fn);
+        return g_InitDXSound ? (void *)c33_InitDXSound : NULL;
+    }
     if (!_stricmp(dll, "ole32.dll") && !strcmp(fn, "CoCreateInstance"))   // (the walk movies' format)
         return g_next_cci = (cci_t)next, (void *)c33_CoCreateInstance;
     if (_stricmp(dll, "kernel32.dll")) return next ? NULL : crt_hook(dll, fn);
     if (!strcmp(fn, "MultiByteToWideChar")) return g_next_mbtowc = (mbtowc_t)next, (void *)c33_MultiByteToWideChar;
     if (!strcmp(fn, "CopyFileA")) return (void *)c33_CopyFileA;
+    if (!strcmp(fn, "SetFileAttributesA")) return (void *)c33_SetFileAttributesA;
     if (!strcmp(fn, "CreateFileW")) return (void *)c33_CreateFileW;
     if (!strcmp(fn, "CreateFileA")) return g_next_create = (CreateFileA_t)next, (void *)touch_CreateFileA;
     if (!strcmp(fn, "ReadFile")) return g_next_read = (ReadFile_t)next, (void *)touch_ReadFile;
@@ -1320,6 +1590,59 @@ static void leave_out_dj(void) {
     hk_log("hiraku-pc: C33: the DJ game left out of AMUSEMENT's list (at %p)", (void *)at);
 }
 
+// 2nd avenue without a catalogue (its shop's downdata.xml, lost with Konami's shop servers): the
+// program then holds no pop'n music character, and the player record's constructor (JAA 0x407cf0)
+// takes the catalogue's first one as the player's default without looking (0x40fc40:
+// mov eax,[ecx+0x4c]; mov eax,[eax]; ret, the list's pointer still null): the station dies before
+// its title. That reader gives 0 (no character) when the list is empty, so the station starts with
+// nothing for sale rather than with a made-up character. Found by its shape and the ten bytes of
+// padding after it, checked before it's written
+static void no_catalogue_guard(void) {
+    static const uint8_t pat[] = {0x8b, 0x41, 0x4c, 0x8b, 0x00, 0xc3, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
+                                  0x8b, 0x44, 0x24, 0x04, 0x8b, 0x54, 0x24, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x0c};
+    static const uint8_t mask[sizeof pat] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                             0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    int n;
+    uint8_t *at = c33_find(pat, mask, sizeof pat, &n);
+    if (n != 1) return (void)hk_log("hiraku-pc: D33: the catalogue's first character not found (%d such places): the station can't start without a catalogue", n);
+    // xor eax,eax; cmp [ecx+0x20],eax (the list's count); je ret; mov eax,[ecx+0x4c]; mov eax,[eax]; ret
+    static const uint8_t code[] = {0x31, 0xc0, 0x39, 0x41, 0x20, 0x74, 0x05, 0x8b, 0x41, 0x4c, 0x8b, 0x00, 0xc3};
+    c33_write(at, code, sizeof code);
+    hk_log("hiraku-pc: D33: the catalogue's first character read only when there is one (at %p)", (void *)at);
+}
+
+// 2nd avenue without a catalogue, its avatar: the resident registration's parts menu (HAIR, EYE,
+// MOUTH, decide) draws the avatar from a list of the item frames it wears, which JAA 0x40fcc0 fills
+// from the catalogue's avatar rows. Each name is added by 0x40fc50, the only code that also writes
+// the list's null end; with no rows nothing is added and no end written, and the avatar's drawing
+// (0x402150) walks whatever the list held before (a 1: a read at address 1, the program dies at the
+// menu's first press). The list's first word is made null as the routine starts (what its first
+// addition does anyway), so with no rows the avatar wears nothing. Found by the routine's first 20
+// bytes, checked before it's written; its first 7 (sub esp,0x28; mov eax,[esp+0x34]) moved into
+// the stand-in that runs before it
+static void no_avatar_rows_guard(void) {
+    static const uint8_t pat[] = {0x83, 0xec, 0x28, 0x8b, 0x44, 0x24, 0x34, 0x53, 0x55, 0x56, 0x33, 0xdb, 0x57, 0x83, 0xf8, 0x01,
+                                  0x8b, 0xe9, 0x89, 0x5c};
+    static const uint8_t mask[sizeof pat] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                             0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    int n;
+    uint8_t *at = c33_find(pat, mask, sizeof pat, &n);
+    if (n != 1) return (void)hk_log("hiraku-pc: D33: the avatar's frame list not found (%d such places): without a catalogue the parts menu fails", n);
+    uint8_t *th = VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!th) return (void)hk_log("hiraku-pc: D33: no memory for the avatar's frame list: without a catalogue the parts menu fails");
+    // mov eax,[esp+4] (the list); mov dword [eax],0; sub esp,0x28; mov eax,[esp+0x34]; jmp back
+    static const uint8_t code[] = {0x8b, 0x44, 0x24, 0x04, 0xc7, 0x00, 0, 0, 0, 0, 0x83, 0xec, 0x28, 0x8b, 0x44, 0x24, 0x34, 0xe9, 0, 0, 0, 0};
+    memcpy(th, code, sizeof code);
+    const int32_t back = (int32_t)((uintptr_t)(at + 7) - ((uintptr_t)th + sizeof code));
+    memcpy(th + sizeof code - 4, &back, 4);
+    FlushInstructionCache(GetCurrentProcess(), th, sizeof code);
+    uint8_t jump[7] = {0xe9, 0, 0, 0, 0, 0x90, 0x90};
+    const int32_t to_th = (int32_t)((uintptr_t)th - ((uintptr_t)at + 5));
+    memcpy(jump + 1, &to_th, 4);
+    c33_write(at, jump, sizeof jump);
+    hk_log("hiraku-pc: D33: the avatar's frame list ended even with no catalogue rows (at %p)", (void *)at);
+}
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
     (void)h, (void)r;
     if (why == DLL_PROCESS_ATTACH) {
@@ -1329,9 +1652,11 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID r) {
         hk_picture_more = c33_picture;
         hk_set_device_hook(c33_hook);
         hk_cabinet_start();
-        hk_log("hiraku-pc: C33: the I/O board, the video board and the touch panel are HIRAKU's");
-        close_goods();
-        leave_out_dj();
+        c33_choose_program();
+        hk_log("hiraku-pc: C33: the I/O board, the video board and the touch panel are HIRAKU's (the program: %s)", g_prog->model);
+        reads_hook();
+        if (g_prog->shop_patches) close_goods(), leave_out_dj();
+        if (!_stricmp(g_prog->exe, "eemall2.exe")) no_catalogue_guard(), no_avatar_rows_guard();
     }
     return TRUE;
 }

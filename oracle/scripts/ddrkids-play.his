@@ -1,0 +1,17 @@
+# Dance Dance Revolution Kids (Konami GS, ddrkids): a coin, Start, the song chosen first at the song
+# select (Start again), one stage stepped on all four panels in turn (a step every 5 frames, each held
+# 6), to the result screen. Hashes the main RAM every frame and snapshots every 60 frames, for
+# lockstep with MAME (-nodrc, a fixed clock: oracle/lockstep.sh).
+game ddrkids
+
+hash ram  0x0c000000 0x0c400000   # 4 MiB main RAM
+
+at 1200 press "Coin 1" 8              # in the attract's title
+at 1260 press "1 Player Start" 8      # to the song select (a 30 s timer)
+at 1400 press "1 Player Start" 8      # its first song
+from 1500 every 20 press "P1 Left" 6
+from 1505 every 20 press "P1 Down" 6
+from 1510 every 20 press "P1 Up" 6
+from 1515 every 20 press "P1 Right" 6
+from 0 every 60 snap
+at 8100 quit                          # the result screen (from ~7850)

@@ -1,0 +1,21 @@
+# GuitarFreaks V2 (F03:J:A:A:2005112800, GEF03JAA), Konami 2005: Konami Python 2
+id = "gtrfrkv2ja"
+title = "GuitarFreaks V2"
+family = "gtrf"         # GuitarFreaks cabinet: two guitars (neck R/G/B, pick, wailing, effect knob)
+mame = "gtrfrkv2ja"     # MAME set name (the 2005-11-28 revision; its parent gtrfrkv2j is 2006-01-12)
+core = "python"         # PCSX2 Reliquary hosted by HIRAKU (runtime/python/, PLAN.md section 23)
+boot_seconds = 111      # fast start-up's ready point: the machine's seconds to the end of its start-up (host/warp.h)
+title_seconds = 153     # the game menu's picture: the machine's seconds to its title screen (host/menupic.h)
+first_boot = "the boot program asks the network for updates and checks the session link before attract, about three minutes the first time"
+
+[python]
+board = "python2"       # a PS2 (SCPH-50000 class) with the P2IO board on USB and the hard disk on DEV9
+partition = "F03-JA"    # the disk's installed game (its disk keeps V's too; the last one is installed)
+input_type = 1          # Reliquary's P2IO profile: GuitarFreaks
+
+[sound]
+level_db = 6            # dB. A stage with one guitar measured -26.4 LUFS from the core's own samples (2026-12-23):
+                        # the game plays each guitar's side on its own speaker (player 1 the left one only),
+                        # and mixes far below pop'n music's -17 to -21 on the same machine (the family's
+                        # +1 dB is theirs). GuitarFreaks V3's gain, for the same reason; this game's attract
+                        # and its start-up sound's peak were not measured (V3's: -6.1 dBFS before the gain)

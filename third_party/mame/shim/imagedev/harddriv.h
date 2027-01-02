@@ -28,6 +28,7 @@ public:
     void get_inquiry_data(std::vector<u8> &data) const { data.clear(); }   // a CHD's IDNT: none
     bool read(u32 lba, void *buffer);
     bool write(u32 lba, const void *buffer);
+    size_t hk_written() const { return m_written.size(); }   // sectors written this run (the overlay's)
 
 protected:
     void device_start() override;

@@ -8,7 +8,7 @@ Groundwork for a future HIRAKU core (PLAN.md §23). Written 2026-10-13 from:
 
 Working files live outside the repo, in `Python-work/` beside the HIRAKU checkout (`$HK_PYTHON_WORK`): the sources, the Reliquary build, the survey notes (`notes/`), oracle outputs (`oracle/`) and the decoded boot records (`scratch/`). In the repo: `oracle/pcsx2/` (build and run the oracle), `tools/pythonfs.py` (boot records, from a CHD, raw image or CF card) and `tools/chdread.py` (CHD byte ranges; `tools/build-libchdr.sh` builds its library). How sure each fact is: **[V]** checked against the files or by a run; **[S]** taken from a cited source; **[R]** recalled or inferred.
 
-## Adding a Konami Python 2 game (DrumMania V, V2): players start here
+## Adding a Konami Python 2 game (GuitarFreaks and DrumMania V to V3): players start here
 
 ### What you need
 
@@ -129,7 +129,8 @@ folder (each told by its name and size) and says which are missing.
   - each a 40,000,000,000-byte PS2 hard disk (APA partitions `__mbr`, `__net`, `__system`, `__sysconf`, `__common`, `PP.KNAC_00001` (the boot program), `PC.KNAC_00001.00672.<code>` (the game, 1 GiB pieces), `...DOWNLOAD`), as CHDs (`chdman createhd -c lzma,zlib`: the default codecs take tens of GB of RAM);
   - the black and white DS2430 dongles (8-byte serial first, Reliquary's "old" layout), the HDD ID (128 bytes) and the i.LINK ID (8 bytes); the same IDs in both sets;
   - the BIOS MAME names, `ps2-0190j-20030822.bin`, from a PS2 BIOS collection (SHA-1 `0ea98a25…`); no console NVRAM: the core's sets use one made from Reliquary's generated NVRAM and a set-up Japanese console's OSD blocks (PLAN.md §23, PY-6).
-- **The cabinet's I/O** [V] (GuitarFreaks/DrumMania V): the P2IO's inputs as Reliquary maps them; its four lamp banks (DrumMania: bank 3 bits 0-4 the pads, lit by a 0, 6 START, 7 SELECT; bank 2 bit 0 the spot, lit by a 0, 1 the woofer neon, 2 the speaker neons); on its serial port 0 the 573 GuitarFreaks/DrumMania's EXTIO card unit (magnetic card reader/writer and 10-key on Konami's ACIO bus: sync aa aa aa 55, then aa aa 00 00, then packets), not the ICCA Reliquary puts there. e-AMUSEMENT needs a cabinet address outside 192.168.x.x (PLAN.md §23, PY-6).
+- **Added 2026-12-23** [V]: DrumMania V3 (`drmnv3ja`, F32 2006-07-26), GuitarFreaks V2 (`gtrfrkv2ja`, F03 2005-11-28) and GuitarFreaks V3 (`gtrfrkv3ja`, F33 2006-07-26), each a disk of the same size and layout with its own black dongle; the white dongle and the two IDs are the earlier sets'. A V3 disk keeps its line's V and V2 partitions before its own (DrumMania: `E02-JA`, `F02-JA`, `F32-JA`; GuitarFreaks: `E03-JA`, `F03-JA`, `F33-JA`): the two V3 disks differ in 574 of their 38,147 MiB blocks, and ingest tells them apart by the last partition. GuitarFreaks V2's boot program (2.2.0) starts a newer one from the disk, as DrumMania V2's; V3's is 2.3.4.
+- **The cabinet's I/O** [V] (GuitarFreaks/DrumMania V): the P2IO's inputs as Reliquary maps them (GuitarFreaks: its profile 1, the effect knob three places on two lines); its four lamp banks (DrumMania: bank 3 bits 0-4 the pads, lit by a 0, 6 START, 7 SELECT; bank 2 bit 0 the spot, lit by a 0, 1 the woofer neon, 2 the speaker neons; GuitarFreaks: bank 2 bits 0-3 the two spots and the two Start lamps, each lit by a 0); on its serial port 0 the 573 GuitarFreaks/DrumMania's EXTIO card unit (magnetic card reader/writer and 10-key on Konami's ACIO bus: sync aa aa aa 55, then aa aa 00 00, then packets; the guitar cabinet has two, nodes 1 and 2), not the ICCA Reliquary puts there. V3 has e-AMUSEMENT PASS readers there instead (`card_unit = "icca"` in its game.toml; `runtime/python/acioicca.h`): the bus's nodes are numbered, each says what it is (kind 3, 1.6.0, "ICCA"), is started, and is asked its state about twelve times a second; a card seen inside is taken with command 01 31. e-AMUSEMENT needs a cabinet address outside 192.168.x.x (PLAN.md §23, PY-6).
 - **How they boot** [V]: the BIOS starts the disk's boot program (V: 1.2.0 of 2005-05-11; V2: 2.2.0, which starts a newer 2.2.0 of 2005-11-24 from the disk); it brings up the network, asks a server for updates (these disks name `download.eamuse.konami.fun`), starts the game (`F02-JA 20051128-0`); the game checks the session link to its GuitarFreaks (UDP broadcasts), then attract.
 - **Adding one** [V]: from its **`.py2`**, Reliquary's descriptor: a small text file whose `[Game]` section names the disk image (`HddImagePath`, a raw image or a CHD), the disk's ID (`HddIdPath`), the i.LINK ID (`IlinkIdPath`), the console's NVRAM (`NvRamPath`) and the black and white dongles (`DongleBlackPath`, `DongleWhitePath`), paths relative to the file. Drop the `.py2` on the launcher's window, or a folder holding it (at any depth), or give it to `tools/ingest.py`; the game is told by the disk's last Konami game partition (`games/*/game.toml`'s `partition`). The BIOS `ps2-0190j-20030822.bin` and the four MagicGate key files (`civ`, `cks`, `eks`, `kek`) once, as for Python 1. **Without a `.py2`**, MAME's set and its CHD given together are enough: ingest (`python2_from_files`) finds each file the `.py2` would name among them by its name and size, never its contents (`PY2_ROLES`), and adds the game as from a `.py2` (a `.py2` beside them is used first). MAME's files need no conversion [V: Reliquary's source]: its NVRAM is read whole, i.LINK ID included at 0x1e0–0x1e8 (`cdvdLoadNVRAM`; `IlinkIdPath` is only read when no NVRAM is given), the HDD ID as it is (`ATA_State.cpp`, up to 128 bytes), and the dongles in MAME's order (32-byte payload, then the 8-byte serial) as well as the old one (`read_dongle_data` tells them by their CRC8). Booted [V, 2026-12-11]: DrumMania V added this way from a set in MAME's form (MAME's file names, dongles in MAME's order, no i.LINK ID file) made from the dumps on hand: the regress case `drmnvj-attract`'s 13,200 frames came out identical, picture and sound, to its baseline from the `.py2`. A disk named otherwise than MAME names it is told by its game partition before any CHD step (`python2_disk_game`), and MAME's other revisions of a game (`drmnv2ja`, `drmnv2jb`) count as that game's set and disk (`python2_clones`): nothing of them is unpacked. Not checked: MAME's own dumps (flagged BAD_DUMP there; their HDD ID and dongles differ from the ones on hand). `tools/ingest.py --write-py2 FOLDER` writes a `.py2` for the files in a folder, the same way.
 
@@ -148,7 +149,7 @@ folder (each told by its name and size) and says which are missing.
 | Set | Media | Logical size (data) | Game record | State |
 |---|---|---|---|---|
 | `popn9` pop'n music 9 (JAB) | HDD `c00_jab.chd` | 20.0 GB (~3 GiB of data, the rest `'O'` fill) | `GQC00` | **boots to attract in Reliquary** [V]. MAME flags its own disk BAD_DUMP; ours has a different SHA1 |
-| `dstagef` Dancing Stage Fusion | HDD `dstagef.chd` | 1.23 GB (nearly all data) | (Reliquary's built-in WE2K3 record) | **edited media**, see below |
+| `dstagef` Dancing Stage Fusion (EAC) | HDD `dstagef.chd` | 1.23 GB (nearly all data) | `GKE33`, black dongle `GKE33EAA` | **plays in HIRAKU** (2026-12-23) [V]; edited media, see below |
 | `dogstdx` Dog Station Deluxe | HDD `c30f04.chd` | 6.0 GB (~480 MiB) | `GNC30` | the only CHD matching MAME |
 | `wswe` Winning Eleven 2002 | CF `c18jaa03.chd` | 128 MB | `GEC18` | |
 | `wswe2k3` Winning Eleven 2003 | CF `c27jaa03.chd` | 128 MB | `GEC27` | |
@@ -171,6 +172,36 @@ Every set also has: the boot ROM, the config ROM, a DS2430 dongle (40 bytes: 32-
 **`dstagef` is not a clean dump** [V]:
 - its boot ROM is 32 bytes short: 32 bytes of 0xFF padding are missing before 0x70000, and its 0xF000 record is exactly the one hard-coded in Reliquary. Inserting 32 × 0xFF at 0x6FFE0 restores MAME's ROM apart from the records. Reliquary rejects the short file and falls back to a generated ROM;
 - the first sector of its boot record A reads `"LAPA"` and zeros. The rest of record A matches wswe2k3's.
+
+**Neither stops it in HIRAKU** (2026-12-23) [V]. Both edits are in the interface board's own
+programs: its boot ROM and record A, the TMPR3927 program (section 4). Reliquary stands in for that
+board and runs neither. The game starts the same with the short boot ROM, which Reliquary rejects
+for its generated one, and with no boot ROM file at all. Records B and C and the data are read as
+they are: the BIOS's checks pass, the game's own ROM CHECK reads the whole disk and reports
+`HDD: OK`, and a credit plays three stages to the game over. So what the edit breaks is running the
+board for real (PY-7's TX39, or a cabinet), not playing. HIRAKU restores no bytes: the files are
+used as they are.
+
+**Dancing Stage Fusion on the board** [V] (family `pyddr`, docs/PLAY-NOTES.md):
+- The game shows `GKE33 E·C` at start-up and `Ver.EAC` in its test menu; SYSTEM INFORMATION gives
+  SOFT ID CODE `E33:E:A:C:20051019`, BOOT ROM VER. A. It needs the black dongle ("Unable to locate
+  security plug" without it) and, as every Python 1 game, the memory-card dongle.
+- **Inputs:** Reliquary's `IoMode=EXTIO` profile: each player's four panels, two menu buttons and
+  Start, Test and Service as switches; the two coin slots as counters (the game's INPUT CHECK shows
+  COIN MECH SWITCH 1/2 never ON, and credits are added all the same).
+- **The stage's light board** hangs on the interface board's serial port: four-byte packets
+  `b0 b1 b2 sum`, bit 7 of `b0` set, `sum = (b0 + b1 + b2) & 0x7f`, each acknowledged with 0x11.
+  `b0` is player 1's panel lights (0x40 up, 0x20 down, 0x10 left, 0x08 right), `b1` player 2's the
+  same, `b2` 0x40 the speaker's neon; bits 3–5 of `b2` count through the panels' sensors in INPUT
+  CHECK (0x08 to 0x28). `Hiraku::uart_write` hands the packets to the core and lets Reliquary
+  answer them.
+- **The interface board's own lamps:** the fifth word of the eight-word output command, a lamp lit
+  by a 0: bit 2 START 1P, bit 3 START 2P, bit 4 BODY RIGHT LOW, bit 5 BODY RIGHT HIGH, bit 6 BODY
+  LEFT LOW, bit 7 BODY LEFT HIGH. The first word echoes the coin count. The sixth word is 0x100 in
+  the test menu (meaning not known).
+- **Saved:** settings, the clock's set mark and the bookkeeping in the M48T58 (a few bytes change
+  on each SAVE AND EXIT and each credit once the clock is set; nothing before). The disk is not
+  written in a credit.
 
 SHA1s of every file are in `Python-work/notes/media-survey.md` §6. The `keys/` files are listed there by size and hash only.
 

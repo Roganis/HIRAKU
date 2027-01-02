@@ -148,6 +148,7 @@ The machine boots like a cabinet. The skipped BIOS time passes instantly. Then t
 | Insert | the floppy disk: take it out, put it in (when the game was given one, below) |
 | Tab (hold) | fast-forward |
 | F11, Alt+Enter | fullscreen |
+| the mouse | its pointer goes 2.5 seconds after it last moved over the window; in full screen there is none |
 | F10 | picture: off, CRT light, CRT full, CRT analog |
 | F9 | the game's lights over the picture (docs/LIGHTS.md) |
 | F8 | the CRT shader's settings, changed while you play (below) |
@@ -224,6 +225,8 @@ for the games that have a `games/<id>/macros.txt`.
   example on the title screen with credits in. The window title says "typing" until it's done.
 - **The list:** right-click the game > **Unlocks** shows each code with its key and where to
   type it. A code the game reads at power-on can be set to type itself at every start there.
+- **Dancing Stage featuring Disney's RAVE** has one for its test menu, MANIAC MODE: player 2's Select
+  left and Select right held, then Test (player 1's two only move the menu's cursor).
 - **From a terminal:** `--macro NAME` runs one at its own frame, `--macro NAME@FRAME` at a given
   frame.
 
@@ -402,6 +405,7 @@ A cabinet has no keyboard to press Escape on and no mouse for the launcher. So a
 | pop'n stage | Select left / right | the outer buttons | Select OK |
 | DDR | the Up / Down panels | the Left / Right panels | Start |
 | DDR Solo | Select L / R, or Up / Down | the Left / Right panels | Start |
+| DDR Kids | Select L / R, or Up / Down | the Left / Right panels | Start |
 | Dance Maniax | Select L / R | the upper sensors | Start |
 | DrumMania | Select L / R, or hi-hat / cymbal | the toms | Start, or the snare |
 | GuitarFreaks | the neck's R / B | the neck's G | Start, or the pick |
@@ -1123,7 +1127,7 @@ Later boots check the flash (about 80 s, as the real board does) and go to attra
 
 A dance pad is bound in the launcher's Controls (Dance Dance Revolution page): click a panel, then step on it. Pads that send their arrows as buttons, a hat or axes all work. The panel buttons 1–3 are unbound by default.
 
-**Lamps:** the analog I/O board's outputs as MAME names them (foot panels, start lamps, the four body lamps, the speaker neon), through the lights socket and HID lamps (docs/LIGHTS.md).
+**Lamps:** the analog I/O board's outputs as MAME names them (foot panels, start lamps, the four body lamps, the speaker neon), and the panel buttons 1–3, which light with their side's start lamp (the game has one output for them all), through the lights socket and HID lamps (docs/LIGHTS.md).
 
 **Sound:** the SPU and the CD's music in MAME's balance, the CD at the volume the game sets with MODE SELECT.
 - **Played at half level, which never clips.** MAME sums the two at full level and clips the sum, and in DDR they reach twice full scale. That crackles on loud songs: about 1 % of all samples in a game, and a third of them on the loudest. The real board mixes them in analog.
@@ -1212,6 +1216,37 @@ Controls, coins and lamps are DDR's, as for 2ndMIX above. The lamps come from th
 **Speed** (desktop, recompiled R3000 code): attract 0.48 ms a frame, a song 0.62 ms.
 
 **Not yet:** a hands-on test. MAME flags this set NOT_WORKING without saying why; so far it plays as MAME does.
+
+## System 573: Dance Dance Revolution Solo
+
+Six sets on the one-player, six-panel cabinet, all on the digital I/O board: Solo Bass Mix
+(`ddrsbm`), Solo 2000 (`ddrs2k`, `ddrs2kj`), 4thMIX Solo (`ddr4ms`, `ddr4msj`) and 4thMIX PLUS Solo
+(`ddr4mps`). Solo 2000 is Solo Bass Mix's board with 3rdMIX's pair of X76F100 cassettes; 4thMIX
+Solo is 4thMIX PLUS Solo's machine (an X76F041 install cassette, a ZS01 game cassette, the 32 MiB
+PC Card, the memory card reader). Each panel is read by two sensors; a panel in Controls presses
+both. The lamps are the cabinet's four extra balls, the speaker, Start and the three body lamps.
+
+```bash
+tools/ingest.py ddrs2k.zip 905aaa02.chd
+tools/ingest.py ddr4msj.zip a33jba02.chd
+```
+
+**The cassette files must be a current MAME's.** MAME's files for these cassettes changed after
+0.243; with the older ones the game stops at an error or asks for the security cassette, in MAME
+as here.
+
+**Checked against MAME, clock for clock** (`oracle/scripts/<set>-install.his`, `<set>-play.his` for
+`ddrs2k`, `ddrs2kj`, `ddr4ms`, `ddr4msj`): the first boot with the install cassette to INFO 506,
+then from what it left, the start-up, coins, the selects with both Select buttons, the first song
+in the list stepped on all six panels to its result. Main RAM and every snapshot are MAME's in
+all eight runs, and each is a regress case (`<set>-install`, `<set>-play`). The MP3 is in the mix
+and the nine lamps change through the song (read from the logs).
+
+**Speed** (desktop, no recorded code): 0.5 to 0.7 ms a frame, the worst frame 5 ms.
+
+**Not yet:** a hands-on test, a six-panel pad, the lamps on a real light controller. 4thMIX Solo's
+run chose the four-panel style, so no six-panel chart was judged there. MAME flags these sets
+NOT_WORKING without saying why; so far they play as MAME does.
 
 ## System 573: DrumMania 10th Mix (further than MAME)
 
@@ -1359,6 +1394,50 @@ On the keyboard each conga is a triangle, the far pad's key above the near pads'
 **The rental version** (`mamboagga`) needs Konami's e-Amusement rental unit and its rental service. MAME has neither, and stops at ERROR 198 (Start goes on), then after the install at HARD-WARE ERROR +02H, RTCRAM INITIALIZE ERROR. HIRAKU's `--rental` (the unit's presence) and one boot with `--master-calendar 7` (Konami's factory device, which formats the rental records) take it as far as a real rental cabinet with no plays bought: "remaining plays used up, please replenish". Buying plays (Konami's encrypted per-cabinet codes) isn't emulated. Play `mamboagg`: the same game.
 
 **Lamps:** Dance Maniax's sensor lamps (blue and red), spotlights and start lamps; Mambo a GoGo's conga lamps, fire lamps and fans, start and select lamps, as MAME names them (`--lights`).
+
+## Konami GS: Dance Dance Revolution Kids
+
+DDR Kids (`ddrkids`, 2000) is not a System 573 game: it runs on Konami's GSAN1 board, a Hitachi
+SH-3 (HD6417709, 64 MHz) with a Hitachi Q2SD graphics chip, a Yamaha YMZ280B, a CompactFlash card
+that holds the program and its data, and an RTC-4553 clock. HIRAKU's core for it
+(`core = "konamigs"`, `runtime/konamigs/`) runs MAME's SH-3 interpreter, YMZ280B and RTC with a
+port of MAME's `konamigs.cpp` (MetalliC), whose Q2SD renderer is the driver's own code. It needs
+MAME's `ddrkids` set (the boot ROM and the clock's 15 bytes) and the card's CHD, `gqan4_b-005`,
+which is read where it is unless ingest is told to copy or extract it.
+
+```bash
+tools/ingest.py ddrkids.zip gqan4_b-005.chd
+ninja -C build/cmake hiraku-ddrkids
+```
+
+**Controls and lamps.** Four panels, Start with Select left and right beside it, coin, test and
+service; the hidden switches S1 and S2 (the stage's down-left and up-right corners) are listed
+unbound. The lamps are the three buttons', six cabinet lamps (L1–L3, R1–R3, named as the game's
+LAMP CHECK names them) and the coin counter.
+
+**Settings.** The test menu has only checks (IO, LAMP, MEMORY, SOUND). Everything an operator sets
+is a DIP switch: **Game > DIP switches…**, or `--dip DSW1=0xNN` / `--dip DSW2=0xNN` (the two
+banks of eight). The game wrote nothing to the card and left the clock's memory as it was through
+a boot, the test menu and a whole credit, so nothing is kept between runs.
+
+**Checked against MAME's interpreter, clock for clock** (`oracle/scripts/ddrkids-boot.his`,
+`ddrkids-play.his`; MAME run with `-nodrc`): power-on to the demo, and a coin, Start and a stage
+stepped on the four panels to its result. Main RAM and every snapshot are MAME's; the sound has
+MAME's length and matches it after resampling (correlation 0.999). Regress cases `ddrkids-boot`
+and `ddrkids-play`. MAME's default, its recompiler, does not run this game the same as its own
+interpreter (main RAM differs from the sixth frame), so a plain MAME run is not frame for frame
+this one.
+
+**What MAME says of this board is true here too:** the music drifts from the steps (the driver's
+timing is approximate), and the Q2SD renderer is a basic one (no rotation, a few stray lines).
+
+**Speed** (desktop): 2 ms a frame, the worst about 25 ms while a song loads. The game waits by
+polling the graphics chip with the SH-3's cache off; those waiting loops are taken whole
+(`HK_GS_IDLE=0` runs every turn: 14 ms a frame, the same pictures and sound).
+
+**Not yet:** a hands-on play test; a window on a real desktop (tried in a nested compositor only,
+with no sound device and no keys); Windows beyond a headless run under Wine, whose pictures and
+sound are the Linux build's; the slow frames on a small PC.
 
 ## Twinkle: beatmania IIDX
 
@@ -1550,6 +1629,62 @@ In test mode, blue (buttons 4/6) moves and red (5) selects; I/O CHECK > INPUT CH
 
 **Not yet:** the board's own CPU (Reliquary answers its FireWire commands directly), Python games other than pop'n 9–14 (they need their own `games/<id>/game.toml`; the ingester tells you the program's SHA-1).
 
+## Konami Python 1: Dancing Stage Fusion
+
+Dancing Stage Fusion (`dstagef`, GKE33, Europe, 2005) is the dance game of the Konami Python 1
+board: the machine of pop'n music 9–14 (above), its interface board in another role. HIRAKU's
+family for it is `pyddr` (`games/dstagef/game.toml`, `io_mode = "EXTIO"`).
+
+```bash
+tools/ingest.py /path/to/dstagef        # the set's folder, or its .py1
+```
+
+- **Adding it.** As the pop'n games: told by its EE program's SHA-1, from the folder or the `.py1`
+  (the `.py1`'s own `GameId` is not used). `game.toml`'s `needs` lists what it can't start without
+  beside the disk: the memory-card dongle, as every Python 1 game, and the black dongle. Checked
+  by leaving each file out: no black dongle gives "Security Error 5-1500-0001 Unable to locate
+  security plug", no memory card the BIOS's "Boot Program Error / Dongle Card Does Not Exist or Is
+  Not Right"; without the backup memory the game says "Backup memory has been initialized.
+  5-3500-0000" and starts with factory settings; it starts as well without `kn00002.id`, the
+  interface board's boot ROM or its config ROM.
+- **Controls.** The names are the game's own INPUT CHECK's (test menu > I/O CHECK): LEFT, RIGHT,
+  UP, DOWN, SELECT L, SELECT R and START for each player, TEST BUTTON, SERVICE BUTTON, each seen
+  to turn ON with its control. COIN MECH SWITCH 1 and 2 stay OFF there: the board hands the game
+  its coins as counts, and both slots add credits in the game (three coins a credit as it comes).
+  Each panel's four sensors go on together with the panel.
+- **Lamps.** From the game's own LAMP CHECK, lamp by lamp: [LIGHTS.md](LIGHTS.md). The panels'
+  lights and the speaker's neon go to the stage's light board, a four-byte packet on the interface
+  board's serial port (a byte for each player's panels, a third with the neon and the sensor
+  select, their sum); Start's and the body's four lamps are the interface board's own outputs.
+  `HK_PY_P1IO_LOG=FILE` writes both as the game sends them.
+- **The test menu.** Test opens it at any time. Player 1's menu buttons move, player 1's Start
+  chooses, player 2's menu buttons change a value; INPUT CHECK is left by holding player 1's Start
+  and pressing player 2's. GAME OPTIONS has the difficulty, the number of stages (3), the event
+  mode, the music select's time and the language; COIN OPTIONS free play and each slot's coins a
+  credit. SAVE AND EXIT writes them to the backup memory, kept in the save folder. The four DIP
+  switches are RESERVED (DIP SWITCH CHECK).
+- **Its clock.** The backup memory comes with its clock not set, and until it is the game keeps
+  no bookkeeping ("FIRST. SET THE CLOCK."): CLOCK > SAVE AND EXIT, then BOOKKEEPING > on > SAVE AND
+  EXIT. From then on its coin counts stay over a restart. The test menu's RANKING MODE lists the
+  best scores by category, five each, as they come from the factory; a credit of single stages
+  ends at its total score and adds none.
+- **Sound.** A stage measures about -7.5 LUFS at the core's output, its loudest moments at full
+  scale (some 6,000 samples in a 95 s stretch), as the game mixes it: ten decibels above pop'n
+  music on the same machine. The game's own `[sound] level_db = -10.5` brings it to the other
+  games'. Its test menu has no volume of its own (SOUND OPTIONS: stereo, and sound in attract).
+- **The media's two oddities** ([PYTHON.md](PYTHON.md), section 3) don't stop it: the interface
+  board's boot ROM is 32 bytes short, so the emulator uses the stand-in it makes itself (as it does
+  with no file at all), and the first sector of the interface board's program on the disk is
+  overwritten, a program the emulator never runs, since it stands in for that board. The game's
+  own ROM CHECK (test menu) reads the whole disk and ends with "HDD: OK". What a real board would
+  do with these files is another matter: HIRAKU doesn't repair them.
+- **Checks.** `tools/regress.py check dstagef-play dstagef-test`: three coins and a stage stepped
+  to its result; the INPUT CHECK with every control and the LAMP CHECK. They run with one software
+  rasterizer thread, as DrumMania V's: with the extra threads one frame's picture in thousands can
+  differ from run to run (the sound and the machine identical).
+- **Not checked:** by hand, on a pad, with the lamps on real hardware; the Double and Versus
+  styles and the Nonstop mode beyond their menus; every song; Windows.
+
 ### A Python game stops at an error screen at start-up
 
 The arcade BIOS checks the game's files before it starts it, and when one is missing or wrong it stops at a screen that doesn't say which. What the screen says, and the file to check in the game's folder (`dumps/<game>/`):
@@ -1559,6 +1694,8 @@ The arcade BIOS checks the game's files before it starts it, and when one is mis
 | Boot Program Error / Boot File Is Not Right. | `keys/arcade_kelf_override_kbit.bin` and `keys/arcade_kelf_override_kc.bin` (Python 1: missing, or both there but wrong) |
 | Boot Program Error / Boot File Not Exit. | `keys/kek.bin`, and the memory card file (`rom/*.ps2`): a blank one stops here too |
 | 5-1504-000 SECURITY ERROR (PLUG IS NOT CORRECT) | the black dongle, `rom/ds2430_black_*.u3`: another game's |
+| Security Error 5-1500-0001 Unable to locate security plug. (Dancing Stage Fusion) | the black dongle, `rom/ds2430_black_*.u3`: missing |
+| Boot Program Error / Dongle Card Does Not Exist or Is Not Right. | the memory card file (`rom/*.ps2`): missing |
 | 5-1504-000 SECURITY ERROR (INTERNAL) | `rom/b22a01.u42`, the interface board's boot ROM: cut short |
 | SECURITY ERROR / MAC ADDRESS ERROR | `rom/b22a01.u42`: blank |
 
@@ -1566,7 +1703,60 @@ The MagicGate key files are looked at before the BIOS runs: a Python 1 game need
 
 **The way out:** put the complete `keys` folder beside the game's folder (or its `.py1`) and add the game again: its copy in `dumps/<game>/keys` is replaced. Dropping the key files on HIRAKU's window also finishes a game that is waiting for them.
 
-## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS
+## Konami Python 2: GuitarFreaks V2 and V3, DrumMania V3
+
+GuitarFreaks V2 (`gtrfrkv2ja`, F03:J:A:A:2005112800), DrumMania V3 (`drmnv3ja`,
+F32:J:A:A:2006072600) and GuitarFreaks V3 (`gtrfrkv3ja`, F33:J:A:A:2006072600) are DrumMania V's
+machine (Konami Python 2: [PYTHON.md](PYTHON.md)); the guitar games' family is `gtrf`, the System
+573 GuitarFreaks' cabinet. Each id is MAME's name for the revision the disk holds.
+
+- **Adding them.** MAME's set and its CHD together, or a `.py2`. The game is told by the disk's
+  last Konami game partition (`F03-JA`, `F32-JA`, `F33-JA`). A DrumMania V3 disk and a
+  GuitarFreaks V3 disk are two disks, not one under two names: the same layout, the older games
+  of their own line kept on them (DrumMania: V, V2; GuitarFreaks: V, V2), the last partition the
+  V3 game. The white dongle, the disk's ID and the console's ID are the same in all the sets; the
+  black dongle is the game's own.
+- **The first start.** About 73 s to the title for V3, 111 s for GuitarFreaks V2 (its boot program
+  starts a newer one from the disk first); `--fast-boot` runs them at full speed. Each game stops
+  a while at its session check, looking for the other cabinet.
+- **Controls.** GuitarFreaks: each guitar's R, G, B, pick, wailing, Start, the coin, Test and
+  Service each turn their line of the game's INPUT CHECK on. The effect knob shows EFFECT 1, 2, 3
+  for its first three places; the board has no fourth (the 573 guitar's fourth place reads as the
+  third). One coin line: "Coin 2" does nothing. DrumMania V3: DrumMania V's eleven controls, each
+  seen in its INPUT CHECK.
+- **Test mode on the guitar cabinet.** P1 R and B move the cursor, P1 Start chooses, P2 R and B
+  change a value (not Start held with a button, DrumMania's way); INPUT CHECK is left with P1
+  Start and P2 Start together.
+- **Lamps.** GuitarFreaks: Spot Left, Spot Right, Start Lamp P1, Start Lamp P2, in the order of
+  the game's LAMP CHECK (the 573 cabinet's four). DrumMania V3: DrumMania V's, item for item.
+- **Sound.** Each guitar plays on its own speaker: a credit on guitar 1 sounds on the left only,
+  on guitar 2 on the right only (the attract's demonstration on both). The music plays on both: the
+  guitar games send it out of the console's digital output (S/PDIF) and the guitars out of the
+  analogue one, and HIRAKU mixes the two at the levels the game gives them. SOUND OPTIONS in the
+  test menu has a volume for each (BGM, SE MYSELF, SE PARTNER: 20 of 30 from the factory); its scale
+  checks play the same notes on both, 7 dB lower on the music's side. The guitar games mix far
+  below the others (a stage with one guitar -26 to -29 LUFS), so their `game.toml` adds 6 dB
+  (`level_db`); DrumMania V3 needs nothing (-18 LUFS in attract).
+- **A credit.** BEGINNER's first stage cannot be failed, which is what the regress scripts play
+  (`gtrfrkv2ja-play`, `gtrfrkv3ja-play`: a plain pattern of buttons and picks, not the song's
+  chart). In the other modes wrong picks empty the gauge quickly. DrumMania V3's script plays
+  STANDARD with the pads in turn (`drmnv3ja-play`).
+- **Settings** are kept on the hard disk (its overlay in the save folder): changed in COIN
+  OPTIONS, saved, and read back after a restart on all three.
+- **e-AMUSEMENT, as far as it goes.** With e-AMUSEMENT ON (NETWORK OPTIONS), all three start
+  online against HIRAKU's server and show the title with the e-AMUSEMENT logo; a credit without a
+  card plays. GuitarFreaks V2's two card units answer and read a card, and V3's two e-AMUSEMENT
+  PASS readers (DrumMania: one) pass the game's check and read a card ("Card", "P2 Card" on the
+  guitar cabinet; `-card0`, `-card1` give the numbers); but these revisions ask for their players
+  in calls of other shapes than DrumMania V's, which the server doesn't answer yet: GuitarFreaks
+  V2 says the card can't be used, V3 stops at the PIN (its 10-key isn't read yet). Not tried:
+  the end of a credit with e-AMUSEMENT ON. What is known is in
+  [EAMUSE3.md](EAMUSE3.md#guitarfreaks-v2s-later-revisions-and-v3).
+- **Not there.** The session between a guitar and a drum cabinet; a second coin line; play by
+  hand (every check above is a scripted run without a window).
+
+
+## BEMANI PC: pop'n music 15–18, beatmania IIDX 9th style to EMPRESS and 18 and 20 China
 
 From pop'n music 15 on, the games are Windows programs. HIRAKU runs Konami's own program as it is, under Wine on Linux and directly on Windows, and puts its cabinet around it with `hiraku-pc` and two DLLs of its own (`bin/pc/`): the controls, the lamps, the card, and HIRAKU's own window for the pictures.
 
@@ -1603,6 +1793,16 @@ From pop'n music 15 on, the games are Windows programs. HIRAKU runs Konami's own
 **beatmania IIDX 13 DistorteD (in progress, PLAN.md §36):** the same way; add its `FDD` folder or `tools/ingest.py FOLDER` (ingest writes a song's missing sound list, `owl.bin`, which the start-up checks; the newest program folder, JAG where there is one, is run). It plays offline as HAPPY SKY does, with its movies. Some copies of its data list a seventh pack of song pictures (`6.gcz`) in `data/graph/sys/mdata/system.idx`, which makes the music select crash: adding the game lists six, as the cabinet's does (the original kept as `system.idx.orig`). e-AMUSEMENT (in progress): its card readers are IC readers, an e-AMUSEMENT PASS each side (`-card0`/`-card1` or card0.txt/card1.txt for the numbers, the Card and P2 Card keys to hold one to the reader, each player's own 10-key); a new pass is registered in the game (its PIN twice, then NAME ENTRY: the DJ name and prefecture) and its IIDX ID given. The same pass again shows its PLAY DATA page and plays as its player; each chart's best EX score, DJ level and clear are kept and shown in music select, the player's record kept at the credit's end. Not yet: rivals and rankings; the lamps and ticker unchecked. Under Wine only so far.
 
 **beatmania IIDX 14 GOLD, 15 DJ TROOPERS and 16 EMPRESS (in progress, PLAN.md §36):** add the `GLD`, `HDD` or `I00` folder (the program folders by date beside `data`; the newest is run) or `tools/ingest.py FOLDER`. A new cabinet comes set up (its clock, shop, DJ TROOPERS' display type A, and from GOLD's second program on the output mode set from AUTO to VGA, GOLD's DVI, a saved cabinet's too: no 50-second MONITOR CHECK at each start; an operator's S-VIDEO is kept and HIRAKU follows it; `HK_PC_MONITOR_CHECK=1` keeps AUTO), so they start straight to attract with NETWORK OK. e-AMUSEMENT works as DistorteD's, with the returning pass too: a new pass is registered in the game (PIN twice, NAME ENTRY, the IIDX ID shown), the same pass again shows its PLAY DATA page and plays as its player; the player's record is kept at the credit's end. Each chart's best EX score and clear (and DJ level) are kept and shown in music select. Not yet: rivals and rankings; the lamps and ticker unchecked. Under Wine only so far; GOLD uses the C02 board, DJ TROOPERS and EMPRESS the later IO2 board (both HIRAKU's). EMPRESS: Konami's own program is packed and doesn't start under Wine; a copy unpacked from memory does (ingest picks it when both are there). A new pass is asked to accept terms (turntable left to はい, then a key).
+
+**beatmania IIDX 18 Resort Anthem and 20 tricoro (China):** Windows programs in
+`contents/modules/bm2dx.exe`, their data in `contents/data`. An unpacked copy of the program is
+needed: 18's packed copy has no strings in the clear, is not taken by ingest and does not start;
+20 was checked with an unmodified unpacked copy. There is no e-AMUSEMENT for either game. Both
+name their whole `D:\JDZ-001` drive in the program, not only its data, so HIRAKU maps that drive
+to the dump's folder last, after the data, the program's copy and the backup drives, and only when
+the real folders end in `contents/data`. Anything a game writes under `D:\JDZ-001` outside its
+data therefore goes into the dump's folder. Checked on real Windows: self test, a song and its
+movie BGA in each game, with no real `D:\JDZ-001` present. Wine runtime is not checked.
 
 **The effector (beatmania IIDX 10th style to EMPRESS):** Effect turns it on and VEFX steps through its modes, as on the cabinet: an echo or reverb (ECHO 1–5, REVERB 1–3, chosen with the VEFX slider), EQ ONLY and, from GOLD on, PITCH (−4 to +4 semitones, the tempo unchanged). The low-EQ, hi-EQ and filter sliders shape the sound in every mode, and from GOLD on the play volume slider sets the volume while the effector is on (about ±3 dB around its middle). The game works out what each setting means and hands it to the cabinet PC's Realtek sound driver, whose effects were what the speakers played; off the cabinet the driver isn't there, so the labels change and the sound doesn't. HIRAKU takes the driver's place and makes the effects in its own sound output. They are HIRAKU's own sounds, as no cabinet recording was at hand: an ECHO repeats longer the higher its number, a REVERB is a larger room, and the equaliser is the driver's 10 bands. PITCH delays the sound by about 15 ms while it's on; nothing else adds delay. `HK_PC_EFFECTOR_LOG=1` logs what the game sets. 9th style has no effect in HIRAKU: its program reads the sliders and makes none of the calls the later games make, so its cabinet made the effect some other way, not yet known.
 

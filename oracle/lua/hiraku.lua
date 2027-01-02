@@ -84,6 +84,14 @@ elseif cpu.shortname == "cxd8530cq" then
     }
     MIRRORS = { 0x00000000, 0x80000000, 0xa0000000 }
     AMASK = 0x1fffffff
+elseif cpu.shortname == "sh7709" then
+    -- Konami GS (MAME konamigs.cpp, gsan): no MMIO groups. The SH-3's bus is 64 bits wide and MAME's
+    -- Lua can't take a tap's 64-bit data or mask ("integer value will be misrepresented in lua"),
+    -- so a tap stops the run. HIRAKU's --trace records these groups (runtime/konamigs/board.cpp):
+    -- gpu 0x10000000-0x100007ff, cf 0x14000800-0x14000c07, io 0x14001000-0x1400103f,
+    -- ymz 0x18000000-0x18000007
+    GROUPS = {}
+    AMASK = 0x1fffffff
 elseif mach.devices[":k055555"] ~= nil or cpu.shortname == "m68ec020" then
     GROUPS = {}   -- DJ Main: no MMIO groups yet (the Firebeat ones are outside its 24-bit bus)
 end

@@ -1565,7 +1565,9 @@ static QString unitState(const Game &g) {
 }
 // Whether a game calls an e-AMUSEMENT server, as arguments() gives one: the Python and PC cores',
 // and a System 573 game with a network unit
-static bool hasEamuse(const Game &g) { return g.core == "python" || g.core == "pc" || hasNetworkUnit(g); }
+// (Dancing Stage Fusion, family pyddr, has no network: a Python game with no e-AMUSEMENT)
+static bool eamuseCore(const Game &g) { return (g.core == "python" && g.family != "pyddr") || g.core == "pc"; }
+static bool hasEamuse(const Game &g) { return eamuseCore(g) || hasNetworkUnit(g); }
 
 // The sound's way out (Settings > Audio), for a game or the game menu
 static void audioArguments(QStringList &a) {
@@ -1666,7 +1668,7 @@ QStringList MainWindow::arguments(const Game &g) const {
     // the Konami Python games' GS (Settings > Display): Vulkan by default, less CPU than the
     // software one (PLAN.md section 23)
     if (g.core == "python") a << "--renderer" << s.value("video/pythonRenderer", "vk").toString();
-    if (g.core == "python" || g.core == "pc") {   // e-AMUSEMENT, as spice2x's options (runtime/shell/eaoptions.h, docs/EAMUSE3.md)
+    if (eamuseCore(g)) {   // e-AMUSEMENT, as spice2x's options (runtime/shell/eaoptions.h, docs/EAMUSE3.md)
         // the server: a NET TAISEN room's for a game that battles there, else the game's own (Game >
         // e-AMUSEMENT server…), else Settings' (room::serverFor), with the PCBID set for it
         const room::Server server = room::serverFor(s, g.id, Room::instance().session(), room::battles(g.netBattle));
@@ -1790,9 +1792,9 @@ QString MainWindow::roomHtml(const Game &g) const {
     const room::Session &s = Room::instance().session();
     if (s.mode == room::Session::None || g.core.isEmpty()) return {};
     if (!room::battles(g.netBattle)) {
-        if ((g.core == "python" || g.core == "pc") && room::gameServer(cfg::settings(), g.id).use != room::GameServer::AsSettings)
+        if (eamuseCore(g) && room::gameServer(cfg::settings(), g.id).use != room::GameServer::AsSettings)
             return tr("<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps its own e-AMUSEMENT server.</p>");
-        if (g.core == "python" || g.core == "pc")
+        if (eamuseCore(g))
             return tr("<p><b>NET TAISEN room:</b> this game doesn't battle in rooms; it keeps Settings' e-AMUSEMENT server.</p>");
         return {};
     }

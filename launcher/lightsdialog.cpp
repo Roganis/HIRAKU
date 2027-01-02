@@ -315,6 +315,13 @@ void LightsDialog::showFamily(const QString &family) {
         note->setWordWrap(true);
         v->addWidget(note);
     }
+    if (family == "ddr") {
+        // TR: Dance Dance Revolution's cabinet; Start and Panel Button 1-3 are lamp names, left in English
+        auto *note = new QLabel(tr("The game has one lamp a player for Start and the panel buttons beside it: a player's Start and "
+                                   "Panel Button lamps light together."));
+        note->setWordWrap(true);
+        v->addWidget(note);
+    }
     QHash<QString, QGridLayout *> grids;   // one box per group, where the group first comes (IIDX's are interleaved)
     QHash<QString, int> used;              // rows in each
     int labelWidth = 0;   // one width for every group, so the outputs line up

@@ -5,7 +5,7 @@
 // (Firebeat, DJ Main, ...) is whichever this binary was linked with.
 //
 //   hiraku-<game> [options]
-//   hiraku-<core> --game ID [options]   (a release's djmain, sys573, twinkle: one binary per core)
+//   hiraku-<core> --game ID [options]   (a release's djmain, sys573, twinkle, konamigs: one binary per core)
 //     (the options every core takes: COMMON_OPTIONS below, which --help prints)
 //   plus the core's own options (--help lists them).
 //
@@ -375,7 +375,7 @@ int main(int argc, char **argv) {
     Core::Options opt;
     opt.root = find_root();
     opt.game = built_game ? built_game : "unknown";
-    // a core's own binary (hiraku-djmain, hiraku-sys573, hiraku-twinkle: a release's, with no
+    // a core's own binary (hiraku-djmain, hiraku-sys573, hiraku-twinkle, hiraku-konamigs: a release's, with no
     // game built in) runs any of the core's games: --game ID, or its name hiraku-ID (a link to it)
     for (int k = 1; k + 1 < argc; k++)
         if (std::string a = argv[k]; a == "--game" || a == "-game") opt.game = argv[k + 1];

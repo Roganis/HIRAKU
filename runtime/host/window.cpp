@@ -306,7 +306,14 @@ struct FrameBudget {
 double g_last_vsec = -1;
 void (*g_glFlush)() = nullptr;
 auto g_last_poll = std::chrono::steady_clock::now();
-uint64_t g_pointer_until = 0;     // full screen: the pointer shown until then (the mouse moved with the performance overlay up)
+uint64_t g_pointer_until = 0;     // the pointer shown over the game until then, unless the mouse moves again (0: hidden, or left alone)
+constexpr uint64_t POINTER_NS = 2'500'000'000ull;
+// The pointer over the game, for a moment: in a window whenever the mouse moves, in full screen only
+// to take the performance overlay's panel with (below)
+void show_pointer() {
+    if (!SDL_CursorVisible()) SDL_ShowCursor();
+    g_pointer_until = prof::now_ns() + POINTER_NS;
+}
 std::atomic<bool> g_picture_asked{false};   // F12 (window_picture_asked)
 std::atomic<bool> g_record_asked{false};    // F6 (window_record_asked)
 std::atomic<bool> g_screenshot_asked{false};   // F5 (window_screenshot_asked)
@@ -407,10 +414,12 @@ void poll() {
             if ((!mouse || SDL_GetWindowFromEvent(&e) == g_win) && statsview::event(e, density > 0 ? density : 1.0f)) continue;
             // in full screen the pointer is hidden: there while the mouse moves, to take the panel with
             if (e.type == SDL_EVENT_MOUSE_MOTION && statsview::level() != statsview::Level::off && g_win &&
-                (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN)) {
-                SDL_ShowCursor();
-                g_pointer_until = prof::now_ns() + 2'500'000'000ull;
-            }
+                (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN))
+                show_pointer();
+            // in a window it goes once the mouse has been still for a moment, and is back as it moves
+            if (SDL_Window *w = mouse ? SDL_GetWindowFromEvent(&e) : nullptr;
+                w && (w == g_win || w == g_win2) && !(SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN))
+                show_pointer();
         }
         if (pointer_event(e)) continue;
         if (typing_event(e)) continue;
@@ -473,14 +482,14 @@ void poll() {
         // no pointer over the game in fullscreen (it would also keep the compositor from
         // scanning the picture out directly, where the pointer isn't a plane of its own)
         if (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN) SDL_HideCursor();
-        if (e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) SDL_ShowCursor();
+        if (e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) show_pointer();
         if (e.type == SDL_EVENT_JOYSTICK_ADDED) input_joystick_added(e.jdevice.which);
         if (e.type == SDL_EVENT_JOYSTICK_REMOVED) input_joystick_removed(e.jdevice.which);
         input_event(e);
     }
     if (g_pointer_until && prof::now_ns() > g_pointer_until && !statsview::dragging()) {
         g_pointer_until = 0;
-        if (g_win && (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN)) SDL_HideCursor();
+        SDL_HideCursor();
     }
     auto now = std::chrono::steady_clock::now();
     input_update(std::chrono::duration<double, std::milli>(now - g_last_poll).count());
@@ -1273,6 +1282,7 @@ static bool open_window(const char *title, int scale, const std::string &binding
 bool window_open(const char *title, int scale, const std::string &bindings, int target_ms, bool fullscreen, int rate) {
     const bool ok = open_window(title, scale, bindings, target_ms, fullscreen, rate);
     g_fast = g_tab || warp::on();   // the fast start-up's from the first sound on
+    if (ok) show_pointer();         // (one left over the window goes too, without having moved)
 #ifdef __linux__
     if (ok && g_prio_rtkit) raise_threads_rtkit(getpriority(PRIO_PROCESS, (id_t)gettid()));   // the threads it has by now
 #endif

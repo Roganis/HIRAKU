@@ -1,0 +1,66 @@
+# DrumMania V3 (drmnv3ja, Konami Python 2): the test menu's I/O CHECK, from power-on. Test at the
+# title; Select R goes down the menu (from GAME MODE round to I/O CHECK), Start enters. INPUT CHECK:
+# every control held in turn (the five pads, the pedal, Select L and R, the coin slot, Service,
+# Start), left with Select L and R together. LAMP CHECK: Select R steps through ALL, AUTO and the
+# ten lamps (the pads', the woofer's and speakers' neons, the spot, Start, Select), each lit in
+# turn. A snapshot at each step.
+game drmnv3ja
+
+at 7000 press "Test" 8
+at 7300 press "Select R" 8
+at 7360 press "1 Player Start" 8
+at 7500 press "Select R" 8
+at 7560 press "1 Player Start" 8
+at 7700 press "Hi-Hat" 30
+at 7720 snap
+at 7740 press "Snare" 30
+at 7760 snap
+at 7780 press "High Tom" 30
+at 7800 snap
+at 7820 press "Low Tom" 30
+at 7840 snap
+at 7860 press "Cymbal" 30
+at 7880 snap
+at 7900 press "Bass Drum" 30
+at 7920 snap
+at 7940 press "Select L" 30
+at 7960 snap
+at 7980 press "Select R" 30
+at 8000 snap
+at 8020 press "Coin 1" 30
+at 8040 snap
+at 8060 press "Service" 30
+at 8080 snap
+at 8100 press "1 Player Start" 30
+at 8120 snap
+at 8200 press "Select L" 10
+at 8200 press "Select R" 10
+at 8300 press "Select R" 8
+at 8360 press "1 Player Start" 8
+at 8460 snap
+at 8500 press "Select R" 8
+at 8530 snap
+at 8560 press "Select R" 8
+at 8590 snap
+at 8620 press "Select R" 8
+at 8650 snap
+at 8680 press "Select R" 8
+at 8710 snap
+at 8740 press "Select R" 8
+at 8770 snap
+at 8800 press "Select R" 8
+at 8830 snap
+at 8860 press "Select R" 8
+at 8890 snap
+at 8920 press "Select R" 8
+at 8950 snap
+at 8980 press "Select R" 8
+at 9010 snap
+at 9040 press "Select R" 8
+at 9070 snap
+at 9100 press "Select R" 8
+at 9130 snap
+at 9160 press "Select R" 8
+at 9190 snap
+at 9220 press "Select R" 8
+at 9250 snap

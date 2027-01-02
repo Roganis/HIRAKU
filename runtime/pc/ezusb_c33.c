@@ -555,9 +555,8 @@ CALL4(usbFlashWrite) {   // (block, buf)
     }
     return usb_log() || n_ < 3 ? SAID(0) : (n_++, 0);
 }
-CALL4(usbFlashWriteDone) {
+CALL4(usbFlashWriteDone) {   // (kept once, with the last block: video.img reaches into it on both avenues)
     static int n_;
-    flash_save();
     return usb_log() || n_ < 3 ? SAID(0) : (n_++, 0);
 }
 CALL4(usbFlashErase) {   // (block)

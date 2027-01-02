@@ -51,6 +51,11 @@ struct hk_pc_link *hk_link(void);   // never null: an empty one when hiraku-pc g
 // The program where it is and its preferred base, as the mods' addresses are moved by (imagebase.h)
 struct hk_image;
 const struct hk_image *hk_program_image(void);
+// Once in each of HIRAKU's DLLs that go into the game's process: a section of its own, by which the
+// hooks know it from the game's modules (cabinet.c's ours) and leave its imports alone
+#define HK_OWN_SECTION ".hiraku"
+#define HK_OWN_DLL __attribute__((section(HK_OWN_SECTION), used)) static const char hk_own_dll[] = "HIRAKU";
+
 void hk_cabinet_start(void);        // once: the path and window hooks (DllMain, process attach)
 // The pad as the game reads it: hiraku-pc's, the keys bound to it, the test script's
 uint32_t hk_pad_now(void);

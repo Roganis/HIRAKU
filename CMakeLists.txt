@@ -508,6 +508,14 @@ if(HK_PC_DLL_CC)
     COMMENT "pc/test_modfiles.exe (32-bit)")
   add_custom_target(hiraku-pc-test-modfiles ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_modfiles.exe)
   add_dependencies(hiraku-pc-test-modfiles hiraku-pc-dlls)
+  # both of HIRAKU's DLLs in one process (cabinet.c): tests/pc/test_twodlls.sh runs it under Wine
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_twodlls.exe
+    COMMAND ${HK_PC_DLL_CC} --target=i686-w64-mingw32 ${HK_PC_DLL_SYS} -O2 -Wall -Wextra -fuse-ld=lld -static
+            -o ${CMAKE_BINARY_DIR}/pc/test_twodlls.exe ${CMAKE_SOURCE_DIR}/tests/pc/test_twodlls.c
+    DEPENDS tests/pc/test_twodlls.c runtime/pc/link.h
+    COMMENT "pc/test_twodlls.exe (32-bit)")
+  add_custom_target(hiraku-pc-test-twodlls ALL DEPENDS ${CMAKE_BINARY_DIR}/pc/test_twodlls.exe)
+  add_dependencies(hiraku-pc-test-twodlls hiraku-pc-dlls)
   # the mods' hooks put in by the board DLL (runtime/pc/hooks.c) into a program's made-up functions:
   # tests/pc/test_hooks.sh runs it under Wine
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/pc/test_hooks.exe

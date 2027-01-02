@@ -51,6 +51,11 @@ public:
 	// (runtime/dev/xt446_meg.cpp; tests/jit). "" when they agree, "skip: ..." where this build
 	// makes no code, else what differed. Neither device is of any use afterwards.
 	std::string hk_meg_selftest(swp30_device &other, u32 seed, int rounds);
+	// HIRAKU: the LFO block as MAME has it (HK_SWP30_LFO=0) rather than with HIRAKU's two
+	// departures (swp30.cpp, the LFO block), and a check of both ways on this device's first
+	// channel (runtime/dev/xt446.cpp; tests/dev): "" when all is as described, else what is not.
+	static bool s_hk_lfo_mame;
+	std::string hk_lfo_selftest();
 
 protected:
 	virtual void device_start() override ATTR_COLD;

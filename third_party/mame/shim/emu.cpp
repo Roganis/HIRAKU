@@ -545,7 +545,10 @@ u64 address_space::read_bus(u64 bus_ba, u64 mask) {
     return result;
 }
 
-void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
+// raw: data is the processor's whole register, as MAME hands it on (the R3000's sb and sh), and not
+// the masked lanes alone. A device whose handler takes no mask gets all of it: beatmania IIDX on
+// Twinkle writes its 14 key lamps with sb, and with the byte alone 2P's keys 2 to 7 never lit
+void address_space::write_bus(u64 bus_ba, u64 data, u64 mask, bool raw) {
     page_t &p = m_pages[bus_ba >> m_pbits];
     const u64 psize = u64(1) << m_pbits;
     if (p.direct_w) {
@@ -588,7 +591,7 @@ void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
             u64 offb = (bus_ba & ~(u64)e->m_mirror) - e->m_start;
             int hw = e->m_wwidth / 8;
             if (hw >= m_bus_bytes) {
-                e->m_wh((offs_t)(offb / m_bus_bytes), data & em, em & e->m_umask);
+                e->m_wh((offs_t)(offb / m_bus_bytes), raw ? data : data & em, em & e->m_umask);
             } else {
                 u64 smask = (u64(1) << e->m_wwidth) - 1;
                 int units = 0;
@@ -601,7 +604,7 @@ void address_space::write_bus(u64 bus_ba, u64 data, u64 mask) {
                     u64 sh = lane_shift(bus_ba + k * hw, hw);
                     u64 lm = smask << sh;
                     if (!(e->m_umask & lm)) continue;
-                    if (em & lm & e->m_umask) e->m_wh((offs_t)((offb / m_bus_bytes) * units + u), (data >> sh) & smask, (e->m_umask >> sh) & smask);
+                    if (em & lm & e->m_umask) e->m_wh((offs_t)((offb / m_bus_bytes) * units + u), (data >> sh) & smask, ((raw ? em & e->m_umask : e->m_umask) >> sh) & smask);
                     u++;
                 }
             }

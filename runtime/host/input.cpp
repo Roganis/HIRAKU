@@ -145,6 +145,27 @@ int tt_way_player(const std::string &name) {
     return name == "P1 Turntable +/-" ? 0 : name == "P2 Turntable +/-" ? 1 : -1;
 }
 
+// A turntable's keys ("P1 Turntable -", "+", "+/-": k 0, 1, 2), as presses rather than as what is
+// held when input_update looks (issue 22: scratches made with keys now and then not taken).
+// - The last of + and - pressed says the way while both are held, and the other one again once it
+//   is let go. Fingers going from one key to the other at speed overlap: the two cancelled before
+//   and the table stood still until the first was let go, the turn back late or, with the second
+//   key let go first, not made at all.
+// - A press turns the table as far as a key held kTurnPressMs, however soon it is let go: one let
+//   go before the next update turned nothing, and one held a few milliseconds not enough for a game
+//   to take as a turn (they read the table once a frame and want two counts or more of its 256).
+const double kTurnPressMs = 1000.0 / 60.0;
+double g_tt_owed[2][3];   // what is left of a press's kTurnPressMs, in ms
+int g_tt_last[2];         // -1 or 1: which of - and + was pressed last (0: neither yet)
+bool tt_key(const std::string &name, int &player, int &k) {
+    const size_t n = name.size();
+    if (n < 14 || name[0] != 'P' || (name[1] != '1' && name[1] != '2') || name.compare(2, 11, " Turntable ") != 0) return false;
+    const std::string way = name.substr(13);
+    k = way == "-" ? 0 : way == "+" ? 1 : way == "+/-" ? 2 : -1;
+    player = name[1] - '1';
+    return k >= 0;
+}
+
 void press(const std::string &name, bool down, double speed = 1.0) {
     if (down) g_press_speed[name] = speed;
     int &n = g_held[name];
@@ -153,6 +174,10 @@ void press(const std::string &name, bool down, double speed = 1.0) {
     if ((before > 0) == (n > 0)) return;
     if (n > 0) warp::pressed();   // a player's: the fast start-up ends (host/warp.h)
     if (const int p = tt_way_player(name); p >= 0 && n > 0) g_tt_way[p] = -g_tt_way[p];   // (once a press, however many bindings)
+    if (int p, k; n > 0 && tt_key(name, p, k)) {
+        g_tt_owed[p][k] = kTurnPressMs;
+        if (k < 2) g_tt_last[p] = k ? 1 : -1, g_tt_owed[p][1 - k] = 0;   // (a turn the other way ends what the last press had left)
+    }
     if (name.find("Turntable") != std::string::npos) return;   // handled in input_update
     if (name.find(" Wheel Up") != std::string::npos || name.find(" Wheel Down") != std::string::npos) return;   // likewise
     if (name.rfind("Volume ", 0) == 0 && (name.find(" Up") != std::string::npos || name.find(" Down") != std::string::npos)) return;
@@ -626,16 +651,23 @@ void input_update(double ms) {
         // keys: a button's speed times the family's (a digital turntable, as a PS2 controller's, sends
         // a button held while it turns)
         static double frac[2] = {0, 0};
-        auto speed = [](const std::string &n) {
+        // how far a key turns it in this update: its speed times the time it counts as held, the
+        // whole of the update while it is down (as before), what its press has left once let go
+        auto turn = [&](int k, const char *way) {
+            const std::string n = base + way;
             auto it = g_press_speed.find(n);
-            return g_held[n] > 0 ? (it == g_press_speed.end() ? 1.0 : it->second) : 0.0;
+            double &owed = g_tt_owed[p][k];
+            const double t = g_held[n] > 0 ? ms : std::min(ms, owed);
+            owed = std::max(0.0, owed - ms);
+            return t * (it == g_press_speed.end() ? 1.0 : it->second);
         };
-        const double plus = speed(base + " +"), minus = speed(base + " -");
-        double v = plus - minus;
-        // the one button for both ways: its press's way while held, unless + or - is held too (they
-        // say the way themselves, the one button gives way; its presses still change its way)
-        if (plus == 0 && minus == 0) v = g_tt_way[p] * speed(base + " +/-");
-        frac[p] += v * ms * keys_per_ms;
+        const double minus = turn(0, " -"), plus = turn(1, " +"), both = turn(2, " +/-");
+        // + and - together: the last one pressed (they cancelled before). The one button for both
+        // ways: its press's way, unless + or - turns it too (they say the way themselves, the one
+        // button gives way; its presses still change its way)
+        double v = plus && minus ? (g_tt_last[p] > 0 ? plus : -minus) : plus - minus;
+        if (plus == 0 && minus == 0) v = g_tt_way[p] * both;
+        frac[p] += v * keys_per_ms;
         int whole = (int)frac[p];
         frac[p] -= whole;
         if (whole) core().turntable_add(p, whole);

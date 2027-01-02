@@ -242,6 +242,11 @@ the turntable.
   a step of the controller's is a step of the game's; a turntable on an axis bound in HIRAKU
   0.11.1 or earlier now turns a quarter as far, and ×4 gives the old feel of ×1 (×8 of ×2, ×12
   of ×3).
+- **Scratching with keys:** a key or button on Turntable − or + turns the table that way while
+  it is held (− and + held together: the last one pressed). The games count a scratch when the
+  table starts to turn or turns back, as on the cabinet: a second turn the same way counts only
+  once the table has stood still for about 0.15 s. So for scratches in a row press − and + in
+  turn (Left Shift and A), or use one key that does it:
 - **Turntable +/− in turn:** one button for scratching both ways (beatmania, IIDX, beatmania
   III; unbound by default). The first press turns +, each press after it the other way, at the
   buttons' speed while held. A + or − button held at the same time wins.
@@ -617,7 +622,8 @@ Test again. Later boots check the flash (about 80 s). Two coins make a credit.
 | 5 | coin |
 | F2 / 9 | test / service |
 
-A dance pad is bound in Controls, Dance Dance Revolution page. The sound is mixed at half level,
+The panel's Select left and Select right of each player have no key until you give them one (Controls,
+Dance Dance Revolution page): player 1's move the test menu's cursor. A dance pad is bound there too. The sound is mixed at half level,
 which never clips. Not yet: a hands-on test with a pad.
 
 The opening movie plays at the cabinet's pace and ends with its music (in MAME it runs a third

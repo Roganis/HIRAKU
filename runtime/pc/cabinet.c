@@ -268,20 +268,45 @@ const char *hk_magnetic_card_file(int u) {
     return path[u & 1];
 }
 
-// A save (a magnetic card): n bytes as the file at `path`, whole or not at all. Written beside it,
-// sent to the disk and checked, then put in its place: a full or failing disk keeps the card from
-// before (opened "wb" it would be left empty, and the next read take it for a new card). 1: written
+// The new file put in the old one's place. Another program (an antivirus, a backup) may hold a file
+// just written for a moment, and Windows refuses the rename until it lets go: tried again for a
+// third of a second. Refused still with no file there yet, there is nothing to lose: copied instead.
+// 0, or Windows' error
+static DWORD put_in_place(const char *tmp, const char *path) {
+    DWORD why = 0;
+    for (DWORD wait = 5;; wait *= 2) {
+        if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return 0;
+        why = GetLastError();
+        if (why != ERROR_SHARING_VIOLATION && why != ERROR_LOCK_VIOLATION && why != ERROR_ACCESS_DENIED) return why;
+        if (wait > 160) break;   // (5 + 10 + ... + 160 ms)
+        Sleep(wait);
+    }
+    if (!CopyFileA(tmp, path, TRUE)) return why;
+    DeleteFileA(tmp);
+    return 0;
+}
+
+// A save (a magnetic card, the video board's flash): n bytes as the file at `path`, whole or not at
+// all. Written beside it, sent to the disk and checked, then put in its place: a full or failing disk
+// keeps the one from before (opened "wb" it would be left empty, and the next read take it for a new
+// card). 1: written
 int hk_write_file(const char *path, const void *data, size_t n) {
     char tmp[MAX_PATH + 8];
+    const char *step = "making the new file";
     if (!path || !*path || snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) return 0;
     HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE) return 0;
-    DWORD put = 0;
-    int ok = WriteFile(h, data, (DWORD)n, &put, NULL) && put == n && FlushFileBuffers(h);
-    ok = CloseHandle(h) && ok;
-    if (ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return 1;
-    DeleteFileA(tmp);
-    hk_log("hiraku-pc: cannot write %s: the one from before is kept", path);
+    DWORD put = 0, why = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    if (h != INVALID_HANDLE_VALUE) {
+        step = "writing it";
+        if (!WriteFile(h, data, (DWORD)n, &put, NULL)) why = GetLastError();
+        else if (put != n) why = ERROR_DISK_FULL;
+        else if (!FlushFileBuffers(h)) why = GetLastError(), step = "sending it to the disk";
+        if (!CloseHandle(h) && !why) why = GetLastError();
+        if (!why) why = put_in_place(tmp, path), step = "putting it in place";
+        if (!why) return 1;
+        DeleteFileA(tmp);
+    }
+    hk_log("hiraku-pc: cannot write %s (%s: Windows' error %lu): the one from before is kept", path, step, why);
     return 0;
 }
 
@@ -474,7 +499,19 @@ static const char *mod_file(const char *p) {
     return g_files[e].mod;
 }
 
-// The path the game asked for, or where HK_PC_MAP sends it (in buf)
+// p is the folder `in` (n letters) or in it: a whole folder name, "D:\popn15" doesn't take "D:\popn15x"
+static int within(const char *p, const char *in, size_t n) {
+    for (size_t k = 0; k < n; k++) {
+        const char a = p[k] == '/' ? '\\' : p[k], b = in[k] == '/' ? '\\' : in[k];
+        if (!a || ((a | 0x20) != (b | 0x20) && a != b)) return 0;
+    }
+    return in[n - 1] == '\\' || in[n - 1] == '/' || !p[n] || p[n] == '\\' || p[n] == '/';
+}
+
+// The path the game asked for, or where HK_PC_MAP sends it (in buf). One already in a folder the
+// game's paths are sent to stays: a program names its own files in full (GetModuleFileNameA), and
+// with HIRAKU on the player's E:, the game's backup drive, they would be looked for in the backup
+// folder. (A drive's root is no such folder: the game's drive would never be sent anywhere)
 static const char *mapped(const char *p, char *buf) {
     if (!p) return p;
     if (g_nfiles) {   // a mod's file instead of the game's, or one it adds
@@ -482,15 +519,12 @@ static const char *mapped(const char *p, char *buf) {
         if (m) return strcpy(buf, m);
     }
     for (int i = 0; i < g_nmap; i++) {
+        const size_t n = strlen(g_map[i].to);
+        if (n > 3 && within(p, g_map[i].to, n)) return p;
+    }
+    for (int i = 0; i < g_nmap; i++) {
         const size_t n = g_map[i].n;
-        size_t k = 0;
-        for (; k < n && p[k]; k++) {
-            const char a = p[k] == '/' ? '\\' : p[k], b = g_map[i].from[k];
-            if ((a | 0x20) != (b | 0x20) && a != b) break;
-        }
-        if (k < n) continue;
-        // a whole folder name: "D:\popn15" doesn't take "D:\popn15x"
-        if (g_map[i].from[n - 1] != '\\' && p[n] && p[n] != '\\' && p[n] != '/') continue;
+        if (!within(p, g_map[i].from, n)) continue;
         if (snprintf(buf, MAX_PATH, "%s%s", g_map[i].to, p + n) >= MAX_PATH) return p;
         return buf;
     }
@@ -2223,6 +2257,18 @@ static void patch_imports(HMODULE m) {
     }
 }
 
+// A DLL of HIRAKU's, by the section HK_OWN_DLL leaves in it (cabinet.h): they lie in the program's
+// folder with the game's, and the one loaded second would have its own files sent where the game's go
+HK_OWN_DLL
+static int ours(HMODULE m) {
+    const char *base = (const char *)m;
+    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    const IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD k = 0; k < nt->FileHeader.NumberOfSections; k++)
+        if (!strncmp((const char *)sec[k].Name, HK_OWN_SECTION, IMAGE_SIZEOF_SHORT_NAME)) return 1;
+    return 0;
+}
+
 // The game's own modules: the program and the DLLs in its folder (not Windows', not ours)
 static void patch_game_modules(void) {
     char exe[MAX_PATH];
@@ -2238,6 +2284,7 @@ static void patch_game_modules(void) {
         if (mods[i] == g_self || !GetModuleFileNameA(mods[i], p, MAX_PATH)) continue;
         if (mods[i] != GetModuleHandleA(NULL) && (strlen(p) <= dirlen || _strnicmp(p, exe, dirlen) || p[dirlen] != '\\'))
             continue;
+        if (ours(mods[i])) continue;
         patch_imports(mods[i]);
     }
 }

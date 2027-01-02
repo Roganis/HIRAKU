@@ -586,6 +586,38 @@ u16 swp30_device::revram_status_r()
 	if(hk_on_sample)
 		hk_on_sample(m_adc);   // HIRAKU: the DAC outputs of this sample
 }''', 'sample hook')
+    s = edit(s, ''' 11 in fine mode (m=0).  The resulting signed value is added to the
+ pitch used by the streaming block.
+*/
+''', ''' 11 in fine mode (m=0).  The resulting signed value is added to the
+ pitch used by the streaming block.
+*/
+
+// HIRAKU: two departures from MAME in this block (third_party/mame/README.md). Both come from
+// what the MU100's firmware writes and how the block is built; neither has been checked on a
+// chip. HK_SWP30_LFO=0: MAME's way.
+// - The pitch LFO swings around the middle of the state, 0x800. The states run from 0 to
+//   0xfff, so around MAME's 0x400 a fine depth d moves the pitch from -d/2 to +3d/2: a note
+//   with vibrato plays sharp by d/2 on average (48 cents for the modulation wheel at its
+//   default depth), and the firmware doesn't lower the pitch when it turns the depth up. The
+//   swing from end to end stays MAME's.
+// - Bit 13 of the register, which MAME's layout leaves out, is a second range of the step,
+//   eight times the first, as bit 7 is for the pitch depth. The firmware's vibrato rates
+//   climb through the steps to 29 and 31 and go on as 5, 6, 7, 8 with the bit set, and its
+//   voices use 27-31 without it and 4-6 with it. Without the range such a vibrato (5.4 Hz
+//   and up) takes a second and a half a turn.
+bool swp30_device::s_hk_lfo_mame = [] { const char *e = getenv("HK_SWP30_LFO"); return e && e[0] == '0'; }();
+''', 'lfo departures')
+    s = edit(s, '''	s32 v = (m_state - 0x400) * m_pitch_depth;
+''', '''	s32 v = (m_state - (s_hk_lfo_mame ? 0x400 : 0x800)) * m_pitch_depth;   // HIRAKU: around the middle
+''', 'lfo pitch centre')
+    s = edit(s, '''	m_step = (data >> 8) & 0x1f;
+	m_pitch_mode = data & 0x80;
+''', '''	m_step = (data >> 8) & 0x1f;
+	if((data & 0x2000) && !s_hk_lfo_mame)
+		m_step <<= 3;   // HIRAKU: bit 13, the step's second range
+	m_pitch_mode = data & 0x80;
+''', 'lfo step range')
     return s
 
 
@@ -611,6 +643,11 @@ protected:''', '''	void map(address_map &map) ATTR_COLD;
 	// (runtime/dev/xt446_meg.cpp; tests/jit). "" when they agree, "skip: ..." where this build
 	// makes no code, else what differed. Neither device is of any use afterwards.
 	std::string hk_meg_selftest(swp30_device &other, u32 seed, int rounds);
+	// HIRAKU: the LFO block as MAME has it (HK_SWP30_LFO=0) rather than with HIRAKU's two
+	// departures (swp30.cpp, the LFO block), and a check of both ways on this device's first
+	// channel (runtime/dev/xt446.cpp; tests/dev): "" when all is as described, else what is not.
+	static bool s_hk_lfo_mame;
+	std::string hk_lfo_selftest();
 
 protected:''', 'hook member')
     s = edit(s, '''		void drc(drcuml_block &block, u16 pc);
@@ -942,6 +979,23 @@ uint32_t psxmdec_device::hk_out_clocks( int32_t n_size ) const
 		n_1_status |= ( 1L << 29 );
 		m_hk_depth = ( n_0_command >> 27 ) & 3; // HIRAKU: for hk_out_clocks()
 		break;''', 'mdec decode depth')
+    # the control register's reset bit (MAME only keeps the word): a movie cut short left the busy bit
+    # set for good, and the next one never started (dsftkd: How To Play skipped, then the opening)
+    s = edit(s, '''		n_1_command = data;
+		break;
+''', '''		n_1_command = data;
+		// HIRAKU: bit 31 resets the MDEC: what it was decoding is dropped, and it's no longer busy
+		if( ( data & 0x80000000 ) != 0 )
+		{
+			n_0_command = 0;
+			n_0_address = 0;
+			n_0_size = 0;
+			n_1_status = 0;
+			n_offset = 0;
+			n_decoded = 0;
+		}
+		break;
+''', 'mdec reset bit')
     return s
 
 

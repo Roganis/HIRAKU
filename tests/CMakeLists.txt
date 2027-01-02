@@ -628,6 +628,12 @@ if(TARGET hiraku-pc-test-modfiles AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPI
   add_test(NAME pc_mod_files COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_modfiles.sh ${CMAKE_BINARY_DIR})
   set_tests_properties(pc_mod_files PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
+# HIRAKU's two DLLs in one PC game's process, HIRAKU's folder on the game's backup drive: the one
+# loaded second still finds hiraku-pc's link (tests/pc/test_twodlls.c)
+if(TARGET hiraku-pc-test-twodlls AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
+  add_test(NAME pc_two_dlls COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/pc/test_twodlls.sh ${CMAKE_BINARY_DIR})
+  set_tests_properties(pc_two_dlls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
 # The mods' [[hook]]s in a PC game's process (runtime/pc/hooks.c), under Wine: a program of HIRAKU's
 # with made-up functions loads the board's DLL, which hooks them as listed (tests/pc/test_hooks.c)
 if(TARGET hiraku-pc-test-hooks AND HK_WINE AND (NOT WIN32 OR CMAKE_CROSSCOMPILING))
@@ -1037,6 +1043,11 @@ add_test(NAME meg_jit COMMAND test_meg_jit)
 add_executable(test_h8_jit jit/test_h8_jit.cpp)
 target_link_libraries(test_h8_jit PRIVATE hiraku_xt446)
 add_test(NAME h8_jit COMMAND test_h8_jit)
+# the XT446's vibrato: the SWP30's LFO block HIRAKU's way (the pitch around the note, the step's
+# second range) and MAME's (HK_SWP30_LFO=0), on a block of its own (no ROM)
+add_executable(test_swp30_lfo dev/test_swp30_lfo.cpp)
+target_link_libraries(test_swp30_lfo PRIVATE hiraku_xt446)
+add_test(NAME swp30_lfo COMMAND test_swp30_lfo)
 # ... and the PlayStation R3000's blocks made at run time (runtime/sys573/mipsjit.cpp) against MAME's
 # interpreter: random programs on two bare CPUs, compared every 1/2000 s. No game needed
 add_executable(test_r3000_jit jit/test_r3000_jit.cpp)
@@ -1115,6 +1126,12 @@ add_executable(test_m68000_loops dev/test_m68000_loops.cpp)
 target_link_libraries(test_m68000_loops PRIVATE hiraku_twinkle hiraku_twinkle_blocks)   # (the blocks no game has: empty tables)
 target_compile_options(test_m68000_loops PRIVATE -Wno-unused-parameter)   # (the shim's stand-ins)
 add_test(NAME m68000_loops COMMAND test_m68000_loops)
+# A byte or half stored on a 32-bit bus as its devices see it (the shim's write_dword with a mask),
+# as MAME has it: beatmania IIDX's 2P key lamps on Twinkle hang on it. No game needed
+add_executable(test_bus_lanes dev/test_bus_lanes.cpp)
+target_link_libraries(test_bus_lanes PRIVATE hiraku_twinkle hiraku_twinkle_blocks)
+target_compile_options(test_bus_lanes PRIVATE -Wno-unused-parameter)   # (the shim's stand-ins)
+add_test(NAME bus_lanes COMMAND test_bus_lanes)
 
 # Windows: the tests' programs take paths as UTF-8, as HIRAKU's own do (the manifest the root file
 # gives to its programs: utf8_paths is about it), and SDL3.dll is beside those that load it

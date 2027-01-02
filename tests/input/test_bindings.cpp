@@ -129,6 +129,7 @@ int main() {
                            "Volume 2 Up = key:U\n"
                            "Volume 2 Down = key:J\n"
                            "P1 Turntable + = key:R\n"
+                           "P1 Turntable - = key:E\n"
                            "Effect 1 - = key:O\n"
                            "Effect 1 + = key:P\n"
                            "Effect 3 + = key:I\n"
@@ -500,6 +501,85 @@ int main() {
         check(hk::cab::dial_keys_per_frame("iidx") == 15.0 && hk::cab::dial_keys_per_frame("djbm") == 15.0 &&
                   hk::cab::dial_keys_per_frame("eemall") == 4.0,
               "the families' key speeds");
+    }
+
+    // a turntable's + and - keys as presses (issue 22). Both held, as fingers going from one to the
+    // other at speed leave them: the last one pressed turns it (they cancelled, the table still);
+    // and a press turns it a frame's worth however soon it is let go (one let go before the next
+    // update turned nothing)
+    {
+        g_machine.fam = "iidx";
+        auto frames = [](int n, double ms = 1000.0 / 60.0) {
+            for (int f = 0; f < n; f++) hk::host::input_update(ms);
+        };
+        auto turned = [] {
+            const int t = g_machine.turned[0];
+            g_machine.turned[0] = 0;
+            return t;
+        };
+        frames(2), turned();
+        key(SDLK_R, true);
+        frames(3);
+        const int alone = turned();
+        key(SDLK_E, true);   // - pressed with + still down
+        frames(3);
+        const int over = turned();
+        key(SDLK_R, false);   // + let go: - goes on
+        frames(3);
+        const int after = turned();
+        key(SDLK_E, false);
+        frames(3);
+        check(alone >= 44 && alone <= 46 && over >= -46 && over <= -44 && after >= -46 && after <= -44 && turned() == 0,
+              "- pressed while + is held: - from its press on, not a table standing still");
+        key(SDLK_R, true);
+        frames(2), turned();
+        key(SDLK_E, true);
+        frames(2);
+        const int second = turned();
+        key(SDLK_E, false);   // the second key let go first: the first one's way again
+        frames(2);
+        const int back = turned();
+        key(SDLK_R, false);
+        frames(2);
+        check(second >= -31 && second <= -29 && back >= 29 && back <= 31 && turned() == 0,
+              "... and let go before +: + again, as held");
+        key(SDLK_R, true);   // let go before any update
+        key(SDLK_R, false);
+        frames(4);
+        const int quick = turned();
+        check(quick >= 14 && quick <= 16, "a press let go before the next update: a frame's turn, 15 counts");
+        key(SDLK_E, true);   // ... the same whatever the updates' length (a millisecond each here)
+        frames(2, 1.0);
+        key(SDLK_E, false);
+        frames(40, 1.0);
+        const int brief = turned();
+        check(brief >= -16 && brief <= -14, "one held 2 ms: a frame's turn too, no more");
+        key(SDLK_R, true);
+        frames(3, 1.0);
+        key(SDLK_R, false);
+        key(SDLK_E, true);   // the other way at once: what + had left is dropped
+        frames(1, 1.0);
+        key(SDLK_E, false);
+        frames(40, 1.0);
+        const int turn_back = turned();
+        check(turn_back >= -14 && turn_back <= -11, "a quick press one way then the other: + its 3 ms, then - its frame's turn");
+        key(SDLK_R, true);
+        frames(6);
+        key(SDLK_R, false);
+        frames(3);
+        const int six = turned();
+        check(six >= 89 && six <= 91, "a key held 6 frames: 6 frames' turn, as before");
+        key(SDLK_G, true);   // the one button for both ways: its press likewise
+        key(SDLK_G, false);
+        frames(3);
+        const int one = turned();
+        key(SDLK_G, true);
+        key(SDLK_G, false);
+        frames(3);
+        const int other = turned();
+        check(std::abs(one) >= 14 && std::abs(one) <= 16 && std::abs(other) >= 14 && std::abs(other) <= 16 && (one > 0) != (other > 0),
+              "the one button let go at once: a frame's turn, each press the other way");
+        g_machine.fam = "popn";
     }
 
     std::remove(file.c_str());

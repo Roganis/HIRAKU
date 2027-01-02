@@ -115,7 +115,16 @@ to them, and the changes are listed here.
   - the TX3927 at the fork's 25 MHz; `HK_MSU_132=1` runs the real 132 MHz (8.25 MHz × 16), which the game doesn't need and which costs ~2.5× as much (the firmware polls as fast as the CPU runs);
   - the FIFO timer as a plain emu_timer, the RAM's mirrors mapped in `device_start`, MAME's current `ATAPI_CDROM`, the DIP switches read as all off;
   - HIRAKU's traces: `HK_MSU_TRACE=1` prints the UART, CD drive, FPGA and LED accesses.
+  - `routing_state()` exposes the cached FPGA DSP control words through the new
+    `k573msu_routing.h` (BSD-3-Clause). `HK_MSU_AUDIO_TRACE=1` traces DSP commands and FPGA
+    control writes; `HK_MSU_ROUTING_TRACE=1` traces changed routing registers. The decoded
+    groups are observed candidates for the opt-in host mixer, not a verified hardware
+    mixing rule; the device's register-write behavior is unchanged.
 - `tc9446f.*`: the fork's decoder on MAME's bundled minimp3, its functions renamed so they don't clash with `mp3_audio`'s; the current stream interface; `hk_predict()`, as `mas3507d`'s (above).
+  - The new HIRAKU helper `tc9446f_output_gain.h` (GPL-3.0-or-later) applies the firmware's
+    volume writes at stream sample boundaries to both captured and predicted PCM. Predictions
+    share the gain history, but only a real stream update retires it; a volume write
+    invalidates the prediction. `HK_MSU_AUDIO_TRACE=1` also traces the decoded volume commands.
 - the tick timers of `sio_uart` (SIO1) and the TX3927's SIO stop while a tick would change nothing, keeping their phase, and a register write (or CTS) restarts them for the tick they would have had next. The install runs ~20% faster (drmn10m-hdd 3.08 → 2.50 ms a frame). The idle ticks also bounded how far the 573 runs ahead of the unit's CPU (MAME runs the 573 first in each timeslice), so drmn10m-play, -npu, -eaon, -card, -card2 and the session pair now come out a few frames apart from before (npu from frame 11818): the same screens, link, session stage, card login and saved data, only shifted. Their baselines were re-recorded with it.
 - `sio_uart.*`: the fork's `psxsio1_device` changes, as a separate device type, so SIO1 stays MAME's without the unit. HIRAKU gives it the PS1's 8-byte receive FIFO: the fork kept one byte, and with the network PCB unit fitted the 573 read SIO1 late enough to lose the unit's bytes.
 - `mips1.cpp` / `.h`: MAME's file at the commit above, with the fork's TX3927 patch applied and moved to the current device interfaces (line callbacks, timers). The TX3927 runs without cache emulation: with MAME's caches and the fork ignoring `CACHE`, the unit ran stale instructions after its OS copied itself into RAM. `HK_MSU_CONSOLE=1` prints the firmware's console.

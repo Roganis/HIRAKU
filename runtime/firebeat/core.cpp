@@ -129,7 +129,7 @@ public:
                "                    Floppy control presents -card0's card (card0.txt)\n"
                "  --synth-stand-in  Keyboardmania: play the MIDI through FluidSynth even when the XT446 ROMs are there\n"
                "  --soundfont FILE  ... with this SoundFont (implies --synth-stand-in)\n"
-               "  --session-join SOCKET  Keyboardmania: join a multi-session unit (serial only)\n"
+               "  --session-join SOCKET  Keyboardmania: join a multi-session unit (serial and backing music)\n"
                "  --session-quantum US   session cable quantum (default 500 us)\n";
     }
 

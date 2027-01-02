@@ -40,11 +40,11 @@ void test_three_cabinets(bool gf_first, bool backing_music) {
     Endpoint port2, port3, gf, kbm;
     bool port2_ok = false, port3_ok = false;
     std::thread h([&] {
-        port2_ok = port2.link.open("session-port2-test.sock", true, quantum, true);
-        if (port2_ok) port3_ok = port3.link.open("session-port3-test.sock", true, quantum, backing_music);
+        port2_ok = port2.link.open("127.0.0.1:57320", true, quantum, true);
+        if (port2_ok) port3_ok = port3.link.open("127.0.0.1:57330", true, quantum, backing_music);
     });
-    bool gf_ok = gf.link.open("session-port2-test.sock", false, quantum, false);
-    bool kbm_ok = kbm.link.open("session-port3-test.sock", false, quantum, false);
+    bool gf_ok = gf.link.open("127.0.0.1:57320", false, quantum, false);
+    bool kbm_ok = kbm.link.open("127.0.0.1:57330", false, quantum, false);
     h.join();
     CHECK(port2_ok && port3_ok && gf_ok && kbm_ok);
     if (!(port2_ok && port3_ok && gf_ok && kbm_ok)) return;
@@ -169,9 +169,9 @@ void test_return_negotiation(bool host_request, bool guest_support, bool host_mu
     Endpoint host, guest;
     bool host_ok = false;
     std::thread h([&] {
-        host_ok = host.link.open("session-return-test.sock", true, quantum, host_music, host_request);
+        host_ok = host.link.open("127.0.0.1:57340", true, quantum, host_music, host_request);
     });
-    const bool guest_ok = guest.link.open("session-return-test.sock", false, quantum, false, guest_support);
+    const bool guest_ok = guest.link.open("127.0.0.1:57340", false, quantum, false, guest_support);
     h.join();
     CHECK(host_ok && guest_ok);
     if (!(host_ok && guest_ok)) return;
@@ -197,11 +197,11 @@ void test_return_mix(bool gf_first, bool kbm_returns) {
     Endpoint port2, port3, gf, kbm;
     bool p2_ok = false, p3_ok = false;
     std::thread h([&] {
-        p2_ok = port2.link.open("session-port2-test.sock", true, quantum, true, true);
-        if (p2_ok) p3_ok = port3.link.open("session-port3-test.sock", true, quantum, true, true);
+        p2_ok = port2.link.open("127.0.0.1:57320", true, quantum, true, true);
+        if (p2_ok) p3_ok = port3.link.open("127.0.0.1:57330", true, quantum, true, true);
     });
-    const bool gf_ok = gf.link.open("session-port2-test.sock", false, quantum, false, true);
-    const bool kbm_ok = kbm.link.open("session-port3-test.sock", false, quantum, false, kbm_returns);
+    const bool gf_ok = gf.link.open("127.0.0.1:57320", false, quantum, false, true);
+    const bool kbm_ok = kbm.link.open("127.0.0.1:57330", false, quantum, false, kbm_returns);
     h.join();
     CHECK(p2_ok && p3_ok && gf_ok && kbm_ok);
     if (!(p2_ok && p3_ok && gf_ok && kbm_ok)) return;
@@ -316,11 +316,11 @@ void test_group_return_mix(bool kbm_returns) {
     Endpoint port2, port3, gf, kbm;
     bool p2_ok = false, p3_ok = false;
     std::thread h([&] {
-        p2_ok = port2.link.open("session-port2-test.sock", true, quantum, true, true);
-        if (p2_ok) p3_ok = port3.link.open("session-port3-test.sock", true, quantum, true, true);
+        p2_ok = port2.link.open("127.0.0.1:57320", true, quantum, true, true);
+        if (p2_ok) p3_ok = port3.link.open("127.0.0.1:57330", true, quantum, true, true);
     });
-    const bool gf_ok = gf.link.open("session-port2-test.sock", false, quantum, false, true);
-    const bool kbm_ok = kbm.link.open("session-port3-test.sock", false, quantum, false, kbm_returns);
+    const bool gf_ok = gf.link.open("127.0.0.1:57320", false, quantum, false, true);
+    const bool kbm_ok = kbm.link.open("127.0.0.1:57330", false, quantum, false, kbm_returns);
     h.join();
     CHECK(p2_ok && p3_ok && gf_ok && kbm_ok);
     if (!(p2_ok && p3_ok && gf_ok && kbm_ok)) return;
@@ -418,8 +418,8 @@ void test_group_return_mix(bool kbm_returns) {
 int main() {
     Endpoint host, guest;
     bool host_ok = false;
-    std::thread h([&] { host_ok = host.link.open("session-link-test.sock", true, quantum, true); });
-    const bool guest_ok = guest.link.open("session-link-test.sock", false, quantum, true);
+    std::thread h([&] { host_ok = host.link.open("127.0.0.1:57310", true, quantum, true); });
+    const bool guest_ok = guest.link.open("127.0.0.1:57310", false, quantum, true);
     h.join();
     CHECK(host_ok && guest_ok);
     if (!(host_ok && guest_ok)) return 1;

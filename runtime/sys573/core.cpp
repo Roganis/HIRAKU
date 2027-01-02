@@ -88,7 +88,7 @@ public:
                "  --session-host SOCKET  session play: this cabinet (the one with the multi-session unit,\n"
                "                    DrumMania; before the unit, either) waits at SOCKET (a path, or\n"
                "                    host:port) for the other\n"
-               "  --session-host-port3 SOCKET  MSU port 3 (Keyboardmania, serial only); also requires --session-host\n"
+               "  --session-host-port3 SOCKET  MSU port 3 (Keyboardmania, serial and backing music); also requires --session-host\n"
                "  --session-join SOCKET  session play: this cabinet (GuitarFreaks) joins the host's unit\n"
                "                    (DDR 2nd Club Version, ddr2mc/ddr2mc2: either option joins the club kit's IIDX\n"
                "                    cabinet, a Twinkle process with the other, whose music this one plays too)\n"
